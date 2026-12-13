@@ -858,14 +858,23 @@ body.touch .twocol{gap:0 12px}
 body.touch .chip{padding:7px 10px;font-size:12.5px;min-width:0;min-height:36px}
 body.touch .chip small{font-size:9.5px;margin-top:2px}
 /* stage select: list on the left, a small preview that stays in view on the right */
-body.touch .stagegrid{grid-template-columns:minmax(0,1fr) minmax(150px,38%);gap:8px;align-items:start}
-body.touch #stageSel{display:grid;grid-template-columns:1fr;gap:4px}
-body.touch #stageSel .stage{padding:6px 10px;min-height:40px}
-body.touch #stageSel .stage small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-body.touch #stagePrev{position:sticky;top:0;margin-top:0;clip-path:none}
-body.touch #prevLabel{padding:4px 8px}
-body.touch #prevLabel b{font-size:11px;letter-spacing:.06em}
-body.touch #prevLabel span{font-size:9.5px;line-height:1.35}
+body.touch .stagegrid{display:flex;align-items:flex-start;gap:8px}
+/* the list is a plain column of equal, fixed-height cards: nothing can stretch one of them */
+body.touch #stageSel{display:flex;flex-direction:column;flex-wrap:nowrap;justify-content:flex-start;align-items:stretch;gap:4px;flex:1 1 0;min-width:0;align-self:flex-start;height:auto}
+body.touch #stageSel .stage{flex:0 0 auto;display:block;height:44px;min-height:0;max-height:44px;box-sizing:border-box;width:auto;min-width:0;padding:5px 10px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;line-height:1.35}
+body.touch #stageSel .stage small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.3}
+/* the preview: a fixed share of the width, its picture never taller than the room left in the panel */
+body.touch #stagePrev{flex:0 0 38%;width:38%;min-width:150px;max-width:38%;align-self:flex-start;height:auto;position:sticky;top:0;margin-top:0;clip-path:none}
+body.touch #stagePrev canvas,body.touch #prevClip,body.touch #prevStill{max-height:var(--pvh,none);object-fit:cover}
+body.touch #prevLabel{position:absolute;left:0;right:0;bottom:0;padding:10px 8px 4px;border-top:0;background:linear-gradient(180deg,transparent,rgba(0,0,0,.78) 55%);pointer-events:none}
+body.touch #prevLabel b{font-size:10.5px;letter-spacing:.06em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+body.touch #prevLabel span{display:none}
+/* very short screens (browser bars showing): tighter nav */
+@media (max-height:330px){
+  body.touch .mnav .chip{min-height:28px;padding-top:4px;padding-bottom:4px;font-size:12px}
+  body.touch .mhead h1{font-size:16px}
+  body.touch #start{padding:9px 6px}
+}
 /* tournament setup */
 body.touch .tsgrid{grid-template-columns:1fr 1fr!important;gap:0 12px}
 body.touch .tourRosterCols{grid-template-columns:1fr!important}
@@ -910,12 +919,54 @@ body.touch .card .btnrow{margin-top:12px;gap:6px}
 body.touch .card .btnrow .btn{padding:10px 14px;font-size:12px}
 body.touch #ecBoard{max-height:40vh;overflow:auto}
 body.touch .sbwrap{width:min(720px,calc(100vw - 16px));max-height:calc(100% - 12px);overflow:auto;padding:10px 14px}
-body.touch #brief .bfwrap,body.touch #bracket .brwrap{width:auto;padding:max(8px,var(--pt,0px)) max(12px,var(--pr,0px)) 14px max(12px,var(--pl,0px))}
-body.touch .bfhead,body.touch .brhead{gap:8px}
-body.touch .bfhead h2,body.touch .brhead h2{font-size:20px}
-body.touch .bfhead p,body.touch .brhead p{font-size:11px;margin-top:2px}
-body.touch .bfacts .btn{padding:10px 16px}
-body.touch .bfcols{grid-template-columns:1fr 1fr!important;gap:10px}
+/* briefing and bracket: one screen high, header on one line, the body fills the rest */
+body.touch #brief,body.touch #bracket{overflow:hidden}
+body.touch #brief .bfwrap,body.touch #bracket .brwrap{width:auto;height:100%;box-sizing:border-box;display:flex;flex-direction:column;
+  padding:max(6px,var(--pt,0px)) max(12px,var(--pr,0px)) 6px max(12px,var(--pl,0px))}
+body.touch .bfhead,body.touch .brhead{flex:0 0 auto;flex-wrap:nowrap;align-items:center;gap:10px;padding-bottom:6px;margin-bottom:6px}
+body.touch .bfhead>div:first-child,body.touch .brhead>div:first-child{min-width:0;flex:1 1 auto}
+body.touch .bfhead .eyebrow,body.touch .brhead .eyebrow{font-size:8.5px;letter-spacing:.2em}
+body.touch .bfhead h2,body.touch .brhead h2{font-size:16px;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+body.touch .bfhead p,body.touch .brhead p{font-size:10.5px;margin-top:2px;line-height:1.4;max-width:none;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+body.touch .bfacts{flex:0 0 auto;flex-wrap:nowrap;gap:6px}
+body.touch .bfacts .btn{padding:9px 14px;font-size:12px;white-space:nowrap}
+body.touch .bfcols{flex:1 1 auto;min-height:0;grid-template-columns:minmax(0,36%) minmax(0,1fr)!important;gap:10px;align-items:stretch}
+body.touch .bfcols>div:first-child{overflow-y:auto;min-height:0;padding-right:2px}
+body.touch .bflabel{font-size:9px;margin:0 0 4px}
+body.touch .bflabel.foe{margin-top:8px}
+body.touch .bflist{gap:4px}
+body.touch .bfcard{padding:4px 8px;gap:8px}
+body.touch .bfcard .av{width:26px;height:26px;font-size:12px}
+body.touch .bfcard .nm b{font-size:12.5px}
+body.touch .bfcard .nm span{font-size:9px;letter-spacing:.08em}
+body.touch .bfcard .wp{font-size:9px;letter-spacing:.04em}
+/* operator details: name, a two-line description, the radar beside the bars, the summary row */
+body.touch .bfdetail{padding:8px 12px 8px 14px;min-height:0;overflow-y:auto}
+body.touch .bfdetail .dh{gap:8px;padding-bottom:5px;margin-bottom:4px;flex-wrap:nowrap}
+body.touch .bfdetail .dh h3{font-size:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+body.touch .bfdetail .dh em{font-size:9px;letter-spacing:.12em;padding:3px 7px}
+body.touch .bfdetail .dd{font-size:11px;line-height:1.5;margin:4px 0 6px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+body.touch .radarwrap{flex-wrap:nowrap;gap:10px;margin-top:2px;align-items:center}
+body.touch .radarwrap svg{height:clamp(104px,calc(var(--vh,100vh) - 178px),196px);width:auto;padding:2px;flex:0 0 auto}
+body.touch .radarwrap .bars{min-width:0;flex:1 1 auto}
+@media (max-width:800px){body.touch .radarwrap svg{height:clamp(96px,calc(var(--vh,100vh) - 214px),196px)}}
+@media (max-height:340px){body.touch .radarwrap svg text{font-size:25px}}
+body.touch .statrow{grid-template-columns:54px 1fr 24px;gap:6px;margin-bottom:4px}
+body.touch .statrow .sn{font-size:10.5px;letter-spacing:0;white-space:nowrap}
+body.touch .statrow .sv{font-size:11px}
+body.touch .bfsum{gap:14px;margin-top:6px;padding-top:6px}
+body.touch .bfsum div span{font-size:8.5px;letter-spacing:.12em}
+body.touch .bfsum div b{font-size:12.5px}
+/* tournament setup: the operator detail beside the roster stays small too */
+body.touch .bfdetail.small{padding:8px 10px}
+/* bracket: readable cards (scaled up, not down), the board scrolls and opens on your match */
+body.touch .bfacts .brnext{padding:4px 8px;gap:8px}
+body.touch .brnext .who{font-size:12.5px;margin-top:1px}
+body.touch .brnext .lbl{font-size:8px;letter-spacing:.16em}
+body.touch #brNext,body.touch #brQuit{padding:9px 12px;font-size:12px;white-space:nowrap}
+body.touch .brscroll{flex:1 1 auto;height:auto!important;min-height:0;display:block;padding:0 0 10px;overflow:auto}
+body.touch .mt h4{font-size:9.5px;top:-15px;letter-spacing:.14em}
+body.touch .mtbtns button{font-size:11px;padding:6px 4px}
 body.touch .vswrap h3{font-size:20px}
 body.touch .vsmid{font-size:40px}
 body.touch #replayhud{z-index:32;pointer-events:none;background:linear-gradient(180deg,rgba(6,8,9,.75),transparent);padding:max(4px,var(--pt,0px)) 12px 10px;bottom:auto;top:0}
@@ -1062,6 +1113,11 @@ body.touch .tcbox2{margin-top:10px}
 @keyframes rcpanA{from{transform:scale(1.05) translate(-1.6%,.6%)}to{transform:scale(1.15) translate(1.6%,-.8%)}}
 @keyframes rcpanB{from{transform:scale(1.15) translate(1.4%,-.6%)}to{transform:scale(1.05) translate(-1.4%,.8%)}}
 #menu.stillbg{background:rgba(7,9,10,.94)}
+/* iPhone home-screen app: when the layout viewport is shorter than the screen, every full-screen layer takes the measured size */
+html.vfix,html.vfix body{height:var(--vh)!important;width:var(--vw)!important}
+html.vfix #hud,html.vfix #menu,html.vfix #endcard,html.vfix #scorebd,html.vfix #pausescr,html.vfix #roundflash,html.vfix #leaveDlg,html.vfix #menuClip,
+html.vfix #brief,html.vfix #vsplash,html.vfix #bracket,html.vfix #settings,html.vfix #loading,html.vfix #tcRotate,html.vfix #tcl,html.vfix #tcEdit,html.vfix #fullmap{
+  right:auto!important;bottom:auto!important;width:var(--vw)!important;height:var(--vh)!important}
 </style>
 </head>
 <body>
@@ -1910,8 +1966,38 @@ const TOUCHDEV=(()=>{
   const small=Math.min(screen.width||9999,screen.height||9999)<=900;
   const fine=mq('(any-pointer:fine)') && mq('(any-hover:hover)');
   const auto=tp && (mq('(pointer:coarse)') || (small && !fine));
-  return {mode, auto, fine, can:tp||mode==='on', touched:false, on: mode==='on' || (mode==='auto' && auto)};
+  let standalone=false; try{ standalone=navigator.standalone===true || mq('(display-mode: standalone)') || mq('(display-mode: fullscreen)') || /[?&#]standalone=1\b/.test(location.search+location.hash); }catch(e){}
+  return {mode, auto, fine, standalone, can:tp||mode==='on', touched:false, on: mode==='on' || (mode==='auto' && auto)};
 })();
+/* ---------------- the visible screen size ----------------
+   Desktops: innerWidth x innerHeight, as always. Touch devices: the largest trustworthy measure. An iPhone
+   home-screen app (black-translucent status bar) can keep a layout viewport one status bar shorter than the
+   screen after turning to landscape, which left a black strip under the game; there the screen size wins. */
+const VIEW={w:0,h:0,probe:null};
+function viewMeasure(){
+  let w=innerWidth, h=innerHeight;
+  if(TOUCHDEV.on || TOUCHDEV.standalone){
+    try{
+      if(!VIEW.probe && document.body && window.CSS && CSS.supports && CSS.supports('height','100dvh')){
+        const p=document.createElement('div'); p.id='vwProbe';
+        p.style.cssText='position:fixed;left:0;top:0;width:100dvw;height:100dvh;visibility:hidden;pointer-events:none;z-index:-1';
+        document.body.appendChild(p); VIEW.probe=p;
+      }
+      if(VIEW.probe){ const ph=VIEW.probe.offsetHeight, pw=VIEW.probe.offsetWidth; if(ph>h) h=ph; if(pw>w) w=pw; }
+      const vv=window.visualViewport;
+      if(vv && (vv.scale||1)<=1.01 && vv.height>h) h=Math.round(vv.height);
+      if(TOUCHDEV.standalone){
+        const a=screen.width||0, b=screen.height||0, lo=Math.min(a,b), hi=Math.max(a,b), land=w>=h;
+        const sw=land?hi:lo, sh=land?lo:hi;
+        if(sw && Math.abs(w-sw)<=2 && h<sh && h>=sh*0.7) h=sh;
+      }
+    }catch(e){}
+  }
+  VIEW.w=w; VIEW.h=h; return VIEW;
+}
+function VW(){ return VIEW.w||innerWidth; }
+function VH(){ return VIEW.h||innerHeight; }
+viewMeasure();
 /* ---------------- user settings ---------------- */
 const SET = {sens:1.6, adsMul:0.58, scopeMul:0.65, fov:75, vol:0.55, qual:2, crouchBind:2};
 
@@ -1939,7 +2025,7 @@ if(!renderer){
   throw new Error('WebGL unavailable');
 }
 renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));
-renderer.setSize(innerWidth,innerHeight);
+renderer.setSize(VW(),VH());
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.outputEncoding = THREE.sRGBEncoding;
@@ -1951,14 +2037,15 @@ const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x9aa0a0);
 scene.fog = new THREE.Fog(0x9aa0a0, 55, 210);
 
-const camera = new THREE.PerspectiveCamera(75, innerWidth/innerHeight, 0.05, 600);
-const gunCam = new THREE.PerspectiveCamera(58, innerWidth/innerHeight, 0.01, 12); // viewmodel layer
+const camera = new THREE.PerspectiveCamera(75, VW()/VH(), 0.05, 600);
+const gunCam = new THREE.PerspectiveCamera(58, VW()/VH(), 0.01, 12); // viewmodel layer
 const gunScene = new THREE.Scene();
 
 addEventListener('resize',()=>{
-  camera.aspect = gunCam.aspect = innerWidth/innerHeight;
+  viewMeasure();
+  camera.aspect = gunCam.aspect = VW()/VH();
   camera.updateProjectionMatrix(); gunCam.updateProjectionMatrix();
-  renderer.setSize(innerWidth,innerHeight);
+  renderer.setSize(VW(),VH());
 });
 
 /* ---------------- lighting ---------------- */
@@ -16697,7 +16784,7 @@ function tourCaption(s){
 const INTRO={shot:-1,cutT:0,cv:null,cx:null};
 function introCut(t){
   if(!INTRO.cv){ const c=document.createElement('canvas'); c.id='introXf'; document.body.appendChild(c); INTRO.cv=c; INTRO.cx=c.getContext('2d'); }
-  const c=INTRO.cv, k=Math.min(1,1600/Math.max(1,innerWidth)), w=Math.max(2,innerWidth*k|0), h=Math.max(2,innerHeight*k|0);
+  const c=INTRO.cv, k=Math.min(1,1600/Math.max(1,VW())), w=Math.max(2,VW()*k|0), h=Math.max(2,VH()*k|0);
   if(c.width!==w||c.height!==h){ c.width=w; c.height=h; }
   renderer.render(scene,camera);                 // the old shot's last pose, still on the camera
   try{ INTRO.cx.drawImage(renderer.domElement,0,0,w,h); c.style.opacity='1'; c.style.display='block'; INTRO.cutT=t; }catch(e){}
@@ -19270,7 +19357,7 @@ function syncCamMatrices(){
 function toScreen(v){
   _prj.copy(v).project(camera);
   if(_prj.z>1) return null;
-  return {x:(_prj.x*0.5+0.5)*innerWidth, y:(-_prj.y*0.5+0.5)*innerHeight};
+  return {x:(_prj.x*0.5+0.5)*VW(), y:(-_prj.y*0.5+0.5)*VH()};
 }
 
 /* floating damage numbers -------------------------------------------------- */
@@ -19389,7 +19476,7 @@ function updateMagDots(mag,max){
 function applyQuality(){
   const dpr=[0.72,1.0,1.25,1.5][SET.qual];
   renderer.setPixelRatio(Math.min(devicePixelRatio,dpr));
-  renderer.setSize(innerWidth,innerHeight);
+  renderer.setSize(VW(),VH());
   sun.castShadow = SET.qual>1;
   renderer.shadowMap.autoUpdate=false;          // we drive shadow updates ourselves
   renderer.shadowMap.needsUpdate=true;
@@ -19699,7 +19786,7 @@ const MINIMAP=(()=>{
   function drawFull(spec,b){
     const c=full.cv, ctx=c.getContext('2d'), dpr=Math.min(2,window.devicePixelRatio||1);
     const mw=MAP.maxx-MAP.minx+8, mh=MAP.maxz-MAP.minz+8;
-    const k=Math.min(innerWidth*0.9/mw, (innerHeight*0.86-40)/mh);
+    const k=Math.min(VW()*0.9/mw, (VH()*0.86-40)/mh);
     const W=Math.round(mw*k), H=Math.round(mh*k)+40;
     if(c.width!==W*dpr||c.height!==H*dpr){ c.width=W*dpr; c.height=H*dpr; c.style.width=W+'px'; c.style.height=H+'px'; }
     ctx.setTransform(dpr,0,0,dpr,0,0); ctx.clearRect(0,0,W,H);
@@ -21592,14 +21679,12 @@ function renderBracket(){
   if(TOUR.champion!=null){
     hint = TOUR.champion===TOUR.myTeam?'優勝しました。お疲れさまでした。':'大会終了。優勝は '+teams[TOUR.champion].name+'。';
   } else if(TOUR.eliminated){
-    hint = openOthers ? '敗退しました。「観戦する」で残りの試合を見られます。見ない試合は「次のラウンドへ」で自動的に決着します。'
-                      : 'このラウンドは終了。「次のラウンドへ」で進みます。';
+    hint = '敗退しました。';
   } else if(myIdx>=0 && !TOUR.rounds[TOUR.cur][myIdx].done){
-    hint = openOthers ? '「試合開始」であなたの試合へ。先に他の試合を「観戦する」ことも、見ずに進めることもできます。'
-                      : '「試合開始」であなたの試合へ。';
+    hint = '';
   } else if(openOthers){
-    hint='あなたの試合は終了。他の試合を「観戦する」か、「次のラウンドへ」で残りを自動的に決着させて進みます。';
-  } else hint='このラウンドは終了。「次のラウンドへ」で進みます。';
+    hint='';
+  } else hint='';
   $('brHint').textContent=hint;
 
   const nextBtn=$('brNext');
@@ -23052,6 +23137,7 @@ const StageClips={ok:false,urls:{},S:null,stills:null,cur:-1,on:false,vids:[],st
       for(const v of this.vids){ if(v.paused){ const p=v.play(); if(p&&p.catch) p.catch(()=>{}); } }
       $('menuClip').classList.add('on'); sp.classList.add('clip'); MENU_EL.classList.remove('stillbg');
     }
+    if(TOUCHDEV.on && typeof updateStageLabel==='function') try{ updateStageLabel(); }catch(e){}
     this.on=true; return true;
   },
   hide(){ if(!this.on) return; this.on=false; for(const v of this.vids) v.pause(); this.stStop();
@@ -23378,6 +23464,67 @@ applySettings();
 player.setWeapon('ar');
 player.pos.set(0,0,0);
 document.getElementById('loading').classList.add('hide');
+
+/* ---------- match-start prewarm ----------
+   The first moments of a match used to do a pile of one-time work all at once: the lookout survey
+   of the AI (ai_perches, a few hundred ms on a phone) inside the start click, the fly-over plan on
+   the first frame of the tour, the first-person gun's shader when the round's countdown began, and
+   the textures the fly-over sees first. All of it depends only on the stage that is already built
+   when the briefing opens, so it is done there, one step per task while the player reads the
+   briefing. Every step goes through the game's own caches (keyed by the stage build), so nothing
+   is computed differently - only earlier. A step that has not run by the time the match starts
+   simply runs then, as before. */
+const PREWARM={gen:-1,rt:null,cam:null};
+function prewarmBriefing(){
+  const g=_msGen;
+  if(PREWARM.gen===g) return;
+  const ok=()=>_msGen===g && GAME.phase==='menu' && $('brief').classList.contains('on');
+  const steps=[
+    ()=>{ if(NAV.nodes.length && SPAWN.A && SPAWN.A.length && SPAWN.B && SPAWN.B.length) ai_perches(); },
+    // the fly-over plan, when the stage has its own shot list (an automatic tour measures the
+    // stage with the bots standing in it, so that one is still planned when the tour starts)
+    ()=>{ const M=MAPS[clamp(BUILT_STAGE,0,MAPS.length-1)], T=M&&STAGE_TOUR[M.name]; if(T && T.length>=2) tourPlan(); },
+    ()=>{ renderer.compile(scene,camera); renderer.compile(gunScene,gunCam); },
+    ()=>{ prewarmDraw(); }
+  ];
+  let i=0;
+  const next=()=>{
+    if(!ok()) return;
+    const f=steps[i++];
+    if(!f){ PREWARM.gen=g; return; }
+    try{ f(); }catch(e){}
+    setTimeout(next,50);
+  };
+  requestAnimationFrame(()=>setTimeout(next,80));      // after the briefing has been painted
+}
+/* draw the opening shot of the fly-over and the gun once into a tiny off-screen target: the GPU gets
+   the textures and the shadow/depth programs now instead of on the first frames of the tour */
+function prewarmDraw(){
+  if(!_tourPlan || _tourGen!==_msGen) return;
+  const P=_tourPlan; if(!P.shots || !P.shots.length) return;
+  if(!PREWARM.rt){ PREWARM.rt=new THREE.WebGLRenderTarget(64,36); PREWARM.cam=new THREE.PerspectiveCamera(60,VW()/VH(),camera.near,camera.far); }
+  const rt=PREWARM.rt, cam=PREWARM.cam;
+  rt.texture.encoding=renderer.outputEncoding;          // the same shader variants as drawing to the screen
+  cam.aspect=VW()/VH(); cam.near=camera.near; cam.far=camera.far;
+  tourPose(P,0,P.shots[0].t0,cam);
+  const prev=renderer.getRenderTarget(), ac=renderer.autoClear;
+  try{
+    renderer.shadowMap.needsUpdate=true;
+    renderer.setRenderTarget(rt); renderer.autoClear=true; renderer.render(scene,cam);
+    renderer.autoClear=false; renderer.clearDepth(); renderer.render(gunScene,gunCam);
+  }finally{
+    renderer.autoClear=ac; renderer.setRenderTarget(prev);
+    renderer.shadowMap.needsUpdate=true;
+  }
+}
+{
+  const _sb=showBriefing;
+  showBriefing=function(){ const r=_sb.apply(this,arguments); try{ prewarmBriefing(); }catch(e){} return r; };
+  // paths without a briefing (tournament, online) still get the gun's shader inside the start click
+  // rather than as a hitch when the countdown begins
+  const _pw=prewarmRender;
+  prewarmRender=function(){ const r=_pw.apply(this,arguments); try{ renderer.compile(gunScene,gunCam); }catch(e){} return r; };
+}
 /* =====================================================================
    TOUCH CONTROLS — smartphones / tablets in landscape.
    Everything here stays inert unless TOUCHDEV.on (decided at start-up, see TOUCHDEV near SET):
@@ -23466,7 +23613,7 @@ const TOUCH={el:null, els:null, P:null, g:null, ctx:null, contacts:new Map(), fi
   portrait:false, probe:null, userPaused:false, fullMap:false, rushKey:''};
 
 function tGeom(){
-  const W=innerWidth, H=innerHeight, sa=TOUCH.safe, m=Math.min(W,H);
+  const W=VW(), H=VH(), sa=TOUCH.safe, m=Math.min(W,H);
   const B=clamp(0.165*m,46,100), hs=clamp(m/760,0.45,0.9);
   const mz=hs*0.95;
   return {W,H,B,hs,mz,L:sa.l,T:sa.t,R:W-sa.r,D:H-sa.b, nl:sa.nl||0, nr:sa.nr||0, band:sa.band||0,
@@ -23499,7 +23646,7 @@ function tNotchSide(raw){
    web views report their hidden toolbars too. Only the notch side really needs room, and only around its middle
    (the notch / island is centred vertically): everything else just keeps clear of the rounded corners. */
 function tSafe(){
-  const raw=tSafeRaw(), W=innerWidth, H=innerHeight;
+  const raw=tSafeRaw(), W=VW(), H=VH();
   if(H>W) return {l:raw.l,t:raw.t,r:raw.r,b:raw.b,nl:0,nr:0,band:0,pl:raw.l,pr:raw.r,pt:raw.t,pb:raw.b};
   const side=tNotchSide(raw), N=Math.min(Math.max(raw.l,raw.r),50), round=N>0;
   const sMin=Math.min(screen.width||0,screen.height||0);
@@ -23569,43 +23716,71 @@ function tVisSync(){
 }
 
 /* ---- screen geometry, safe areas, HUD placement ---- */
+/* full-screen layers follow the measured size when it differs from the layout viewport (iPhone home-screen app) */
+function tViewVars(){
+  const de=document.documentElement, fix=VIEW.h>innerHeight+1 || VIEW.w>innerWidth+1;
+  de.style.setProperty('--vw',VW()+'px'); de.style.setProperty('--vh',VH()+'px');
+  de.classList.toggle('vfix',fix);
+  if(fix && (scrollX||scrollY)) scrollTo(0,0);
+}
+/* sizes settle late after turning the phone or the browser bars moving: measure again a little later too */
+function tViewSync(){
+  tFit(); tLayout();
+  clearTimeout(TOUCH.vsT1); clearTimeout(TOUCH.vsT2);
+  TOUCH.vsT1=setTimeout(()=>{ tFit(); tLayout(); },100);
+  TOUCH.vsT2=setTimeout(()=>{ tFit(); tLayout(); },500);
+}
 function tFit(){
-  camera.aspect=gunCam.aspect=innerWidth/innerHeight; camera.updateProjectionMatrix(); gunCam.updateProjectionMatrix();
-  renderer.setSize(innerWidth,innerHeight);
+  viewMeasure(); tViewVars();
+  camera.aspect=gunCam.aspect=VW()/VH(); camera.updateProjectionMatrix(); gunCam.updateProjectionMatrix();
+  renderer.setSize(VW(),VH());
 }
 function tLayout(){
-  const portrait = innerHeight>innerWidth*1.05;
+  const portrait = VH()>VW()*1.05;
   const was=TOUCH.portrait; TOUCH.portrait=portrait;
   document.body.classList.toggle('tportrait',portrait);
   if(!TOUCHDEV.on || !TOUCH.el) return;
   if(portrait && !was && pointerLocked && GAME.phase!=='menu' && GAME.phase!=='replay' && !GAME.over) releasePointer();   // turned upright mid-fight: pause
   TOUCH.safe=tSafe(); TOUCH.g=tGeom(); TOUCH.P=tPlace(TLAY,TOUCH.g);
-  tApply(TOUCH.els,TOUCH.P); tVisSync(); tHudVars();
+  tApply(TOUCH.els,TOUCH.P); tVisSync(); tHudVars(); tMenuFit();
   if(ED.on) edRender();
+}
+/* stage select: the preview's picture gets only the height left below it in the panel, so it fits unscrolled */
+function tMenuFit(){
+  const pan=document.querySelector('.mpanel'), sg=document.querySelector('.stagegrid');
+  if(!pan || !sg || !sg.offsetParent) return;
+  const pr=pan.getBoundingClientRect(), gr=sg.getBoundingClientRect();
+  if(!pr.height || !gr.width) return;
+  const top=gr.top-pr.top+pan.scrollTop, padB=parseFloat(getComputedStyle(pan).paddingBottom)||0;
+  const v=Math.max(64,Math.floor(pan.clientHeight-top-padB-4))+'px';
+  if(document.body.style.getPropertyValue('--pvh')!==v) document.body.style.setProperty('--pvh',v);
 }
 function tHudVars(){
   if(!TOUCHDEV.on || !TOUCH.g) return;
   const g=TOUCH.g, P=TOUCH.P, sa=TOUCH.safe, bs=document.body.style, px=v=>Math.round(v)+'px';
+  // only changed values are written: an unchanged write still dirties the style of the whole page,
+  // and the size reads below would then force a full recalculation twice a second
+  const vc=TOUCH.vc||(TOUCH.vc={}), set=(k,v)=>{ if(vc[k]!==v){ vc[k]=v; bs.setProperty(k,v); } };
   // menus / cards: room for the notch on its side only
-  bs.setProperty('--pl',px(sa.pl||0)); bs.setProperty('--pr',px(sa.pr||0)); bs.setProperty('--pt',px(sa.pt||0)); bs.setProperty('--pb',px(sa.pb||0));
+  set('--pl',px(sa.pl||0)); set('--pr',px(sa.pr||0)); set('--pt',px(sa.pt||0)); set('--pb',px(sa.pb||0));
   if(!P) return;
   const hs=g.hs, ths=hs*0.82;
-  bs.setProperty('--hs',hs.toFixed(3)); bs.setProperty('--ths',ths.toFixed(3));
-  bs.setProperty('--st',px(g.T)); bs.setProperty('--sr',px(g.W-g.R)); bs.setProperty('--sb',px(g.H-g.D)); bs.setProperty('--sl',px(Math.max(g.L,g.nl)));
+  set('--hs',hs.toFixed(3)); set('--ths',ths.toFixed(3));
+  set('--st',px(g.T)); set('--sr',px(g.W-g.R)); set('--sb',px(g.H-g.D)); set('--sl',px(Math.max(g.L,g.nl)));
   const tb=$('topbar');
-  bs.setProperty('--tbh',px((tb.offsetHeight||70)*ths));
+  set('--tbh',px((tb.offsetHeight||70)*ths));
   const m=P.map, mx=m.x-m.w/2, my=m.y-m.h/2;
-  bs.setProperty('--mmx',px(mx)); bs.setProperty('--mmy',px(my)); bs.setProperty('--mms',m.z.toFixed(3)); bs.setProperty('--mmo',m.o.toFixed(2));
+  set('--mmx',px(mx)); set('--mmy',px(my)); set('--mms',m.z.toFixed(3)); set('--mmo',m.o.toFixed(2));
   document.body.classList.toggle('tnomap',!m.v);
   // squad list + radio chatter: to the right of the minimap (or the top-left corner without one)
   let sqx=Math.max(g.L,g.nl)+8, sqy=g.T+6;
   if(m.v && m.x<g.W*0.35 && m.y<g.H*0.5){ sqx=mx+m.w+6; sqy=my; }
-  bs.setProperty('--sqx',px(sqx)); bs.setProperty('--sqy',px(sqy));
+  set('--sqx',px(sqx)); set('--sqy',px(sqy));
   const sq=$('squad'), sqh=(sq.offsetHeight||0)*hs;
-  bs.setProperty('--cmy',px(sqy+sqh+(sqh?6:0)));
+  set('--cmy',px(sqy+sqh+(sqh?6:0)));
   // kill feed under the small buttons of the top-right corner (clear of a notch on the right)
-  bs.setProperty('--rty',px(g.T+0.84*g.B+4));
-  bs.setProperty('--fdr',px(Math.max(g.W-g.R,g.nr)+6));
+  set('--rty',px(g.T+0.84*g.B+4));
+  set('--fdr',px(Math.max(g.W-g.R,g.nr)+6));
   // HP bottom-left beside the stick, ammo bottom-right beside the reload button: the middle stays clear
   const vw=150*hs, aw=128*hs;
   const st=P.stick, rl=P.reload;
@@ -23613,7 +23788,7 @@ function tHudVars(){
   vl=clamp(vl,Math.max(g.L,g.nl)+4,g.W/2-vw-12);
   let ar=(rl && rl.v)?rl.x-rl.w/2-10:g.R-3.2*g.B;
   ar=clamp(ar,g.W/2+aw+12,g.W-Math.max(g.W-g.R,g.nr)-4);
-  bs.setProperty('--vlx',px(vl)); bs.setProperty('--amr',px(g.W-ar));
+  set('--vlx',px(vl)); set('--amr',px(g.W-ar));
 }
 
 /* ---- context: what the controls are for right now ---- */
@@ -23872,6 +24047,7 @@ function touchTick(dt){
     TOUCH.el.classList.toggle('on',!!ctx);
     tVisSync(); tSprintSync(); TOUCH.hudT=0;
   }
+  if(GAME.phase==='menu'){ TOUCH.mfT=(TOUCH.mfT||0)-dt; if(TOUCH.mfT<=0){ TOUCH.mfT=0.4; tMenuFit(); } }
   if(!ctx) return;
   TOUCH.hudT-=dt; if(TOUCH.hudT<=0){ TOUCH.hudT=0.5; tHudVars(); tVisSync(); tTextFix(); }
   if(TOUCH.slideT>0){ TOUCH.slideT-=dt; if(TOUCH.slideT<=0 && TSET.crouchMode==='toggle' && player.slideT<=0) setCrouch(false); else if(TOUCH.slideT<=0) TOUCH.slideT=0.05; }
@@ -23932,7 +24108,7 @@ function touchSetOn(on){
     if(!on){ TOUCH.ctx=null; if(TOUCH.el) TOUCH.el.classList.remove('on'); }
     if(lockUiState) refreshPauseCard();
   }
-  tLayout(); tSyncSetUi();
+  tFit(); tLayout(); tSyncSetUi();
 }
 /* spawn protection: no text, just the crosshair tinted while it lasts (desktop too) */
 function protTick(){
@@ -23947,6 +24123,23 @@ function tNoticeOk(html,kind){
   if(/武器変更|スポーン保護|マウス/.test(t)) return false;
   if(GAME.mode==='range') return true;
   return /セットを取得|画質|抜けました|通信が切れ|部屋を出/.test(t);
+}
+/* phones: the bracket is never shrunk below a readable size (team names >= 13px); it scrolls instead,
+   opening on your current match (or the live one, or the champion) */
+function tBracketFit(){
+  const st=$('brStage'), sc=document.querySelector('#bracket .brscroll'); if(!st || !sc) return;
+  const W=parseFloat(st.style.width)||0, H=parseFloat(st.style.height)||0; if(!W || !sc.clientWidth) return;
+  const fit=Math.min((sc.clientWidth-12)/W,(sc.clientHeight-12)/H);
+  const s=clamp(Math.max(fit,1.15),1.15,1.6);
+  st.style.transformOrigin='top left'; st.style.transform='scale('+s.toFixed(3)+')';
+  st.style.marginRight=(W*(s-1))+'px'; st.style.marginBottom=(H*(s-1))+'px';
+  st.style.marginLeft=Math.max(0,(sc.clientWidth-W*s)/2)+'px';
+  const key=TOUR.cur+'/'+TOUR.champion+'/'+TOUR.eliminated+'/'+sc.clientWidth+'x'+sc.clientHeight;
+  if(key===TOUCH.brKey) return; TOUCH.brKey=key;
+  const mine=[...st.querySelectorAll('.mt.mine')], t=(TOUR.champion!=null && st.querySelector('.champ')) || st.querySelector('.mt.live.mine') || st.querySelector('.mt.live') || mine[mine.length-1];
+  if(!t) return;
+  const x=(parseFloat(t.style.left)+t.offsetWidth/2)*s, y=(parseFloat(t.style.top)+t.offsetHeight/2+12)*s;
+  sc.scrollLeft=x-sc.clientWidth/2; sc.scrollTop=y-sc.clientHeight/2;
 }
 function touchSetMode(m){
   TOUCHDEV.mode=m; TLS.raw('rc_touch_mode',m);
@@ -24218,11 +24411,20 @@ function touchInit(){
   // the app goes to the background mid-match: pause like losing the mouse
   document.addEventListener('visibilitychange',()=>{ if(document.hidden && TOUCHDEV.on && pointerLocked && GAME.phase!=='menu' && GAME.phase!=='replay' && !GAME.over) releasePointer(); });
   // size / orientation / browser bars changing: renderer, camera and the whole layout follow
-  addEventListener('resize',tLayout);
-  addEventListener('orientationchange',()=>{ tFit(); setTimeout(()=>{ tFit(); tLayout(); },250); setTimeout(()=>{ tFit(); tLayout(); },700); });
-  if(window.visualViewport) visualViewport.addEventListener('resize',()=>{ if(TOUCHDEV.on){ tFit(); tLayout(); } });
+  addEventListener('resize',()=>{ if(TOUCHDEV.on) tViewSync(); else tLayout(); });
+  addEventListener('orientationchange',()=>{ if(TOUCHDEV.on){ tViewSync(); setTimeout(()=>{ tFit(); tLayout(); },900); } });
+  if(window.visualViewport) visualViewport.addEventListener('resize',()=>{ if(TOUCHDEV.on) tViewSync(); });
+  addEventListener('pageshow',()=>{ if(TOUCHDEV.on) tViewSync(); });
+  addEventListener('scroll',()=>{ if(document.documentElement.classList.contains('vfix') && (scrollX||scrollY)) scrollTo(0,0); },{passive:true});
   // haptics on hits and damage
   { const _pn=pushNotice; pushNotice=function(html,kind){ if(TOUCHDEV.on){ if(!tNoticeOk(html,kind)) return; html=String(html).replace(/<b>\[T\]<\/b>|\[T\]/g,'「練習」ボタン'); } return _pn.call(this,html,kind); }; }
+  // radar charts: bigger labels so they stay readable when the chart is drawn small
+  { const _r=radarSVG; radarSVG=function(st,mod){ let h=_r(st,mod);
+      if(TOUCHDEV.on) h=h.replace(/font-size="10\.5"/g,'font-size="19"').replace('viewBox="0 0 310 262"','viewBox="-38 -8 386 278"');
+      return h; }; }
+  // tournament bracket: drawn at a readable size and opened on your match
+  { const _sb=showBracket; showBracket=function(){ TOUCH.brKey=''; return _sb.apply(this,arguments); }; }
+  { const _rb=renderBracket; renderBracket=function(){ const r=_rb.apply(this,arguments); if(TOUCHDEV.on) tBracketFit(); return r; }; }
   { const _hh=hudHit; hudHit=function(head){ const r=_hh.apply(this,arguments); tVibe(head?28:16); return r; }; }
   { const _hd=hudDamage; hudDamage=function(p){ const r=_hd.apply(this,arguments); tVibe(35); return r; }; }
   tBuildSettings(); tBuildEntries();
@@ -24230,7 +24432,8 @@ function touchInit(){
   document.body.classList.toggle('tcan',!!TOUCHDEV.can);
   document.querySelectorAll('#qualSel .chip').forEach(c=>c.classList.toggle('sel',parseInt(c.dataset.qual,10)===SET.qual));
   document.body.classList.toggle('touch',TOUCHDEV.on); document.documentElement.classList.toggle('touch',TOUCHDEV.on);
-  tLayout(); tSyncSetUi();
+  if(TOUCHDEV.on){ tFit(); } tLayout(); tSyncSetUi();
+  if(TOUCHDEV.on) setTimeout(tViewSync,300);
 }
 touchInit();
 
