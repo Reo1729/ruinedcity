@@ -10901,6 +10901,8 @@ Object.assign(MAT,{
   school_alu:     new THREE.MeshStandardMaterial({color:0xa9adb0, roughness:.42, metalness:.5}),
   school_steel:   new THREE.MeshStandardMaterial({color:0x8b979c, roughness:.5, metalness:.45}),
   school_glass:   new THREE.MeshStandardMaterial({color:0xc4dce6, roughness:.05, metalness:.2, transparent:true, opacity:.16, depthWrite:false}),
+  school_pane:    new THREE.MeshStandardMaterial({color:0x8fc4dc, emissive:0x1c3a48, roughness:.04, metalness:.35, transparent:true, opacity:.42, depthWrite:false}),
+  school_glare:   new THREE.MeshBasicMaterial({color:0xf4fbff, transparent:true, opacity:.5, depthWrite:false}),
   school_gymF:    new THREE.MeshStandardMaterial({color:0xc39256, roughness:.35}),
   school_gymW:    new THREE.MeshStandardMaterial({color:0xa98256, roughness:.7}),
   school_curt:    new THREE.MeshStandardMaterial({color:0xa3262c, roughness:1}),
@@ -11090,21 +11092,32 @@ function school_opening(alongX,c,o,yb,t){
   // whole opening, deep enough that a slide at the lowest frame rate cannot tunnel through it
   if(typeof SCHOOL_OPS!=='undefined'&&SCHOOL_OPS) SCHOOL_OPS.push({alongX,c,a,b,yb,y0,y1,k,t});   // QA hook (null in play)
   const io=o.io||0, bo=io&&k!=='door'&&k!=='open'&&k!=='hole'?io*(t/2-0.08):0;
-  const P=(p0,p1,q0,q1,d,off,m)=>{ const m2=(p0+p1)/2; off+=bo; (m===MAT.school_glass?pushBox:school_vb)(m,alongX?m2:c+off,(q0+q1)/2,alongX?c+off:m2,alongX?p1-p0:d,q1-q0,alongX?d:p1-p0,0,1e-9,0,false); }; // panes visual: the opening has its own collider
+  const P=(p0,p1,q0,q1,d,off,m)=>{ const m2=(p0+p1)/2; off+=bo; (m===MAT.school_glass||m===MAT.school_pane?pushBox:school_vb)(m,alongX?m2:c+off,(q0+q1)/2,alongX?c+off:m2,alongX?p1-p0:d,q1-q0,alongX?d:p1-p0,0,1e-9,0,false); }; // panes visual: the opening has its own collider
   const frame=(fw,fd)=>{ if(bo) fd=0.12; P(a,a+fw,y0,y1,fd,0,MAT.school_alu); P(b-fw,b,y0,y1,fd,0,MAT.school_alu); P(a,b,y1-fw,y1,fd,0,MAT.school_alu); if(o.y0>0) P(a-0.05,b+0.05,y0-0.03,y0+0.015,t+0.12,-bo,MAT.school_alu); };
   // one collider per glazed opening, up to the lintel, so the top of a sash is never something to stand on
   if(bo) addCollider(alongX?(a+b)/2:c,y0,alongX?c:(a+b)/2,alongX?o.w:t,y1-y0,alongX?t:o.w,0);
   else if(k==='win'||k==='crack') addCollider(alongX?(a+b)/2:c,y0,alongX?c:(a+b)/2,alongX?o.w:t,y1-y0,alongX?t:o.w,0);   // as deep as the wall
-  if(k==='win'||k==='broken'||k==='crack'){
+  // two diagonal glints across a pane: the eye reads "glass here" at any distance
+  const glare=(p0,p1,q0,q1,off)=>{ const W=p1-p0, Hh=q1-q0; if(W<0.3||Hh<0.3) return;
+    for(const [f,wd] of [[0.36,0.07],[0.5,0.03]]){ const cx=p0+W*f, cy=(q0+q1)/2, L=Math.min(Hh*1.05,W*1.4), ang=0.62;
+      school_vb(MAT.school_glare,alongX?cx:c+off+bo+(io||1)*-0.012,cy,alongX?c+off+bo+(io||1)*-0.012:cx,alongX?wd:0.004,L,alongX?0.004:wd,0,alongX?0:ang,alongX?ang:0); } };
+  if(k==='win'||k==='crack'){
     frame(0.05,t*0.5); const ym=y0+(y1-y0)*0.72, mid=(a+b)/2;
     P(a,b,ym-0.03,ym+0.03,0.1,0,MAT.school_alu);
     for(const [s0,s1,off] of [[a+0.04,mid+0.03,-0.035],[mid-0.03,b-0.04,0.035]]){
       P(s0,s0+0.04,y0,ym,0.04,off,MAT.school_alu); P(s1-0.04,s1,y0,ym,0.04,off,MAT.school_alu);
-      if(k!=='broken') P(s0+0.04,s1-0.04,y0+0.03,ym-0.03,0.012,off,MAT.school_glass); }
-    if(k!=='broken') P(a+0.05,b-0.05,ym+0.03,y1-0.05,0.012,0,MAT.school_glass);
+      P(s0+0.04,s1-0.04,y0+0.03,ym-0.03,0.012,off,MAT.school_pane); glare(s0+0.04,s1-0.04,y0+0.03,ym-0.03,off); }
+    P(a+0.05,b-0.05,ym+0.03,y1-0.05,0.012,0,MAT.school_pane);
     if(k==='crack') for(const sd of [-1,1]) for(const off of [-0.05,0.05]){ const L=Math.hypot(o.w*0.42,(ym-y0)*0.8); school_vb(MAT.school_cream,alongX?(a+mid)/2:c+off+bo,(y0+ym)/2,alongX?c+off+bo:(a+mid)/2,alongX?L:0.004,0.05,alongX?0.004:L,alongX?0:Math.PI/2,0,sd*Math.atan2((ym-y0)*0.8,o.w*0.42)); }
-    if(k==='broken'){ // a few shards left in the frame, the rest on the floor on both sides
-      P(a+0.08,a+0.3,y0+0.04,y0+0.5,0.01,-0.035,MAT.school_glass); P(b-0.36,b-0.08,ym-0.6,ym-0.04,0.01,0.035,MAT.school_glass);
+  } else if(k==='broken'){
+    // smashed right out: only the outer frame is left, with jagged teeth of glass round its edge - a clear hole
+    frame(0.05,t*0.5);
+    const tooth=(p,q,len,ang)=>school_vb(MAT.school_pane,alongX?p:c+bo,q,alongX?c+bo:p,0.05,len,0.012,alongX?0:Math.PI/2,0,ang);
+    const nT=Math.max(3,Math.round(o.w/0.35));
+    for(let i=0;i<nT;i++){ const u=a+0.1+(i+0.5)*(o.w-0.2)/nT, h1=0.08+whash(o.c,i,11)*0.22, h2=0.06+whash(i,o.c,12)*0.18;
+      tooth(u,y0+0.05+h1/2,h1,(whash(u,i,13)-0.5)*0.9); tooth(u,y1-0.06-h2/2,h2,(whash(i,u,14)-0.5)*0.9); }
+    for(const p of [a+0.07,b-0.07]) for(let j=0;j<3;j++){ const q=y0+0.4+j*(y1-y0-0.8)/2, L=0.1+whash(p,j,15)*0.16; school_vb(MAT.school_pane,alongX?p+(p<(a+b)/2?L/2:-L/2):c+bo,q,alongX?c+bo:p+(p<(a+b)/2?L/2:-L/2),L,0.06,0.012,alongX?0:Math.PI/2,0,(whash(j,p,16)-0.5)*0.8); }
+    {
       for(let i=0;i<10;i++){ const q=a+0.2+whash(o.c,i,5)*(o.w-0.4), sd=i%2?1:-1, d=0.3+whash(i,o.c,6)*0.9;
         school_vb(MAT.school_glass,alongX?q:c+sd*d,yb+0.04,alongX?c+sd*d:q,0.08+whash(q,i,7)*0.12,0.008,0.06+whash(i,q,8)*0.1,i*1.7,0,0); } }
   } else if(k==='board'){
@@ -16420,13 +16433,18 @@ function makeSoldier(teamCol,accent){
   const legL=new THREE.Group(), legR=new THREE.Group();
   legL.position.set(0.17,0.92,0); legR.position.set(-0.17,0.92,0);
   legs.add(legL); legs.add(legR);
+  const knees=[];
   for(const g of [legL,legR]){
     const b=new GB();
     b.add(teamCol,0.28,0.55,0.28, 0,-0.28,0);
-    b.add(teamCol,0.25,0.45,0.25, 0,-0.74,0.02);
-    b.add(VEST   ,0.28,0.14,0.40, 0,-0.94,0.06);
     b.add(accent ,0.30,0.08,0.30, 0,-0.30,0);
     g.add(b.mesh());
+    const knee=new THREE.Group(); knee.position.set(0,-0.50,0); g.add(knee); knees.push(knee);
+    const c=new GB();
+    c.add(teamCol,0.25,0.47,0.25, 0,-0.235,0.02);
+    c.add(VEST   ,0.27,0.15,0.09, 0,-0.02,0.13);
+    c.add(VEST   ,0.28,0.14,0.40, 0,-0.44,0.06);
+    knee.add(c.mesh());
   }
   { const b=new GB(); b.add(VEST,0.52,0.22,0.34, 0,0.92,0); legs.add(b.mesh()); }
 
@@ -16475,7 +16493,7 @@ function makeSoldier(teamCol,accent){
   const muzzle=new THREE.Object3D(); muzzle.position.set(0,0.01,1.24); gun.add(muzzle);
 
   root.rotation.order='YXZ';
-  return {root, legs, torso, arms, head, legL, legR, armL, armR, gun, muzzle};
+  return {root, legs, torso, arms, head, legL, legR, kneeL:knees[0], kneeR:knees[1], armL, armR, gun, muzzle};
 }
 
 /* =====================================================================
@@ -18610,7 +18628,7 @@ class Bot extends Actor{
       const ex=this.team==='A'?1:-1;
       const hl=this.holdLook||this.ai_perchLook;
       const lookX=hl?hl.x:(zi?zi.x+ex*20:this.pos.x+ex*20), lookZ=hl?hl.z:(zi?zi.z:this.pos.z);
-      this.aimYaw=damp(this.aimYaw, Math.atan2(lookX-this.pos.x,lookZ-this.pos.z)+this.idleLook*0.5, 4, dt);
+      this.aimYaw=dampAng(this.aimYaw, Math.atan2(lookX-this.pos.x,lookZ-this.pos.z)+this.idleLook*0.5, 4, dt);
       this.yaw=this.aimYaw;
       this.idleTimer-=dt;
       if(this.idleTimer<=0){ this.idleTimer=rand(1.5,3); this.idleLook=rand(-0.7,0.7); }
@@ -18778,7 +18796,7 @@ class Bot extends Actor{
     if(this.holdT>0){
       this.holdT-=dt; this.ai_waitT=GAME.time;
       this.wantCrouch=true;
-      this.aimYaw=damp(this.aimYaw, Math.atan2(this.lastKnown.x-this.pos.x,this.lastKnown.z-this.pos.z), 8, dt);
+      this.aimYaw=dampAng(this.aimYaw, Math.atan2(this.lastKnown.x-this.pos.x,this.lastKnown.z-this.pos.z), 8, dt);
       this.yaw=this.aimYaw;
       return;
     }
@@ -19120,6 +19138,7 @@ class Bot extends Actor{
     const stepY = clamp(ey*gain, -rate, rate)*dt;
     const stepP = clamp(ep*gain, -rate, rate)*dt;
     this.aimYaw += Math.abs(stepY)>Math.abs(ey)?ey:stepY;
+    if(this.aimYaw>Math.PI) this.aimYaw-=TAU; else if(this.aimYaw<-Math.PI) this.aimYaw+=TAU;
     this.aimPitch = clamp(this.aimPitch + (Math.abs(stepP)>Math.abs(ep)?ep:stepP), -1.1, 1.1);
     this.yaw=this.aimYaw; this.pitch=this.aimPitch;
 
@@ -19212,9 +19231,8 @@ class Bot extends Actor{
     m.root.position.set(this.pos.x,this.pos.y,this.pos.z);
     m.root.rotation.y=this.aimYaw;
     const crouchDrop=this.crouch*0.42;
-    m.root.position.y -= 0;
     m.legs.position.y=-crouchDrop; m.torso.position.y=-crouchDrop;
-    m.legs.scale.y = 1-this.crouch*0.30;
+    m.legs.scale.y = 1;
     const nowMs=performance.now();
     if(!this._mlp){ this._mlp=new V3().copy(this.pos); this._mlt=nowMs; this._mvs=0; }
     if(nowMs-this._mlt>2){
@@ -19231,8 +19249,14 @@ class Bot extends Actor{
     m.legs.rotation.y = damp(m.legs.rotation.y, clamp(rel,-1.1,1.1), 11, dt);
     this.walkPhase += spd*dt*2.6;
     const amp = clamp(spd/6,0,1)*0.72;
-    m.legL.rotation.x = Math.sin(this.walkPhase)*amp;
-    m.legR.rotation.x = -Math.sin(this.walkPhase)*amp;
+    // squat: thigh forward by a, shin back by b - hip drops 0.42 with the boots still on the floor
+    // still: a proper kneel (left boot planted, right knee on the ground); moving: a low crouch-walk
+    const cr=this.crouch, kn=clamp(1-spd/1.5,0,1), wa=amp*(1-cr*0.5);
+    const aL=cr*(1.2+0.25*kn), bL=cr*(1.2+0.25*kn), aR=cr*(1.2*(1-kn)+0.15*kn), bR=cr*(1.2*(1-kn)+1.55*kn);
+    m.legL.rotation.x = Math.sin(this.walkPhase)*wa - aL;
+    m.legR.rotation.x = -Math.sin(this.walkPhase)*wa - aR;
+    if(m.kneeL){ m.kneeL.rotation.x = bL + Math.max(0,-Math.sin(this.walkPhase))*wa*0.9; m.kneeR.rotation.x = bR + Math.max(0,Math.sin(this.walkPhase))*wa*0.9; }
+    m.torso.rotation.x = damp(m.torso.rotation.x, cr*0.16, 10, dt);
     m.torso.rotation.z = damp(m.torso.rotation.z, -rel*0.10, 8, dt);
     m.torso.position.x = Math.sin(this.walkPhase*2)*0.02*amp;
     m.head.rotation.x = -this.aimPitch*0.35;
@@ -19268,8 +19292,8 @@ class Bot extends Actor{
       else this.roamStand=true;
     }
     this.move(wish,false,false,false,dt);
-    if(this.roamStand) this.aimYaw=damp(this.aimYaw, this.roamLook!==undefined?this.roamLook:this.aimYaw, 2.2, dt);
-    else this.aimYaw=damp(this.aimYaw, this.moveYaw, 6, dt);
+    if(this.roamStand) this.aimYaw=dampAng(this.aimYaw, this.roamLook!==undefined?this.roamLook:this.aimYaw, 2.2, dt);
+    else this.aimYaw=dampAng(this.aimYaw, this.moveYaw, 6, dt);
     this.yaw=this.aimYaw; this.aimPitch=damp(this.aimPitch,0,6,dt); this.pitch=this.aimPitch;
     this.updateModel(dt);
   }
@@ -21604,7 +21628,7 @@ function menuGo(){
   Audio3D.init(); Audio3D.ui(760);
   if(PLAYSEL==='online'){ netHostStart(); return; }
   if(inOnlineRoom()){ askLeaveRoom(PANE_JP[PLAYSEL]||'ほかのモード',menuGo); return; }
-  if(PLAYSEL==='br'){ $('menu').classList.add('hide'); brStart(); grabKeyboard(); lockPointer(); return; }
+  if(PLAYSEL==='br'){ $('menu').classList.add('hide'); brLoading(brStart); grabKeyboard(); lockPointer(); return; }
   if(PLAYSEL==='tour'){
     if(TOUR.picks.length<perTeam(TOUR.mode)-1){ $('tRosterHint').classList.add('err'); Audio3D.ui(300); $('tRosterStep').scrollIntoView({behavior:'smooth',block:'center'}); return; }
     TOUR.myName=($('tName').value||'RONIN').toUpperCase().slice(0,16);
@@ -21837,6 +21861,8 @@ const TEAMNAMES=['IRON WOLVES','NORTHWIND','BLACKOUT','SENTINELS','VANGUARD','CR
 /* =====================================================================
    REPLAY — lightweight self-review recording & playback
    ===================================================================== */
+/** ease an angle toward another along the short way round, result kept in -PI..PI */
+function dampAng(a,b,k,dt){ let r=lerpAngle(a,b,1-Math.exp(-k*dt)); while(r>Math.PI) r-=TAU; while(r<-Math.PI) r+=TAU; return r; }
 function lerpAngle(a,b,t){ let d=b-a; while(d>Math.PI)d-=TAU; while(d<-Math.PI)d+=TAU; return a+d*t; }
 const REPLAY = {
   frames:[], kills:[], shots:[], shotCursor:0, interval:0.15, _acc:0, t:0, duration:0, recording:false,
@@ -22215,7 +22241,7 @@ function lineupStart(){
     if(!m){ const cc=TEAM_COL[a.team]; m=makeSoldier(cc.cloth,cc.acc); scene.add(m.root); own=true; LINEUP.own.push(m); }
     m.root.visible=true;
     m.root.position.set(p.x,p.y,p.z); m.root.rotation.y=p.yaw;
-    m.legs.rotation.y=0; m.legL.rotation.x=0; m.legR.rotation.x=0; m.legs.position.y=0; m.torso.position.y=0; m.legs.scale.y=1;
+    m.legs.rotation.y=0; m.legL.rotation.x=0; m.legR.rotation.x=0; if(m.kneeL){ m.kneeL.rotation.x=0; m.kneeR.rotation.x=0; } m.torso.rotation.x=0; m.legs.position.y=0; m.torso.position.y=0; m.legs.scale.y=1;
     m.torso.rotation.z=0; m.torso.position.x=0; m.gun.rotation.z=0; m.head.rotation.x=0;
     const tg=document.createElement('div'); tg.className='vstag '+(a.team==='A'?'a':'b');
     tg.innerHTML='<b></b><em></em>'; tg.firstChild.textContent=a.isPlayer?'YOU':a.name; tg.lastChild.textContent=a.isPlayer?'PLAYER':((a.op&&a.op.tag)||'');
@@ -23960,23 +23986,26 @@ function renderStagePreview(dt){
 let last=performance.now();
 let perfAcc=0,perfN=0,perfCd=0,perfSpike=0,shadowN=0;   // auto-quality + shadow cadence
 /* =====================================================================
-   BATTLE ROYALE — THE ISLAND (廃墟諸島)
-   One landmass, seven regions that each keep their own season / biome:
-   a ruined downtown in the middle, then (clockwise from the east)
-   砂の市場 desert, 錆びた港 harbor, 苔むす遺跡 forest ruins, 黄金の農園 autumn
-   farm, 雪見の村 snowy hills and 石畳の町 old town. Ground colour, relief,
-   buildings and trees all follow the region, blended at the borders, and the
-   sea all round. Loot spots are registered by the builders themselves
-   (inside houses, on roofs and towers, by wells, stalls and containers).
+   BATTLE ROYALE — THE ISLAND (廃墟諸島)  v2: about 15 regular stages in size
+   One landmass ~450 m across. A gridded ruined downtown in the middle
+   (towers, town houses, shop blocks, offices, parks, car parks, a building
+   yard, streets with lamps, lights and wrecks), six towns around it that
+   each keep their own season (desert market, rusty harbour, forest temple
+   ruins, golden farm, snowy mountain village, old town on a hill), a river
+   with a bridge, hamlets and landmarks out in the countryside (army base,
+   lighthouse, quarry, petrol station, radio hill, beach camp), and real
+   relief everywhere: rolling hills, ridges, a mountain, dunes and the coast.
+   Every builder registers its own loot spots (inside houses, on roofs and
+   towers, by stalls, containers and vehicles).
    ===================================================================== */
-const BRM={half:150, regions:[], placed:[], plan:[], spots:[], pois:[], n1:null, n2:null, sea:0};
+const BRM={half:262, regions:[], placed:[], plan:[], spots:[], pois:[], n1:null, n2:null, sea:0, chunks:[], river:[], bridge:null, cityH:3.0};
 const BR_REG=[
-  {k:'desert', a:Math.PI/6,    n:'砂の市場',   r:86},
-  {k:'harbor', a:Math.PI/2,    n:'錆びた港',   r:80},
-  {k:'forest', a:5*Math.PI/6,  n:'苔むす遺跡', r:84},
-  {k:'farm',   a:7*Math.PI/6,  n:'黄金の農園', r:86},
-  {k:'snow',   a:3*Math.PI/2,  n:'雪見の村',   r:84},
-  {k:'oldtown',a:11*Math.PI/6, n:'石畳の町',   r:86}];
+  {k:'desert', a:Math.PI/6,    n:'砂の市場',   r:145},
+  {k:'harbor', a:Math.PI/2,    n:'錆びた港',   r:0},
+  {k:'forest', a:5*Math.PI/6,  n:'苔むす遺跡', r:145},
+  {k:'farm',   a:7*Math.PI/6,  n:'黄金の農園', r:145},
+  {k:'snow',   a:3*Math.PI/2,  n:'雪見の村',   r:140},
+  {k:'oldtown',a:11*Math.PI/6, n:'石畳の町',   r:145}];
 const BR_BIOME_COL={
   city:   {lo:0x5d5f5c, hi:0x75756f, patch:0x4f5552, path:0x3c3d3e},
   desert: {lo:0xd9bf86, hi:0xe6cf9a, patch:0xc6a46a, path:0xb8996a},
@@ -23987,34 +24016,50 @@ const BR_BIOME_COL={
   oldtown:{lo:0x7f9a52, hi:0x95ad62, patch:0x6b8646, path:0xa89a80}};
 const brAngD=(a,b)=>{ let d=a-b; while(d>Math.PI)d-=TAU; while(d<-Math.PI)d+=TAU; return Math.abs(d); };
 const brSm=t=>{ t=clamp(t,0,1); return t*t*(3-2*t); };
-function brCoast(th){ return 127+8*Math.sin(3*th+0.7)+5*Math.sin(7*th+2.1)+3*Math.sin(11*th+0.4); }
+const brTan=a=>-a-Math.PI/2;        // rotY whose local x runs along the circle at angle a
+function brCoast(th){ return 224+12*Math.sin(3*th+0.7)+7*Math.sin(7*th+2.1)+4*Math.sin(11*th+0.4); }
 /** region weights at (x,z): {city, desert, harbor, ...} summing to 1 */
 function brW(x,z){
-  const r=Math.hypot(x,z), th=Math.atan2(z,x), W={}, cw=brSm(1-(r-36)/22);
+  const r=Math.hypot(x,z), th=Math.atan2(z,x), W={}, cw=brSm(1-(r-84)/34);
   let s=0;
   for(const R of BR_REG){ const d=brAngD(th,R.a)/0.42; const w=Math.exp(-d*d*d*d); W[R.k]=w; s+=w; }
   for(const R of BR_REG) W[R.k]=W[R.k]/s*(1-cw);
   W.city=cw; return W;
 }
 function brBiomeAt(x,z){ const W=brW(x,z); let b='city', m=-1; for(const k in W) if(W[k]>m){ m=W[k]; b=k; } return b; }
+function brRegionPos(R){ return {x:Math.cos(R.a)*R.r, z:Math.sin(R.a)*R.r}; }
+/* ---- the river: from a spring near the city's edge down to the sea between the snow village and the old town ---- */
+function brRiverInit(){
+  const P=[[286,106],[291,128],[302,150],[297,176],[301,204],[300,268]];
+  BRM.river=P.map(([a,r])=>{ const t=a*Math.PI/180; return {x:Math.cos(t)*r, z:Math.sin(t)*r}; });
+}
+function brRiverD(x,z){
+  const R=BRM.river; let best=1e9;
+  for(let i=0;i<R.length-1;i++){ const a=R[i], b=R[i+1], ux=b.x-a.x, uz=b.z-a.z, L2=ux*ux+uz*uz;
+    const t=clamp(((x-a.x)*ux+(z-a.z)*uz)/L2,0,1), dx=a.x+ux*t-x, dz=a.z+uz*t-z, d=dx*dx+dz*dz; if(d<best) best=d; }
+  return Math.sqrt(best);
+}
 function brBaseH(x,z){
   const r=Math.hypot(x,z), th=Math.atan2(z,x), W=brW(x,z), n1=BRM.n1, n2=BRM.n2;
-  let h=2.8+(fbm(n1,x*0.011,z*0.011,3)-0.5)*3.0;
-  h+=W.snow*(4+9*brSm(1-Math.abs(r-90)/50)) + W.snow*(fbm(n2,x*0.03,z*0.03,2)-0.5)*5;
-  h+=W.forest*(fbm(n2,x*0.025+3,z*0.025,3)-0.5)*6;
-  h+=W.desert*(Math.sin(x*0.09+z*0.05)*0.9+Math.sin(z*0.13-x*0.04)*0.6);
-  h+=W.farm*(fbm(n1,x*0.02+9,z*0.02,2)-0.5)*2.5;
-  h+=W.oldtown*(fbm(n2,x*0.02-5,z*0.02+7,2)-0.5)*3;
-  h-=W.harbor*0.5;
-  h=h*(1-W.city*0.85)+2.6*W.city*0.85;
-  const e=brSm((brCoast(th)-r)/14);
-  return lerp(-4.2,Math.max(h,1.6),e);
+  let h=5.2+(fbm(n1,x*0.0072,z*0.0072,4)-0.5)*11;
+  const rid=1-Math.abs(fbm(n2,x*0.011+5,z*0.011-3,3)*2-1);
+  h+=rid*rid*rid*8*(1-W.city);                                                   // ridges out in the countryside
+  h+=W.snow*(5+15*brSm(1-Math.abs(r-176)/70)) + W.snow*(fbm(n2,x*0.03,z*0.03,2)-0.5)*6;
+  h+=W.forest*(fbm(n2,x*0.02+3,z*0.02,3)-0.5)*10;
+  h+=W.desert*(Math.sin(x*0.06+z*0.035)*1.4+Math.sin(z*0.09-x*0.03)*1.0+(fbm(n1,x*0.02-7,z*0.02+2,2)-0.5)*4);
+  h=lerp(h,4.2+(fbm(n1,x*0.02+9,z*0.02,2)-0.5)*2.5,W.farm*0.75);
+  { const o=brRegionPos(BR_REG[5]); h+=W.oldtown*15*brSm(1-Math.hypot(x-o.x,z-o.z)/78); }
+  h-=W.harbor*1.6;
+  h=lerp(h,BRM.cityH,W.city*0.92);
+  if(BRM.river.length){ const d=brRiverD(x,z); if(d<22){ const k=brSm(1-(d-5)/14); h=lerp(h,-1.45,k); } }   // the river valley
+  const e=brSm((brCoast(th)-r)/24);
+  return lerp(-4.6,Math.max(h,1.3),e);
 }
-function brRegionPos(R){ return {x:Math.cos(R.a)*R.r, z:Math.sin(R.a)*R.r}; }
 /* ---- placement bookkeeping ---- */
 function brInland(x,z,m){ const r=Math.hypot(x,z); return r<brCoast(Math.atan2(z,x))-(m===undefined?24:m); }
 function brFree(x,z,r){
   if(!brInland(x,z)) return false;
+  if(BRM.river.length && brRiverD(x,z)<r+9) return false;
   for(const p of BRM.placed) if(Math.hypot(p.x-x,p.z-z)<p.r+r) return false;
   return true;
 }
@@ -24024,9 +24069,8 @@ function brPlan(x,z,r,fn,pad){
   brClaim(x,z,r);
   BRM.plan.push({x,z,r,fn,pad:pad===undefined?r:pad});
 }
-/** try a few times to find a free spot near (x,z) */
 function brTry(x,z,spread,r,tries){
-  for(let i=0;i<(tries||14);i++){
+  for(let i=0;i<(tries||16);i++){
     const a=Math.random()*TAU, d=i===0?0:Math.random()*spread, px=x+Math.cos(a)*d, pz=z+Math.sin(a)*d;
     if(brFree(px,pz,r)) return {x:px,z:pz};
   }
@@ -24035,196 +24079,552 @@ function brTry(x,z,spread,r,tries){
 /** a place where loot spawns: (x,z), the height it is searched from, and how much loot it is worth */
 function brSpot(x,z,yHint,w){ BRM.spots.push({x,z,yh:yHint,w:w||1}); }
 function brFace(x,z,tx,tz){ return Math.atan2(-(tz-z),tx-x); }   // rotY whose local +x points at (tx,tz)
+function brShuffle(a){ for(let i=a.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); const t=a[i]; a[i]=a[j]; a[j]=t; } return a; }
+const brSideToward=(x,z,cx,cz)=>{ const dx=cx-x, dz=cz-z; return Math.abs(dx)>Math.abs(dz)?(dx>0?'e':'w'):(dz>0?'s':'n'); };
+const BR_OPP={n:'s',s:'n',e:'w',w:'e'}, BR_NEXT={n:'e',e:'s',s:'w',w:'n'};
 
-/* ---- region builders: each plans its structures (positions + pads) ---- */
+/* ---- building helpers (all plan themselves, so they can be dropped into any town) ---- */
 const BR_HOUSE_MATS=()=>[MAT.brick,MAT.plaster,MAT.concrete2,MAT.brick2,MAT.paint];
-function brTownHouse(x,z,face,mats,big){
-  const w=big?rand(13,15.5):rand(11,13), d=rand(9,10.5), h=rand(6.4,8.2), mat=pick(mats);
-  // the door faces the plaza; the roof stair goes on a side without a door
-  const door=face, stair={n:'e',e:'s',s:'w',w:'n'}[face];
-  brPlan(x,z,Math.max(w,d)*0.62,()=>{
-    onGround(x,z,()=>townHouse(x,z,w,d,h,mat,{doors:[door],stairSide:stair,roofOpen:[stair],furnish:true,laundry:Math.random()<0.3}));
+function brTownHouse(x,z,face,mats,big,o){
+  o=o||{};
+  const w=o.w||(big?rand(13,15):rand(10.5,12.5)), d=o.d||rand(9,10.5), h=o.h||rand(6.2,8.2), mat=pick(mats);
+  const doors=o.doors||[face], stair=o.stair||(doors.indexOf(BR_NEXT[face])<0?BR_NEXT[face]:BR_OPP[BR_NEXT[face]]);
+  const R=Math.max(w,d)*0.62+1.4;
+  brPlan(x,z,R,()=>{
+    onGround(x,z,()=>{ townHouse(x,z,w,d,h,mat,{doors,stairSide:stair,roofOpen:[stair],furnish:true,laundry:Math.random()<0.3}); trash(x,z,Math.max(w,d)*0.7,3); });
     const g=terrainH(x,z); brSpot(x,z,g+0.6,2); brSpot(x+rand(-2,2),z+rand(-2,2),g+h+1.2,1);
-  },Math.max(w,d)*0.62+1);
+  },R+0.5);
 }
-function brTwoStorey(x,z,mat,face){
-  const w=rand(13,15), d=rand(10.5,12), doors=[face,{n:'s',s:'n',e:'w',w:'e'}[face]];
-  brPlan(x,z,Math.max(w,d)*0.62,()=>{
+function brTwoStorey(x,z,mat,face,o){
+  o=o||{};
+  const w=o.w||rand(13,15), d=o.d||rand(10.5,12), doors=[face,BR_OPP[face]];
+  const R=Math.max(w,d)*0.62+1;
+  brPlan(x,z,R,()=>{
     onGround(x,z,()=>twoStorey(x,z,w,d,mat,{doors,stairSide:(face==='e'||face==='w')?'w':'e'}));
     const g=terrainH(x,z); brSpot(x,z,g+0.6,2); brSpot(x+rand(-3,3),z,g+5.6,2);
-  },Math.max(w,d)*0.62+1);
+  },R+0.5);
 }
-function brDeadHouse(x,z,mat){
-  const w=rand(9,14), d=rand(8,11), h=rand(5.5,9);
-  brPlan(x,z,Math.max(w,d)*0.6,()=>{ onGround(x,z,()=>deadHouse(x,z,w,d,h,mat)); },Math.max(w,d)*0.6+1);
+function brDeadHouse(x,z,mat,o){
+  o=o||{}; const w=o.w||rand(9,13), d=o.d||rand(8,11), h=o.h||rand(5.5,9);
+  const R=Math.max(w,d)*0.6+0.6;
+  brPlan(x,z,R,()=>{ onGround(x,z,()=>{ deadHouse(x,z,w,d,h,mat); trash(x,z,Math.max(w,d)*0.7,2); }); },R+0.5);
 }
-const brSideToward=(x,z,cx,cz)=>{ const dx=cx-x, dz=cz-z; return Math.abs(dx)>Math.abs(dz)?(dx>0?'e':'w'):(dz>0?'s':'n'); };
-
-function brCity(){
-  for(const gx of [-36,-12,12,36]) for(const gz of [-36,-12,12,36]){
-    if(Math.abs(gx)<20 && Math.abs(gz)<20) continue;                    // the plaza
-    const x=gx+rand(-2,2), z=gz+rand(-2,2), face=brSideToward(x,z,0,0), roll=Math.random();
-    if(roll<0.45) brTownHouse(x,z,face,BR_HOUSE_MATS(),true);
-    else if(roll<0.75) brTwoStorey(x,z,pick([MAT.concrete2,MAT.brick2,MAT.plaster]),face);
-    else { brDeadHouse(x,z,pick(BR_HOUSE_MATS())); brSpot(x+(face==='e'?8:face==='w'?-8:0),z+(face==='s'?7:face==='n'?-7:0),null,1); }
+/** loose clutter of the given flavour, each piece planned on its own */
+function brClutter(cx,cz,spread,n,kind){
+  for(let i=0;i<n;i++){
+    const p=brTry(cx+rand(-spread,spread),cz+rand(-spread,spread),3,1.6,6); if(!p) continue;
+    const rot=rand(0,TAU), r=Math.random(), x=p.x, z=p.z;
+    let fn;
+    if(kind==='city') fn= r<0.25?()=>barrier(x,z,rot) : r<0.45?()=>crateStack(x,z,rot) : r<0.6?()=>sandbags(x,z,rot,3) : r<0.75?()=>palletProp(x,z,rot) : r<0.88?()=>rubblePile(x,z,1.4,1.1) : ()=>drum(x,z);
+    else if(kind==='farm') fn= r<0.4?()=>brHay(x,z) : r<0.6?()=>tireStack(x,z) : r<0.8?()=>spool(x,z,rot) : ()=>crateStack(x,z,rot);
+    else if(kind==='wood') fn= r<0.4?()=>fallenLog(x,z,rot) : r<0.6?()=>stump(x,z) : r<0.8?()=>wood_logPile(x,z,rot,4) : ()=>rock(x,z,rand(0.8,1.8));
+    else if(kind==='desert') fn= r<0.3?()=>crateStack(x,z,rot) : r<0.55?()=>palletProp(x,z,rot) : r<0.75?()=>potProp(x,z,rand(0.8,1.2)) : ()=>barrelProp(x,z);
+    else fn= r<0.35?()=>crateStack(x,z,rot) : r<0.6?()=>drum(x,z) : r<0.8?()=>pipeStack(x,z,rot) : ()=>palletProp(x,z,rot);
+    const loot=Math.random()<0.35;
+    brPlan(x,z,1.6,()=>{ onGround(x,z,fn); if(loot) brSpot(x+1.4,z+1.2,null,1); },0);
   }
-  // the plaza: a burnt-out bus, rubble, barricades - fought over first
-  brPlan(0,0,7,()=>{ onGround(0,0,()=>bus(0,0,0.35)); brSpot(4,4,null,1); brSpot(-5,-3,null,1); },0);
-  for(const [x,z] of [[-10,9],[11,-8],[9,11]]) brPlan(x,z,2.6,()=>{ onGround(x,z,()=>rubblePile(x,z,2.0,1.6)); brSpot(x+2.5,z,null,1); },0);
-  for(const [x,z,r] of [[-24,3,1.57],[24,-4,1.57],[3,24,0],[-4,-24,0],[-24,-30,1.57],[30,24,0.2]])
-    brPlan(x,z,3,()=>onGround(x,z,()=>car(x,z,r+rand(-0.3,0.3),pick([MAT.carA,MAT.carB,MAT.carC]))),0);
-  for(const [x,z,r] of [[-18,-8,0],[18,8,0],[-8,18,1.57],[8,-18,1.57]]) brPlan(x,z,2,()=>onGround(x,z,()=>barrier(x,z,r)),0);
-  for(const [x,z,r] of [[-14,14,0.8],[14,-14,0.8]]) brPlan(x,z,2.4,()=>{ onGround(x,z,()=>sandbags(x,z,r,4)); brSpot(x+1.5,z+1.5,null,1); },0);
 }
+function brHay(x,z){ onGround(x,z,()=>{ pushShape(MAT.autumn,G_CYL,x,0.7,z,0.75,1.4,0.75,rand(0,TAU),Math.PI/2); addCollider(x,0,z,1.4,1.5,1.4); }); }
+function brTree(x,z,b){
+  if(b==='snow') pine(x,z,rand(7,12),true,true);
+  else if(b==='desert') onGround(x,z,()=>palm(x,z,rand(6,8.5)));
+  else if(b==='farm') broadleaf(x,z,rand(6,9),true,MAT.autumn);
+  else if(b==='forest'){ if(Math.random()<0.75) broadleaf(x,z,rand(7,11),true); else pine(x,z,rand(8,12),true,false); }
+  else if(b==='city') broadleaf(x,z,rand(5.5,8),true);
+  else if(b==='harbor') pine(x,z,rand(6,9),true,false);
+  else { if(Math.random()<0.5) broadleaf(x,z,rand(6,9),true); else pine(x,z,rand(6,10),true,false); }
+  GY=0;
+}
+/** a cylinder tank / silo with a matching box collider */
+function brTank(x,z,r,h,mat){ onGround(x,z,()=>{ pushShape(mat||MAT.tank,G_CYL,x,h/2,z,r,h,r,0,0); pushShape(MAT.truss,G_CYL,x,h+0.1,z,r*1.02,0.2,r*1.02,0,0); addCollider(x,-0.3,z,r*1.6,h+0.3,r*1.6); }); }
+
+/* =========================== DOWNTOWN =========================== */
+const BR_CITY_G=[-68,-34,0,34,68], BR_CITY_ROADS=[-85,-51,-17,17,51,85];
+function brCityLot(x,z,type,H){
+  const LH=H+0.16, face=brSideToward(x,z,0,0), back=BR_OPP[face];
+  const slab=()=>withGY(H,()=>{ box(x,0,z,25,0.16,25,MAT.paveN,true,0,false);
+    for(const s of [-1,1]){ pushBox(MAT.kerb,x+s*12.4,0.1,z,0.3,0.2,25,0,0,0,false); pushBox(MAT.kerb,x,0.1,z+s*12.4,25,0.2,0.3,0,0,0,false); } });
+  const sideP=(f,o)=>({x:x+(f==='e'?o:f==='w'?-o:0), z:z+(f==='s'?o:f==='n'?-o:0)});
+  const ew=f=>f==='e'||f==='w';
+  const SP=(px,pz,y,w)=>brSpot(px,pz,y,w);
+  if(type==='tower'){
+    const w=rand(15,19), d=rand(15,19), h=rand(22,46), mat=pick([MAT.towerA,MAT.towerB,MAT.towerC]), hw=Math.max(w,d)/2;
+    return ()=>{ slab(); withGY(LH,()=>{ tower(x,z,w,d,h,mat);
+      // an entrance canopy, planters, a vending machine and a bus stop on the pavement
+      const e=sideP(face,hw+1.5);
+      box(e.x,3.1,e.z,ew(face)?2.8:7,0.25,ew(face)?7:2.8,MAT.metal,true,0);
+      for(const s of [-3,3]){ const q=ew(face)?{x:e.x+(face==='e'?1.2:-1.2),z:e.z+s}:{x:e.x+s,z:e.z+(face==='s'?1.2:-1.2)}; box(q.x,0,q.z,0.25,3.1,0.25,MAT.metal,true,0); }
+      const b=sideP(back,hw+1.6); planterBox(b.x,b.z,ew(back)?Math.PI/2:0,4);
+      const n=BR_NEXT[face], v=sideP(n,hw+1.1); vending(v.x,v.z,brFace(v.x,v.z,x,z)-Math.PI/2,randi(0,2));
+      const q=sideP(BR_OPP[n],hw+1.6); busShelter(q.x,q.z,ew(BR_OPP[n])?Math.PI/2:0);
+      trash(x,z,13,4); });
+      const e=sideP(face,hw+2.3); SP(e.x,e.z,LH+0.6,1); const b=sideP(back,hw+1.4); SP(b.x+2,b.z+2,LH+0.6,1);
+    };
+  }
+  if(type==='house'){
+    const w=rand(14,16), d=rand(10.5,12), h=rand(6.6,8.4), mat=pick(BR_HOUSE_MATS()), stair=BR_NEXT[face];
+    const W=ew(face)?d:w, D=ew(face)?w:d, o=sideP(face,1.2);
+    return ()=>{ slab(); withGY(LH,()=>{ townHouse(o.x,o.z,W,D,h,mat,{doors:[face,back],stairSide:stair,roofOpen:[stair],furnish:true,laundry:Math.random()<0.4});
+      const y=sideP(back,9.2); crateStack(y.x+rand(-2,2),y.z+rand(-2,2),rand(0,3)); trash(x,z,12,3); });
+      SP(o.x,o.z,LH+0.6,2); SP(o.x+1,o.z+1,LH+h+1.2,1); const yy=sideP(back,9.6); SP(yy.x,yy.z,LH+0.6,1);
+    };
+  }
+  if(type==='office'){
+    const mat=pick([MAT.concrete2,MAT.brick2,MAT.plaster,MAT.shopWall]);
+    return ()=>{ slab(); withGY(LH,()=>{ twoStorey(x,z,16,13,mat,{doors:[face,back],stairSide:ew(face)?'n':'e'});
+      const n=BR_NEXT[face], p=sideP(n,10.0); car(p.x,p.z,ew(n)?Math.PI/2:0,pick([MAT.carA,MAT.carB,MAT.carC,MAT.taxi]));
+      const q=sideP(BR_OPP[n],10.6); vending(q.x,q.z,brFace(q.x,q.z,x,z)-Math.PI/2,randi(0,2)); trash(x,z,12,3); });
+      SP(x+2,z,LH+0.6,2); SP(x-2,z+1,LH+5.0,2); const p=sideP(BR_NEXT[face],10); SP(p.x+2,p.z+2,LH+0.6,1);
+    };
+  }
+  if(type==='shops'){
+    const hs=[rand(4.4,5.6),rand(4.4,5.6),rand(4.4,5.6),rand(4.4,5.6)], mats=[MAT.shopWall,MAT.brick,MAT.plaster,MAT.brick2,MAT.plasterGold];
+    return ()=>{ slab(); withGY(LH,()=>{ let k=0;
+      for(const sx of [-1,1]) for(const sz of [-1,1]){
+        const cx=x+sx*6, cz=z+sz*6, ex=sx>0?'e':'w', ez=sz>0?'s':'n';
+        shell(cx,cz,8,8,hs[k],pick(mats),{doors:[ex,BR_OPP[ez]],roof:true});
+        awning(cx+sx*4.0,cz,sx>0?Math.PI/2:-Math.PI/2,pick([MAT.canvasR,MAT.canvasB,MAT.canvasY]));     // shop awning over the street door
+        if(Math.random()<0.5) shelfProp(cx-sx*2.4,cz+sz*1.4,sx>0?Math.PI/2:-Math.PI/2); else tableProp(cx,cz-sz*0.8,rand(0,3));
+        k++; }
+      vending(x+1.4,z+3.5,Math.PI/2,randi(0,2)); crateStack(x-1,z-4,rand(0,3)); trash(x,z,11,5); });
+      for(const sx of [-1,1]) for(const sz of [-1,1]) SP(x+sx*6,z+sz*6,LH+0.6,1);
+      SP(x,z+rand(-5,5),LH+0.6,1);
+    };
+  }
+  if(type==='park'){
+    return ()=>{ onGround(x,z,()=>{
+      paving(x,z,3,24,MAT.tile); paving(x,z,24,3,MAT.tile);
+      well(x,z);
+      for(const s of [-1,1]){ box(x+s*11.5,0,z-6.5,1.2,1.0,9,MAT.hedge,true,0); box(x+s*11.5,0,z+6.5,1.2,1.0,9,MAT.hedge,true,0); box(x-6.5,0,z+s*11.5,9,1.0,1.2,MAT.hedge,true,0); box(x+6.5,0,z+s*11.5,9,1.0,1.2,MAT.hedge,true,0); }
+      wood_bench(x+3.2,z+5,0); wood_bench(x-3.2,z-5,0); });
+      for(const [a,b] of [[-7,-7],[7,-7],[-7,7],[7,7],[-9,1],[9,-1]]) if(Math.random()<0.85) broadleaf(x+a+rand(-1,1),z+b+rand(-1,1),rand(6,8.5),true);
+      for(let i=0;i<5;i++) bush(x+rand(-9,9),z+rand(-9,9));
+      GY=0; SP(x+3,z+3,null,1); SP(x-8,z+8,null,1);
+    };
+  }
+  if(type==='parking'){
+    return ()=>{ withGY(H,()=>{ box(x,0,z,25,0.12,25,MAT.asphalt,true,0,false);
+      for(let i=-4;i<=4;i++){ pushBox(MAT.dt_white,x+i*2.8,0.13,z-6.5,0.12,0.02,5,0,0,0,false); pushBox(MAT.dt_white,x+i*2.8,0.13,z+6.5,0.12,0.02,5,0,0,0,false); } });
+      withGY(H+0.12,()=>{
+        for(let i=-3;i<=2;i++) for(const s of [-1,1]){ if(Math.random()<0.42) continue; const px=x+i*2.8+1.4, pz=z+s*6.5;
+          if(Math.random()<0.15) van(px,pz,Math.PI/2+rand(-0.1,0.1)); else car(px,pz,Math.PI/2+rand(-0.12,0.12)+(s>0?Math.PI:0),pick([MAT.carA,MAT.carB,MAT.carC,MAT.taxi])); }
+        shell(x+10,z,3.2,3.2,2.7,MAT.concrete2,{doors:['w'],roof:true}); barrier(x-10,z,Math.PI/2); });
+      SP(x+10,z,H+0.7,1); SP(x-4,z,H+0.7,1); SP(x+4,z+1,H+0.7,1);
+    };
+  }
+  /* 'yard': a building site with containers, pipes, a scaffold tower and spoil heaps */
+  return ()=>{ onGround(x,z,()=>{
+      fenceRun(x-12,z-12,x+12,z-12); fenceRun(x+12,z+12,x-12,z+12);
+      container(x-6,z-6,0,pick(CARGO)); container(x-6,z-6,0,pick(CARGO),2.74); container(x+5,z+7,Math.PI/2,pick(CARGO));
+      pipeStack(x+6,z-6,0.2); crateStack(x-7,z+6,0.5); sandbags(x+1,z+1,0.8,3); rubblePile(x-1,z-9.5,2.0,1.4); });
+    watchTower(x+8.5,z+1,Math.PI,5.2); GY=0;
+    SP(x-6,z-2.5,null,1); SP(x-6,z-6,terrainH(x,z)+3.2,2); SP(x+8.5,z+1,terrainH(x+8.5,z+1)+6.4,2); SP(x+1,z+3,null,1);
+  };
+}
+function brCity(){
+  const H=BRM.cityH;
+  brClaim(0,0,104);
+  const cells=[]; for(const gx of BR_CITY_G) for(const gz of BR_CITY_G){ if(Math.hypot(gx,gz)>90 || (gx===0&&gz===0)) continue; cells.push([gx,gz]); }
+  const deck=brShuffle(['tower','tower','tower','tower','tower','house','house','house','house','shops','shops','shops','office','office','office','park','park','parking','parking','yard']);
+  cells.forEach(([x,z],i)=>{ const fn=brCityLot(x,z,deck[i%deck.length],H); BRM.plan.push({x,z,r:0,pad:0,fn}); });
+  // the corners beyond the grid: little groves
+  for(const [gx,gz] of [[-68,-68],[68,-68],[-68,68],[68,68]]){ const x=gx*0.93, z=gz*0.93;
+    BRM.plan.push({x,z,r:0,pad:0,fn:()=>{ for(let i=0;i<5;i++) broadleaf(x+rand(-8,8),z+rand(-8,8),rand(6,9),true); for(let i=0;i<4;i++) bush(x+rand(-9,9),z+rand(-9,9)); GY=0; }}); }
+  // the central square: a monument, a burnt bus, sandbag lines, rubble — fought over first
+  BRM.plan.push({x:0,z:0,r:0,pad:0,fn:()=>{ withGY(H,()=>{
+    paving(0,0,26,26,MAT.tile);
+    box(0,0,0,7,1.1,7,MAT.stoneLt,true); box(0,1.1,0,4.2,0.5,4.2,MAT.stoneLt,true); box(0,1.6,0,1.6,3.4,1.6,MAT.school_bronze||MAT.metal,true);
+    pushBox(MAT.school_bronze||MAT.metal,0,5.6,0,2.6,0.5,0.6,0.5,0,0);
+    for(const [a,b] of [[-7.5,-7.5],[7.5,-7.5],[-7.5,7.5],[7.5,7.5]]) planterBox(a,b,(a*b>0)?0.785:-0.785,3.2);
+    bus(-1,-9.5,0.12); sandbags(8.5,2,1.57,4); sandbags(-8.5,-1,1.57,4); rubblePile(6,9,2.0,1.5); rubblePile(-9,7,1.6,1.2);
+    trash(0,0,12,6); });
+    brSpot(5,0,H+1.4,1); brSpot(-5,2,null,1); brSpot(0,-5.5,null,2); brSpot(2,8,null,1); }});
+  // streets: asphalt, centre dashes, crossings, lamps and traffic lights
+  BRM.plan.push({x:0,z:0,r:0,pad:0,fn:()=>withGY(H,()=>{
+    const RD=96, inter=v=>BR_CITY_ROADS.some(c=>Math.abs(c-v)<6);
+    for(const c of BR_CITY_ROADS){ const a=Math.sqrt(Math.max(0,RD*RD-c*c)); if(a<10) continue;
+      pushBox(MAT.asphalt,c,0.03,0,9,0.06,2*a,0,0,0,false); pushBox(MAT.asphalt,0,0.031,c,2*a,0.06,9,0,0,0,false);
+      for(let t=-a+3;t<a-3;t+=6){ if(inter(t)) continue; pushBox(MAT.dt_white,c,0.07,t,0.16,0.02,2.6,0,0,0,false); pushBox(MAT.dt_white,t,0.07,c,2.6,0.02,0.16,0,0,0,false); }
+      let side=1; for(let t=-a+8;t<a-6;t+=17){ if(inter(t)) continue; side=-side;
+        if(Math.hypot(c+side*5.1,t)<93) streetLamp(c+side*5.1,t,side>0?-Math.PI/2:Math.PI/2);
+        if(Math.hypot(t,c+side*5.1)<93) streetLamp(t,c+side*5.1,side>0?Math.PI:0); }
+    }
+    for(const cx of [-51,-17,17,51]) for(const cz of [-51,-17,17,51]){ if(Math.hypot(cx,cz)>80) continue;
+      for(let k=0;k<5;k++) pushBox(MAT.dt_white,cx+(k-2)*1.4,0.07,cz+6.2,0.7,0.02,2.6,0,0,0,false);
+      if(Math.random()<0.6) trafficLight(cx+5.2,cz+5.2,Math.PI); if(Math.random()<0.4) trafficLight(cx-5.2,cz-5.2,0); }
+  })});
+  // wrecks and barricades in the streets
+  const used=[];
+  for(let i=0;i<34;i++){
+    const vert=Math.random()<0.5, c=pick([-51,-17,17,51]), t=rand(-80,80);
+    const x=vert?c+rand(-2.2,2.2):t, z=vert?t:c+rand(-2.2,2.2);
+    if(Math.hypot(x,z)>90 || used.some(u=>Math.hypot(u.x-x,u.z-z)<8)) continue;
+    if(BR_CITY_ROADS.some(cc=>Math.abs((vert?z:x)-cc)<7)) continue;
+    used.push({x,z});
+    const rot=(vert?Math.PI/2:0)+rand(-0.35,0.35)+(Math.random()<0.5?Math.PI:0), r=Math.random(), loot=Math.random()<0.45;
+    BRM.plan.push({x,z,r:0,pad:0,fn:()=>{ withGY(H,()=>{
+      if(r<0.55) car(x,z,rot,pick([MAT.carA,MAT.carB,MAT.carC,MAT.taxi])); else if(r<0.7) van(x,z,rot); else if(r<0.8) truck(x,z,rot); else if(r<0.9) policeCar(x,z,rot); else { barrier(x,z,rot); sandbags(x+lx_(0,1.6,rot),z+lz_(0,1.6,rot),rot,3); } });
+      if(loot) brSpot(x+lx_(0,2.4,rot),z+lz_(0,2.4,rot),H+0.6,1); }});
+  }
+  BRM.plan.push({x:0,z:0,r:0,pad:0,fn:()=>withGY(H,()=>{
+    for(const c of [-51,-17,17,51]){ const a=Math.sqrt(Math.max(0,92*92-c*c));
+      for(let t=-a+6;t<a-6;t+=rand(5,8)){
+        if(BR_CITY_ROADS.some(cc=>Math.abs(cc-t)<8) || used.some(u=>Math.abs(u.x-c)<4 && Math.abs(u.z-t)<6) || used.some(u=>Math.abs(u.z-c)<4 && Math.abs(u.x-t)<6)) continue;
+        for(const vert of [true,false]){ const r=Math.random(), side=Math.random()<0.5?-1:1;
+          const x=vert?c+side*3.3:t, z=vert?t:c+side*3.3, rot=(vert?Math.PI/2:0)+(Math.random()<0.5?Math.PI:0)+rand(-0.06,0.06);
+          if(r<0.17) car(x,z,rot,pick([MAT.carA,MAT.carB,MAT.carC,MAT.taxi]));
+          else if(r<0.24){ rubblePile(vert?c+rand(-2,2):t,vert?t:c+rand(-2,2),rand(1.2,2.0),rand(0.9,1.5)); }
+          else if(r<0.29) barrier(vert?c+rand(-2.5,2.5):t,vert?t:c+rand(-2.5,2.5),rot+rand(-0.4,0.4));
+          else if(r<0.45) trash(x,z,2.5,3);
+          else if(r<0.55) puddle(vert?c+rand(-3,3):t,vert?t:c+rand(-3,3),rand(0.8,1.8));
+          else if(r<0.62) rubble(x,z,2.0,5,MAT.concrete2);
+        }
+      }
+    }
+  })});
+  // barricades where the roads leave town
+  for(const R of BR_REG){ const x=Math.cos(R.a)*99, z=Math.sin(R.a)*99, rot=brTan(R.a);
+    BRM.plan.push({x,z,r:0,pad:0,fn:()=>{ onGround(x,z,()=>{ barrier(x+lx_(-3.4,0,rot),z+lz_(-3.4,0,rot),rot); sandbags(x+lx_(3.4,0.5,rot),z+lz_(3.4,0.5,rot),rot,4); }); brSpot(x,z,null,1); }}); }
+}
+
+/* =========================== THE SIX TOWNS =========================== */
+function brRingPlace(c,r,n,a0,fn,jit){ for(let i=0;i<n;i++){ const a=a0+i/n*TAU+rand(-(jit||0.1),(jit||0.1)); fn(c.x+Math.cos(a)*r,c.z+Math.sin(a)*r,a,i); } }
 function brDesert(R){
   const c=brRegionPos(R);
-  brPlan(c.x,c.z,9,()=>{ onGround(c.x,c.z,()=>{               // the oasis pool in the middle of the market
-    pushBox(MAT.water,c.x,0.04,c.z,9,0.12,9,0.3);
-    for(let i=0;i<14;i++){ const a=i/14*TAU; box(c.x+Math.cos(a)*5.4,0,c.z+Math.sin(a)*5.4,1.3,0.45,0.9,MAT.stoneLt,true,a+0.3); } });
-    brSpot(c.x+6.5,c.z,null,1); },0);
-  for(let i=0;i<5;i++){ const a=i/5*TAU+0.4, x=c.x+Math.cos(a)*11, z=c.z+Math.sin(a)*11;
-    brPlan(x,z,2.6,()=>{ onGround(x,z,()=>stall(x,z,a+Math.PI/2,pick([MAT.canvasR,MAT.canvasB,MAT.canvasY]))); brSpot(x-Math.cos(a)*1.6,z-Math.sin(a)*1.6,null,1); },0); }
-  const pastel=[MAT.plasterBlue,MAT.plasterTeal,MAT.plasterRose,MAT.plasterGold];
-  for(let i=0;i<7;i++){ const a=i/7*TAU+0.15, p=brTry(c.x+Math.cos(a)*24,c.z+Math.sin(a)*24,4,7.5); if(!p) continue;
-    if(i%3===0) brTownHouse(p.x,p.z,brSideToward(p.x,p.z,c.x,c.z),pastel,false); else brDeadHouse(p.x,p.z,pick(pastel)); }
-  brPlan(c.x+15,c.z-15,2,()=>{ onGround(c.x+15,c.z-15,()=>well(c.x+15,c.z-15)); brSpot(c.x+17,c.z-15,null,1); },0);
-  for(let i=0;i<12;i++){ const a=rand(0,TAU), d=rand(8,34), x=c.x+Math.cos(a)*d, z=c.z+Math.sin(a)*d; if(brFree(x,z,1.2)) brPlan(x,z,1.2,()=>onGround(x,z,()=>palm(x,z,rand(6,8.5))),0); }
-  for(let i=0;i<18;i++){ const a=rand(0,TAU), d=rand(30,58), x=c.x+Math.cos(a)*d, z=c.z+Math.sin(a)*d; if(brFree(x,z,1)) brPlan(x,z,1,()=>onGround(x,z,()=>cactus(x,z,rand(1.4,2.4))),0); }
-  for(let i=0;i<10;i++){ const a=rand(0,TAU), d=rand(28,60), x=c.x+Math.cos(a)*d, z=c.z+Math.sin(a)*d; if(brFree(x,z,2)) brPlan(x,z,2,()=>rock(x,z,rand(1,2.6),MAT.rockSand),0); }
+  brPlan(c.x,c.z,8.5,()=>{ onGround(c.x,c.z,()=>{ oasisPool(c.x,c.z,5.2); for(let i=0;i<5;i++){ const a=i/5*TAU+0.3; palm(c.x+Math.cos(a)*7.4,c.z+Math.sin(a)*7.4,rand(6.5,8.5)); } });
+    brSpot(c.x+7,c.z+1,null,1); },0);
+  brRingPlace(c,14,6,0.4,(x,z,a)=>{ brPlan(x,z,2.6,()=>{ onGround(x,z,()=>{ stall(x,z,brTan(a),pick([MAT.canvasR,MAT.canvasB,MAT.canvasY])); marketMat(x+Math.cos(a)*2.4,z+Math.sin(a)*2.4,brTan(a)); }); brSpot(x-Math.cos(a)*1.8,z-Math.sin(a)*1.8,null,1); },0); },0.05);
+  const pastel=[MAT.plasterBlue,MAT.plasterTeal,MAT.plasterRose,MAT.plasterGold,MAT.plaster];
+  brRingPlace(c,26,8,0.15,(x,z,a,i)=>{ const p=brTry(x,z,3,7.6); if(!p) return; const f=brSideToward(p.x,p.z,c.x,c.z);
+    if(i%4!==3) brTownHouse(p.x,p.z,f,pastel,false,{doors:[f,BR_OPP[f]]}); else brDeadHouse(p.x,p.z,pick(pastel)); });
+  brRingPlace(c,41,11,0.0,(x,z,a,i)=>{ const p=brTry(x,z,4,7.4); if(!p) return; const f=brSideToward(p.x,p.z,c.x,c.z);
+    if(i%3===0) brTownHouse(p.x,p.z,f,pastel,i%2===0); else if(i%3===1) brDeadHouse(p.x,p.z,pick(pastel)); else brTwoStorey(p.x,p.z,pick(pastel),f); });
+  // gates where the roads come in, a ruined town wall between them
+  for(const ga of [R.a+Math.PI, R.a+Math.PI/2, R.a-Math.PI/2]){ const x=c.x+Math.cos(ga)*53, z=c.z+Math.sin(ga)*53;
+    if(brFree(x,z,6)) brPlan(x,z,6,()=>{ onGround(x,z,()=>gateArch(x,z,brTan(ga),7,6.4,MAT.plasterGold)); brSpot(x,z,null,1); },6.5); }
+  for(let i=0;i<10;i++){ const a=i/10*TAU+0.31, x=c.x+Math.cos(a)*56, z=c.z+Math.sin(a)*56; if(brFree(x,z,4)) brPlan(x,z,4,()=>onGround(x,z,()=>stoneWall(x,z,rand(5,8),brTan(a))),0); }
+  for(let i=0;i<2;i++){ const p=brTry(c.x+rand(-30,30),c.z+rand(-30,30),5,2); if(p) brPlan(p.x,p.z,2,()=>{ onGround(p.x,p.z,()=>well(p.x,p.z)); brSpot(p.x+2.2,p.z,null,1); },2.5); }
+  brClutter(c.x,c.z,44,16,'desert');
+  for(let i=0;i<16;i++){ const a=rand(0,TAU), d=rand(18,48), x=c.x+Math.cos(a)*d, z=c.z+Math.sin(a)*d; if(brFree(x,z,1.2)) brPlan(x,z,1.2,()=>onGround(x,z,()=>palm(x,z,rand(6,8.5))),0); }
+  for(let i=0;i<30;i++){ const a=rand(0,TAU), d=rand(50,78), x=c.x+Math.cos(a)*d, z=c.z+Math.sin(a)*d; if(brFree(x,z,1)) brPlan(x,z,1,()=>onGround(x,z,()=>cactus(x,z,rand(1.4,2.6))),0); }
+  for(let i=0;i<18;i++){ const a=rand(0,TAU), d=rand(45,80), x=c.x+Math.cos(a)*d, z=c.z+Math.sin(a)*d; if(brFree(x,z,2)) brPlan(x,z,2,()=>rock(x,z,rand(1,2.8),MAT.rockSand),0); }
+  for(let i=0;i<3;i++){ const p=brTry(c.x+rand(-40,40),c.z+rand(-40,40),6,3); if(p){ const rot=rand(0,TAU); brPlan(p.x,p.z,3,()=>{ onGround(p.x,p.z,()=>car(p.x,p.z,rot,pick([MAT.carA,MAT.carB]))); brSpot(p.x+2.6,p.z,null,1); },0); } }
 }
 function brHarbor(R){
-  const c=brRegionPos(R), out=R.a, ox=Math.cos(out), oz=Math.sin(out), tx=-oz, tz=ox;   // outward (to sea) and along the shore
-  // container yard: rows along the shore, some stacked two high
-  for(let i=-3;i<=3;i++) for(let j=-1;j<=1;j++){
-    if(Math.random()<0.18) continue;
-    const x=c.x+tx*i*8+ox*j*6.5, z=c.z+tz*i*8+oz*j*6.5, rot=brFace(0,0,tx,tz);
-    brPlan(x,z,3.3,()=>{ onGround(x,z,()=>{ container(x,z,rot,pick(CARGO)); if(Math.random()<0.4) container(x,z,rot,pick(CARGO),2.74); });
-      if(Math.random()<0.55) brSpot(x+ox*2.3,z+oz*2.3,null,1); },3.6);
+  const out=R.a, ox=Math.cos(out), oz=Math.sin(out), tx=-oz, tz=ox, cr=brCoast(out)-40, c={x:ox*cr, z:oz*cr};
+  R.r=cr;
+  const rotT=brFace(0,0,tx,tz);
+  // container yard: three rows along the shore, stacked up to three high, with lanes between
+  for(let i=-4;i<=4;i++) for(let j=-1;j<=1;j++){
+    if(Math.random()<0.16 || i===0) continue;
+    const x=c.x+tx*i*7.4+ox*j*7.2, z=c.z+tz*i*7.4+oz*j*7.2, st=Math.random();
+    brPlan(x,z,3.4,()=>{ onGround(x,z,()=>{ container(x,z,rotT,pick(CARGO)); if(st<0.45) container(x,z,rotT,pick(CARGO),2.74); if(st<0.12) container(x,z,rotT,pick(CARGO),5.48); });
+      if(Math.random()<0.5) brSpot(x+ox*2.1,z+oz*2.1,null,1); },3.8);
   }
-  // warehouses on the land side
-  for(const s of [-1,1]){ const x=c.x-ox*20+tx*s*15, z=c.z-oz*20+tz*s*15; brTwoStorey(x,z,MAT.metal,brSideToward(x,z,c.x,c.z)); }
+  // warehouses and an office block on the land side
+  for(const s of [-1,0,1]){ const x=c.x-ox*24+tx*s*19, z=c.z-oz*24+tz*s*19; if(s===0) brTownHouse(x,z,brSideToward(x,z,c.x,c.z),[MAT.concrete2,MAT.brick2],true); else brTwoStorey(x,z,MAT.metal,brSideToward(x,z,c.x,c.z)); }
+  for(let k=0;k<3;k++){ const x=c.x-ox*40+tx*((k-1)*9+30), z=c.z-oz*40+tz*((k-1)*9+30); if(brFree(x,z,4)) brPlan(x,z,4,()=>{ brTank(x,z,3.4,7,MAT.tank); brSpot(x+ox*4.4,z+oz*4.4,null,1); },4.5); }
   // a gantry crane over the yard
-  { const x=c.x+ox*2, z=c.z+oz*2, rot=brFace(0,0,tx,tz);
-    brPlan(x,z,2,()=>onGround(x,z,()=>{ const F=lframe(x,z,rot);
-      for(const a of [-12,12]) for(const b of [-4,4]) F.box(a,0,b,1.0,17,1.0,MAT.rust,true);
-      F.box(0,17,-4,26,1.4,1.4,MAT.rust,true); F.box(0,17,4,26,1.4,1.4,MAT.rust,true);
-      F.box(3,15.2,0,3.2,1.8,9,MAT.hazard,true); }),0); }
-  // the pier, out over the water
-  { const x0=c.x+ox*30, z0=c.z+oz*30, rot=brFace(0,0,ox,oz);
-    brPlan(x0+ox*9,z0+oz*9,2,()=>{ const h=Math.max(1.2,terrainH(x0,z0)+0.4); withGY(0,()=>{
-      const F=lframe(x0+ox*9,z0+oz*9,rot);
-      F.box(0,h-0.35,0,20,0.35,4.2,MAT.wood,true);
-      for(let k=-9;k<=9;k+=3) for(const b of [-1.9,1.9]) F.box(k,-3,b,0.3,h-0.35+3,0.3,MAT.woodDark,true);
-      for(const b of [-2.05,2.05]) F.box(0,h,b,20,0.9,0.12,MAT.woodDark,true); });
-      brSpot(x0+ox*17,z0+oz*17,h+0.5,2); },0); }
-  for(const s of [-1,1]){ const x=c.x+ox*36+tx*s*12, z=c.z+oz*36+tz*s*12; brPlan(x,z,0,()=>boat(x,z,brFace(0,0,ox,oz)+0.3),0); }
-  for(let i=0;i<4;i++){ const p=brTry(c.x-ox*6+tx*rand(-24,24),c.z-oz*6+tz*rand(-24,24),6,2.2); if(p) brPlan(p.x,p.z,2.2,()=>{ onGround(p.x,p.z,()=>crateStack(p.x,p.z,rand(0,3))); brSpot(p.x+1.8,p.z+1.8,null,1); },0); }
-  for(let i=0;i<3;i++){ const p=brTry(c.x-ox*10+tx*rand(-24,24),c.z-oz*10+tz*rand(-24,24),6,2.4); if(p) brPlan(p.x,p.z,2.4,()=>onGround(p.x,p.z,()=>pipeStack(p.x,p.z,rand(0,3))),0); }
-  for(let i=0;i<6;i++){ const p=brTry(c.x+tx*rand(-28,28),c.z+tz*rand(-28,28),8,1); if(p) brPlan(p.x,p.z,1,()=>drum(p.x,p.z),0); }
+  { const x=c.x+ox*1, z=c.z+oz*1;
+    BRM.plan.push({x,z,r:0,pad:0,fn:()=>onGround(x,z,()=>{ const F=lframe(x,z,rotT);
+      for(const a of [-11,11]) for(const b of [-5,5]) F.box(a,0,b,1.0,18,1.0,MAT.rust,true);
+      F.box(0,18,-5,24,1.4,1.4,MAT.rust,true); F.box(0,18,5,24,1.4,1.4,MAT.rust,true);
+      F.box(4,16.2,0,3.4,1.8,10,MAT.hazard,true); })}); }
+  for(let i=0;i<3;i++){ const p=brTry(c.x+tx*rand(-30,30)-ox*12,c.z+tz*rand(-30,30)-oz*12,6,2.4); if(p){ const rot=rand(0,TAU); brPlan(p.x,p.z,2.4,()=>{ onGround(p.x,p.z,()=>forklift(p.x,p.z,rot)); brSpot(p.x+1.6,p.z+1.6,null,1); },0); } }
+  brClutter(c.x-ox*10,c.z-oz*10,34,18,'harbor');
+  // two piers out over the water, boats beside them
+  for(const s of [-1,1]){ const x0=c.x+ox*28+tx*s*16, z0=c.z+oz*28+tz*s*16, rot=brFace(0,0,ox,oz);
+    BRM.plan.push({x:x0,z:z0,r:0,pad:0,fn:()=>{ const h=Math.max(1.3,terrainH(x0,z0)+0.4); withGY(0,()=>{
+      const F=lframe(x0+ox*11,z0+oz*11,rot);
+      F.box(0,h-0.35,0,26,0.35,4.4,MAT.wood,true);
+      for(let k=-12;k<=12;k+=3) for(const b of [-2,2]) F.box(k,-4,b,0.3,h-0.35+4,0.3,MAT.woodDark,true);
+      for(const b of [-2.15,2.15]) F.box(0,h,b,26,0.9,0.12,MAT.woodDark,true);
+      for(let k=-8;k<=8;k+=8) F.box(k,h,0,1.2,0.7,1.2,MAT.wood,true); });
+      brSpot(x0+ox*20,z0+oz*20,h+0.5,2); }});
+    const bx=c.x+ox*36+tx*s*26, bz=c.z+oz*36+tz*s*26; BRM.plan.push({x:bx,z:bz,r:0,pad:0,fn:()=>boat(bx,bz,brFace(0,0,ox,oz)+0.3*s)}); }
+  for(let i=0;i<2;i++){ const p=brTry(c.x-ox*16+tx*rand(-26,26),c.z-oz*16+tz*rand(-26,26),6,3.6); if(p){ const rot=rotT+rand(-0.3,0.3); brPlan(p.x,p.z,3.6,()=>{ onGround(p.x,p.z,()=>truck(p.x,p.z,rot)); brSpot(p.x+ox*2.6,p.z+oz*2.6,null,1); },0); } }
+  for(let i=0;i<14;i++){ const p=brTry(c.x-ox*rand(36,60)+tx*rand(-50,50),c.z-oz*rand(36,60)+tz*rand(-50,50),5,1.4); if(p) brPlan(p.x,p.z,1.4,()=>brTree(p.x,p.z,'harbor'),0); }
 }
 function brForest(R){
   const c=brRegionPos(R);
-  for(let i=0;i<6;i++){ const a=i/6*TAU+rand(-0.3,0.3), d=i===0?0:rand(14,34), p=brTry(c.x+Math.cos(a)*d,c.z+Math.sin(a)*d,6,6);
-    if(!p) continue; const w=rand(7,10), dd=rand(6,8), rot=rand(0,TAU);
-    brPlan(p.x,p.z,6,()=>{ ruin(p.x,p.z,rot,w,dd,MAT.stoneLt); brSpot(p.x,p.z,null,2); },6.5); }
-  for(let i=0;i<2;i++){ const p=brTry(c.x+rand(-30,30),c.z+rand(-30,30),8,4.2); if(p){ const rot=rand(0,TAU); brPlan(p.x,p.z,4.2,()=>{ bunker(p.x,p.z,rot); brSpot(p.x,p.z,null,2); },4.6); } }
-  { const p=brTry(c.x+8,c.z-8,6,2); if(p) brPlan(p.x,p.z,2,()=>{ onGround(p.x,p.z,()=>well(p.x,p.z)); brSpot(p.x+2.2,p.z,null,1); },2.5); }
-  for(let i=0;i<10;i++){ const p=brTry(c.x+rand(-34,34),c.z+rand(-34,34),4,0.8); if(p){ const fall=Math.random()<0.4;
-    brPlan(p.x,p.z,0.8,()=>onGround(p.x,p.z,()=>{ if(fall) box(p.x,0,p.z,4.5,0.9,0.9,MAT.stoneLt,true,rand(0,TAU)); else box(p.x,0,p.z,0.9,rand(2.5,4.5),0.9,MAT.stoneLt,true,rand(0,1)); }),0); } }
-  for(let i=0;i<75;i++){ const a=rand(0,TAU), d=Math.sqrt(Math.random())*50, x=c.x+Math.cos(a)*d, z=c.z+Math.sin(a)*d; if(brFree(x,z,1.4)) brPlan(x,z,1.4,()=>broadleaf(x,z,rand(6,10),true),0); }
-  for(let i=0;i<16;i++){ const p=brTry(c.x+rand(-44,44),c.z+rand(-44,44),4,1.6); if(p) brPlan(p.x,p.z,1.6,()=>rock(p.x,p.z,rand(0.9,2.2)),0); }
-  for(let i=0;i<9;i++){ const p=brTry(c.x+rand(-40,40),c.z+rand(-40,40),4,2.6); if(p) brPlan(p.x,p.z,2.6,()=>fallenLog(p.x,p.z,rand(0,TAU)),0); }
-  for(let i=0;i<26;i++){ const x=c.x+rand(-46,46), z=c.z+rand(-46,46); if(brFree(x,z,0.8)) brPlan(x,z,0.8,()=>bush(x,z),0); }
+  // the temple platform in the middle: a raised stone deck with stairs on two sides and a ruined shrine on top
+  brPlan(c.x,c.z,11.5,()=>{ onGround(c.x,c.z,()=>{
+    box(c.x,0,c.z,16,1.9,16,MAT.stoneLt,true); box(c.x,1.9,c.z,16.4,0.2,16.4,MAT.ruin_stone||MAT.stoneLt,true);
+    stair(c.x,c.z+11.3,Math.PI,6,0.34,0.55,4); stair(c.x,c.z-11.3,0,6,0.34,0.55,4);
+    for(const [a,b] of [[-6,-6],[6,-6],[-6,6],[6,6],[-6.5,0],[6.5,0]]) box(c.x+a,2.1,c.z+b,1.1,rand(2.2,4.6),1.1,MAT.stoneLt,true);
+    box(c.x,2.1,c.z-4.5,8,2.6,0.8,MAT.stoneLt,true); box(c.x-2.6,4.7,c.z-4.5,2.8,0.7,0.8,MAT.stoneLt,true);
+    rubble(c.x,c.z,7,10,MAT.stoneLt); });
+    const g=terrainH(c.x,c.z); brSpot(c.x,c.z,g+2.6,3); brSpot(c.x+4,c.z+3,g+2.6,1); brSpot(c.x+9.5,c.z,null,1); },13);
+  // a colonnade avenue leading in from the city side
+  for(let k=1;k<=5;k++) for(const s of [-1,1]){ const a=R.a+Math.PI, x=c.x+Math.cos(a)*(12+k*5)+Math.cos(a+Math.PI/2)*s*4.5, z=c.z+Math.sin(a)*(12+k*5)+Math.sin(a+Math.PI/2)*s*4.5;
+    if(brFree(x,z,0.9)) brPlan(x,z,0.9,()=>onGround(x,z,()=>{ if(Math.random()<0.3) box(x,0,z,4.2,0.9,0.9,MAT.stoneLt,true,rand(0,TAU)); else box(x,0,z,1,rand(2.6,5),1,MAT.stoneLt,true,rand(0,0.4)); }),0); }
+  for(let i=0;i<8;i++){ const a=i/8*TAU+rand(-0.3,0.3), d=rand(22,44), p=brTry(c.x+Math.cos(a)*d,c.z+Math.sin(a)*d,6,6);
+    if(!p) continue; const w=rand(7.5,11), dd=rand(6.5,9), rot=rand(0,TAU);
+    brPlan(p.x,p.z,6.2,()=>{ ruin(p.x,p.z,rot,w,dd,MAT.stoneLt); GY=0; brSpot(p.x,p.z,null,2); },6.6); }
+  { const p=brTry(c.x+28,c.z-20,10,6.2); if(p){ const rot=brFace(p.x,p.z,c.x,c.z)+Math.PI/2; brPlan(p.x,p.z,6.2,()=>{ wood_station(p.x,p.z,rot); GY=0; brSpot(p.x,p.z,null,3); },6.8); } }
+  { const p=brTry(c.x-26,c.z+24,10,4.6); if(p){ const rot=rand(0,TAU); brPlan(p.x,p.z,4.6,()=>{ wood_shed(p.x,p.z,rot); GY=0; brSpot(p.x,p.z,null,2); },5); } }
+  for(let i=0;i<2;i++){ const p=brTry(c.x+rand(-40,40),c.z+rand(-40,40),10,4.2); if(p){ const rot=rand(0,TAU); brPlan(p.x,p.z,4.2,()=>{ bunker(p.x,p.z,rot); GY=0; brSpot(p.x,p.z,null,2); },4.6); } }
+  for(let i=0;i<2;i++){ const p=brTry(c.x+rand(-45,45),c.z+rand(-45,45),10,2.4); if(p){ const rot=rand(0,TAU); brPlan(p.x,p.z,2.4,()=>{ wood_highSeat(p.x,p.z,rot); GY=0; brSpot(p.x+1.8,p.z,null,1); },0); } }
+  { const p=brTry(c.x+12,c.z+16,6,2.6); if(p) brPlan(p.x,p.z,2.6,()=>{ watchTower(p.x,p.z,rand(0,TAU),5.2); GY=0; brSpot(p.x,p.z,terrainH(p.x,p.z)+6.4,2); },3); }
+  brClutter(c.x,c.z,50,22,'wood');
+  for(let i=0;i<130;i++){ const a=rand(0,TAU), d=Math.sqrt(Math.random())*68, x=c.x+Math.cos(a)*d, z=c.z+Math.sin(a)*d; if(brFree(x,z,1.4)) brPlan(x,z,1.4,()=>brTree(x,z,'forest'),0); }
+  for(let i=0;i<50;i++){ const x=c.x+rand(-60,60), z=c.z+rand(-60,60); if(brFree(x,z,0.8)) brPlan(x,z,0.8,()=>{ bush(x,z); GY=0; },0); }
+  for(let i=0;i<20;i++){ const p=brTry(c.x+rand(-55,55),c.z+rand(-55,55),4,1.8); if(p) brPlan(p.x,p.z,1.8,()=>rock(p.x,p.z,rand(0.9,2.4)),0); }
 }
 function brFarm(R){
   const c=brRegionPos(R);
-  for(let i=0;i<2;i++){ const a=i*Math.PI+0.6, x=c.x+Math.cos(a)*12, z=c.z+Math.sin(a)*12, rot=a;
-    brPlan(x,z,8.2,()=>{ barn(x,z,rot,pick([MAT.canvasR,MAT.roofRed])); brSpot(x,z,null,3); },8.8); }
-  for(let i=0;i<3;i++){ const a=i/3*TAU+1.4, p=brTry(c.x+Math.cos(a)*22,c.z+Math.sin(a)*22,5,5.2); if(!p) continue; const rot=brFace(p.x,p.z,c.x,c.z)+Math.PI/2;
-    brPlan(p.x,p.z,5.2,()=>{ cabin(p.x,p.z,8,6.5,rot,{roof:MAT.roofRed}); brSpot(p.x,p.z,null,2); },5.8); }
-  { const p=brTry(c.x-4,c.z+18,5,2.6); if(p) brPlan(p.x,p.z,2.6,()=>{ watchTower(p.x,p.z,0,5.2); brSpot(p.x,p.z,terrainH(p.x,p.z)+6.4,2); },3); }
-  for(let i=0;i<2;i++){ const p=brTry(c.x+rand(-16,16),c.z+rand(-16,16),6,3.4); if(p) brPlan(p.x,p.z,3.4,()=>{ wood_truck(p.x,p.z,rand(0,TAU)); brSpot(p.x+2.5,p.z+2.5,null,1); },0); }
-  for(let i=0;i<10;i++){ const p=brTry(c.x+rand(-26,26),c.z+rand(-26,26),5,1.1); if(p) brPlan(p.x,p.z,1.1,()=>onGround(p.x,p.z,()=>{ pushShape(MAT.autumn,G_CYL,p.x,0.7,p.z,0.75,1.4,0.75,0,Math.PI/2); addCollider(p.x,0,p.z,1.4,1.5,1.4); }),0); }
-  // fenced fields of gold crop rows around the farmstead
-  for(let f=0;f<4;f++){ const a=f/4*TAU+0.8, fx=c.x+Math.cos(a)*42, fz=c.z+Math.sin(a)*42;
-    if(!brFree(fx,fz,12)) continue; brClaim(fx,fz,12);
-    BRM.plan.push({x:fx,z:fz,r:12,pad:0,fn:()=>{
-      fenceRun(fx-11,fz-8,fx+11,fz-8); fenceRun(fx+11,fz-8,fx+11,fz+8); fenceRun(fx+11,fz+8,fx-11,fz+8);
-      for(let k=0;k<7;k++){ const zz=fz-6+k*2; for(let s=0;s<5;s++){ const xx=fx-9+s*4.5; onGround(xx,zz,()=>pushBox(k%2?MAT.autumn:MAT.leaf2,xx,0.35,zz,4.2,0.7,0.6,0)); } }
-      brSpot(fx,fz,null,1); }}); }
-  for(let i=0;i<26;i++){ const a=rand(0,TAU), d=rand(14,52), x=c.x+Math.cos(a)*d, z=c.z+Math.sin(a)*d; if(brFree(x,z,1.4)) brPlan(x,z,1.4,()=>broadleaf(x,z,rand(6,9),true,MAT.autumn),0); }
-  for(let i=0;i<4;i++){ const p=brTry(c.x+rand(-20,20),c.z+rand(-20,20),6,1.2); if(p) brPlan(p.x,p.z,1.2,()=>tireStack(p.x,p.z),0); }
+  for(let i=0;i<3;i++){ const a=i/3*TAU+0.6, x=c.x+Math.cos(a)*14, z=c.z+Math.sin(a)*14, rot=brTan(a);
+    brPlan(x,z,8.4,()=>{ barn(x,z,rot,pick([MAT.canvasR,MAT.roofRed])); GY=0; brSpot(x,z,null,3); brSpot(x+lx_(0,4,rot),z+lz_(0,4,rot),null,1); },9); }
+  for(let i=0;i<5;i++){ const a=i/5*TAU+1.0, p=brTry(c.x+Math.cos(a)*31,c.z+Math.sin(a)*31,6,5.4); if(!p) continue; const rot=brFace(p.x,p.z,c.x,c.z)+Math.PI/2;
+    brPlan(p.x,p.z,5.4,()=>{ cabin(p.x,p.z,rand(7.5,9),rand(6,7),rot,{roof:pick([MAT.roofRed,MAT.roofSlate])}); GY=0; brSpot(p.x,p.z,null,2); },6); }
+  { const p=brTry(c.x-6,c.z+23,6,2.6); if(p) brPlan(p.x,p.z,2.6,()=>{ watchTower(p.x,p.z,0,5.2); GY=0; brSpot(p.x,p.z,terrainH(p.x,p.z)+6.4,2); },3); }
+  for(let k=0;k<2;k++){ const p=brTry(c.x+rand(-12,12),c.z+rand(-12,12),8,3.2); if(p) brPlan(p.x,p.z,3.2,()=>{ brTank(p.x,p.z,2.6,10,MAT.metal); brSpot(p.x+3.4,p.z,null,1); },3.6); }
+  for(let i=0;i<2;i++){ const p=brTry(c.x+rand(-22,22),c.z+rand(-22,22),6,3.4); if(p) brPlan(p.x,p.z,3.4,()=>{ wood_truck(p.x,p.z,rand(0,TAU)); GY=0; brSpot(p.x+2.5,p.z+2.5,null,1); },0); }
+  for(let i=0;i<2;i++){ const p=brTry(c.x+rand(-30,30),c.z+rand(-30,30),6,3); if(p){ const rot=rand(0,TAU); brPlan(p.x,p.z,3,()=>wood_logPile(p.x,p.z,rot,5),0); } }
+  brClutter(c.x,c.z,36,18,'farm');
+  // fenced fields of crop rows around the farmstead
+  for(let f=0;f<7;f++){ const a=f/7*TAU+0.25, fx=c.x+Math.cos(a)*rand(52,62), fz=c.z+Math.sin(a)*rand(52,62);
+    if(!brFree(fx,fz,13)) continue; brClaim(fx,fz,13);
+    BRM.plan.push({x:fx,z:fz,r:13,pad:0,fn:()=>{
+      fenceRun(fx-12,fz-9,fx+12,fz-9); fenceRun(fx+12,fz-9,fx+12,fz+9); fenceRun(fx+12,fz+9,fx-4,fz+9);
+      const crop=f%2?MAT.autumn:MAT.leaf2;
+      for(let k=0;k<8;k++){ const zz=fz-7+k*2; for(let s=0;s<5;s++){ const xx=fx-9.6+s*4.8; onGround(xx,zz,()=>pushBox(crop,xx,0.4,zz,4.4,0.8,0.7,0)); } }
+      brHay(fx+rand(-8,8),fz+rand(-6,6)); brSpot(fx,fz,null,1); }}); }
+  for(let i=0;i<40;i++){ const a=rand(0,TAU), d=rand(20,75), x=c.x+Math.cos(a)*d, z=c.z+Math.sin(a)*d; if(brFree(x,z,1.4)) brPlan(x,z,1.4,()=>brTree(x,z,'farm'),0); }
 }
 function brSnow(R){
   const c=brRegionPos(R);
-  for(let i=0;i<8;i++){ const a=i/8*TAU+rand(-0.2,0.2), d=i===0?0:rand(12,30), p=brTry(c.x+Math.cos(a)*d,c.z+Math.sin(a)*d,6,5.2); if(!p) continue;
-    const rot=rand(0,TAU); brPlan(p.x,p.z,5.2,()=>{ cabin(p.x,p.z,rand(7,9),rand(6,7),rot,{roof:MAT.snow}); brSpot(p.x,p.z,null,2); },5.8); }
-  { const p=brTry(c.x+10,c.z+14,6,2.6); if(p) brPlan(p.x,p.z,2.6,()=>{ watchTower(p.x,p.z,rand(0,TAU),5.2); brSpot(p.x,p.z,terrainH(p.x,p.z)+6.4,2); },3); }
-  { const p=brTry(c.x-22,c.z-10,8,4.2); if(p){ const rot=rand(0,TAU); brPlan(p.x,p.z,4.2,()=>{ bunker(p.x,p.z,rot); brSpot(p.x,p.z,null,2); },4.6); } }
-  for(let i=0;i<5;i++){ const p=brTry(c.x+rand(-24,24),c.z+rand(-24,24),6,2.4); if(p) brPlan(p.x,p.z,2.4,()=>{ logWall(p.x,p.z,rand(0,TAU),4,3); brSpot(p.x+1.6,p.z+1.6,null,1); },0); }
-  for(let i=0;i<2;i++){ const p=brTry(c.x+rand(-14,14),c.z+rand(-14,14),5,1.2); if(p) brPlan(p.x,p.z,1.2,()=>{ campfire(p.x,p.z); brSpot(p.x+1.4,p.z,null,1); },0); }
-  for(let i=0;i<90;i++){ const a=rand(0,TAU), d=rand(8,58), x=c.x+Math.cos(a)*d, z=c.z+Math.sin(a)*d; if(brFree(x,z,1.2)) brPlan(x,z,1.2,()=>pine(x,z,rand(7,12),true,true),0); }
-  for(let i=0;i<18;i++){ const p=brTry(c.x+rand(-50,50),c.z+rand(-50,50),4,1.6); if(p) brPlan(p.x,p.z,1.6,()=>rock(p.x,p.z,rand(1,2.6)),0); }
+  for(let i=0;i<11;i++){ const a=i/11*TAU+rand(-0.2,0.2), d=i===0?0:(i<6?rand(14,22):rand(30,40)), p=brTry(c.x+Math.cos(a)*d,c.z+Math.sin(a)*d,6,5.4); if(!p) continue;
+    const rot=brFace(p.x,p.z,c.x,c.z)+Math.PI/2+rand(-0.3,0.3); brPlan(p.x,p.z,5.4,()=>{ cabin(p.x,p.z,rand(7,9),rand(6,7),rot,{roof:MAT.snow}); GY=0; brSpot(p.x,p.z,null,2); },6); }
+  { const p=brTry(c.x+24,c.z+18,8,6.2); if(p){ const rot=rand(0,TAU); brPlan(p.x,p.z,6.2,()=>{ wood_station(p.x,p.z,rot); GY=0; brSpot(p.x,p.z,null,3); },6.8); } }
+  for(let k=0;k<2;k++){ const p=brTry(c.x+rand(-36,36),c.z+rand(-36,36),8,2.6); if(p) brPlan(p.x,p.z,2.6,()=>{ watchTower(p.x,p.z,rand(0,TAU),5.2); GY=0; brSpot(p.x,p.z,terrainH(p.x,p.z)+6.4,2); },3); }
+  { const p=brTry(c.x-28,c.z-12,8,4.2); if(p){ const rot=rand(0,TAU); brPlan(p.x,p.z,4.2,()=>{ bunker(p.x,p.z,rot); GY=0; brSpot(p.x,p.z,null,2); },4.6); } }
+  for(let i=0;i<7;i++){ const p=brTry(c.x+rand(-30,30),c.z+rand(-30,30),6,2.4); if(p){ const rot=rand(0,TAU); brPlan(p.x,p.z,2.4,()=>{ logWall(p.x,p.z,rot,4,3); GY=0; brSpot(p.x+1.6,p.z+1.6,null,1); },0); } }
+  for(let i=0;i<3;i++){ const p=brTry(c.x+rand(-16,16),c.z+rand(-16,16),5,1.2); if(p) brPlan(p.x,p.z,1.2,()=>{ campfire(p.x,p.z); brSpot(p.x+1.4,p.z,null,1); },0); }
+  for(let i=0;i<3;i++){ const p=brTry(c.x+rand(-34,34),c.z+rand(-34,34),6,3); if(p){ const rot=rand(0,TAU); brPlan(p.x,p.z,3,()=>wood_logPile(p.x,p.z,rot,5),0); } }
+  for(let i=0;i<150;i++){ const a=rand(0,TAU), d=rand(10,75), x=c.x+Math.cos(a)*d, z=c.z+Math.sin(a)*d; if(brFree(x,z,1.2)) brPlan(x,z,1.2,()=>{ pine(x,z,rand(7,12),true,true); GY=0; },0); }
+  for(let i=0;i<30;i++){ const p=brTry(c.x+rand(-70,70),c.z+rand(-70,70),4,1.8); if(p) brPlan(p.x,p.z,1.8,()=>rock(p.x,p.z,rand(1,2.8)),0); }
 }
 function brOldTown(R){
   const c=brRegionPos(R);
-  brPlan(c.x,c.z,2.2,()=>{ onGround(c.x,c.z,()=>{ paving(c.x,c.z,22,22,MAT.tile); well(c.x,c.z); }); brSpot(c.x+2.6,c.z,null,1); },0);
-  for(let i=0;i<8;i++){ const a=i/8*TAU+0.2, p=brTry(c.x+Math.cos(a)*21,c.z+Math.sin(a)*21,4,7.4); if(!p) continue;
-    brTownHouse(p.x,p.z,brSideToward(p.x,p.z,c.x,c.z),[MAT.stoneLt,MAT.plaster,MAT.brick,MAT.plasterGold],i%3===0); }
-  for(const s of [0,1]){ const a=R.a+Math.PI+(s?0.9:-0.9), x=c.x+Math.cos(a)*34, z=c.z+Math.sin(a)*34;
-    if(brFree(x,z,6)) brPlan(x,z,6,()=>onGround(x,z,()=>gateArch(x,z,brFace(x,z,c.x,c.z),7,6.2,MAT.stoneLt)),6.5); }
-  for(let i=0;i<2;i++){ const a=i*Math.PI+0.9, x=c.x+Math.cos(a)*8, z=c.z+Math.sin(a)*8; brPlan(x,z,2.4,()=>{ onGround(x,z,()=>stall(x,z,a,pick([MAT.canvasR,MAT.canvasB]))); brSpot(x-Math.cos(a)*1.6,z-Math.sin(a)*1.6,null,1); },0); }
-  for(let i=0;i<10;i++){ const a=rand(0,TAU), d=rand(30,50), x=c.x+Math.cos(a)*d, z=c.z+Math.sin(a)*d; if(brFree(x,z,1.4)) brPlan(x,z,1.4,()=>broadleaf(x,z,rand(6,9),true),0); }
-  for(let i=0;i<3;i++){ const p=brTry(c.x+rand(-10,10),c.z+rand(-10,10),4,2.2); if(p) brPlan(p.x,p.z,2.2,()=>{ onGround(p.x,p.z,()=>crateStack(p.x,p.z,rand(0,3))); brSpot(p.x+1.8,p.z+1.8,null,1); },0); }
-}
-/** the countryside between the regions: sheds, tents, wrecks, trees and rocks of whichever biome it is */
-function brScatter(){
-  for(let i=0;i<70;i++){
-    const a=rand(0,TAU), d=rand(44,118), x=Math.cos(a)*d, z=Math.sin(a)*d;
-    if(!brInland(x,z,26)) continue;
-    const b=brBiomeAt(x,z), roll=Math.random();
-    if(roll<0.12){ if(brFree(x,z,4.4)){ const rot=rand(0,TAU); brPlan(x,z,4.4,()=>{ wood_shed(x,z,rot); brSpot(x,z,null,2); },4.8); } }
-    else if(roll<0.2){ if(brFree(x,z,2.4)){ const rot=rand(0,TAU); brPlan(x,z,2.4,()=>{ campTent(x,z,rot); brSpot(x+lx_(0,2.2,rot),z+lz_(0,2.2,rot),null,1); },0); } }
-    else if(roll<0.27){ if(brFree(x,z,3)){ const rot=rand(0,TAU); brPlan(x,z,3,()=>{ onGround(x,z,()=>car(x,z,rot,pick([MAT.carA,MAT.carB,MAT.carC]))); brSpot(x+2.6,z,null,1); },0); } }
-    else if(roll<0.6){ if(brFree(x,z,1.4)) brPlan(x,z,1.4,()=>{
-        if(b==='snow') pine(x,z,rand(7,11),true,true); else if(b==='desert') palm(x,z,rand(6,8)); else if(b==='farm') broadleaf(x,z,rand(6,9),true,MAT.autumn);
-        else if(b==='forest') broadleaf(x,z,rand(7,10),true); else pine(x,z,rand(6,9),true,false); },0); }
-    else if(brFree(x,z,1.6)) brPlan(x,z,1.6,()=>rock(x,z,rand(0.8,2.2),b==='desert'?MAT.rockSand:undefined),0);
-  }
+  // the square: paving, a well, market stalls and a bell tower
+  brPlan(c.x,c.z,3,()=>{ onGround(c.x,c.z,()=>{ paving(c.x,c.z,26,26,MAT.tile); well(c.x,c.z); }); brSpot(c.x+2.6,c.z,null,1); },0);
+  { const x=c.x+9, z=c.z-9; brPlan(x,z,3.6,()=>{ onGround(x,z,()=>{ box(x,0,z,5,15,5,MAT.stoneLt,true); box(x,15,z,5.8,0.6,5.8,MAT.stoneLt,true);
+      for(const [a,b] of [[-2.4,-2.4],[2.4,-2.4],[-2.4,2.4],[2.4,2.4]]) box(x+a,15.6,z+b,0.6,2.6,0.6,MAT.stoneLt,true);
+      box(x,18.2,z,6,0.5,6,MAT.roofRed,true); pushBox(MAT.dark,x,13,z+2.52,1.6,1.6,0.06,0,0,0,false); }); },0); }
+  for(let i=0;i<3;i++){ const a=i/3*TAU+0.9, x=c.x+Math.cos(a)*8, z=c.z+Math.sin(a)*8; brPlan(x,z,2.4,()=>{ onGround(x,z,()=>stall(x,z,brTan(a),pick([MAT.canvasR,MAT.canvasB,MAT.canvasY]))); brSpot(x-Math.cos(a)*1.6,z-Math.sin(a)*1.6,null,1); },0); }
+  const mats=[MAT.stoneLt,MAT.plaster,MAT.brick,MAT.plasterGold,MAT.plasterRose];
+  brRingPlace(c,23,9,0.2,(x,z,a,i)=>{ const p=brTry(x,z,3,7.2); if(!p) return; const f=brSideToward(p.x,p.z,c.x,c.z);
+    if(i%3===2) brTwoStorey(p.x,p.z,pick(mats),f); else brTownHouse(p.x,p.z,f,mats,i%2===0,{doors:[f,BR_OPP[f]]}); });
+  brRingPlace(c,39,13,0.05,(x,z,a,i)=>{ const p=brTry(x,z,4,7.2); if(!p) return; const f=brSideToward(p.x,p.z,c.x,c.z);
+    if(i%3===0) brDeadHouse(p.x,p.z,pick(mats)); else brTownHouse(p.x,p.z,f,mats,false); });
+  for(const ga of [R.a+Math.PI, R.a+Math.PI*0.5, R.a-Math.PI*0.5]){ const x=c.x+Math.cos(ga)*52, z=c.z+Math.sin(ga)*52;
+    if(brFree(x,z,6)) brPlan(x,z,6,()=>{ onGround(x,z,()=>gateArch(x,z,brTan(ga),7,6.2,MAT.stoneLt)); brSpot(x,z,null,1); },6.5); }
+  for(let i=0;i<12;i++){ const a=i/12*TAU+0.13, x=c.x+Math.cos(a)*55, z=c.z+Math.sin(a)*55; if(brFree(x,z,4)) brPlan(x,z,4,()=>onGround(x,z,()=>stoneWall(x,z,rand(5,8),brTan(a))),0); }
+  brClutter(c.x,c.z,44,14,'city');
+  for(let i=0;i<24;i++){ const a=rand(0,TAU), d=rand(44,70), x=c.x+Math.cos(a)*d, z=c.z+Math.sin(a)*d; if(brFree(x,z,1.2)) brPlan(x,z,1.2,()=>{ if(Math.random()<0.5) onGround(x,z,()=>tree(x,z,rand(6,9))); else broadleaf(x,z,rand(6,9),true); GY=0; },0); }
 }
 
-/** terrain mesh coloured by region (replaces terrainFinish's single palette) */
+/* =========================== COUNTRYSIDE =========================== */
+function brHamlet(x0,z0,name){
+  const b=brBiomeAt(x0,z0), n=randi(3,5);
+  BRM.pois.push({n:name,x:x0,z:z0});
+  for(let i=0;i<n;i++){ const a=i/n*TAU+rand(-0.3,0.3), p=brTry(x0+Math.cos(a)*13,z0+Math.sin(a)*13,6,5.6); if(!p) continue; const rot=brFace(p.x,p.z,x0,z0)+Math.PI/2;
+    if(b==='snow'||b==='forest'||b==='farm') brPlan(p.x,p.z,5.4,()=>{ cabin(p.x,p.z,rand(7,8.5),rand(6,7),rot,{roof:b==='snow'?MAT.snow:pick([MAT.roofRed,MAT.roofGrn,MAT.roofSlate])}); GY=0; brSpot(p.x,p.z,null,2); },6);
+    else if(i%2) brTownHouse(p.x,p.z,brSideToward(p.x,p.z,x0,z0),b==='desert'?[MAT.plasterGold,MAT.plasterRose]:BR_HOUSE_MATS(),false);
+    else brDeadHouse(p.x,p.z,pick(BR_HOUSE_MATS())); }
+  { const p=brTry(x0+rand(-14,14),z0+rand(-14,14),8,4.6); if(p){ const rot=rand(0,TAU); brPlan(p.x,p.z,4.6,()=>{ wood_shed(p.x,p.z,rot); GY=0; brSpot(p.x,p.z,null,1); },5); } }
+  { const p=brTry(x0,z0,4,2); if(p) brPlan(p.x,p.z,2,()=>{ onGround(p.x,p.z,()=>well(p.x,p.z)); brSpot(p.x+2.2,p.z,null,1); },2.5); }
+  brClutter(x0,z0,18,6,b==='farm'?'farm':(b==='forest'||b==='snow')?'wood':'city');
+  for(let i=0;i<10;i++){ const x=x0+rand(-26,26), z=z0+rand(-26,26); if(brFree(x,z,1.3)) brPlan(x,z,1.3,()=>brTree(x,z,b),0); }
+}
+function brArmyBase(x0,z0){
+  BRM.pois.push({n:'軍事基地',x:x0,z:z0});
+  const rot0=brFace(x0,z0,0,0);
+  for(let k=0;k<3;k++){ const p=brTry(x0+rand(-14,14),z0+rand(-14,14),6,4.2); if(p){ const rot=rot0+k*2.1; brPlan(p.x,p.z,4.2,()=>{ bunker(p.x,p.z,rot); GY=0; brSpot(p.x,p.z,null,3); },4.6); } }
+  for(const s of [-1,1]){ const p=brTry(x0+Math.cos(rot0+s*1.2)*20,z0-Math.sin(rot0+s*1.2)*20,5,2.6); if(p) brPlan(p.x,p.z,2.6,()=>{ watchTower(p.x,p.z,rot0,5.2); GY=0; brSpot(p.x,p.z,terrainH(p.x,p.z)+6.4,3); },3); }
+  for(let k=0;k<5;k++){ const p=brTry(x0+rand(-20,20),z0+rand(-20,20),6,3.4); if(p){ const rot=rand(0,TAU); brPlan(p.x,p.z,3.4,()=>{ onGround(p.x,p.z,()=>container(p.x,p.z,rot,MAT.cargoD||pick(CARGO))); brSpot(p.x+lx_(0,2,rot),p.z+lz_(0,2,rot),null,2); },3.8); } }
+  for(let k=0;k<4;k++){ const p=brTry(x0+rand(-20,20),z0+rand(-20,20),6,2.4); if(p){ const rot=rand(0,TAU); brPlan(p.x,p.z,2.4,()=>{ campTent(p.x,p.z,rot); brSpot(p.x+lx_(0,2.2,rot),p.z+lz_(0,2.2,rot),null,2); },0); } }
+  for(let k=0;k<2;k++){ const p=brTry(x0+rand(-18,18),z0+rand(-18,18),6,3.6); if(p){ const rot=rand(0,TAU); brPlan(p.x,p.z,3.6,()=>{ onGround(p.x,p.z,()=>truck(p.x,p.z,rot)); brSpot(p.x+2.6,p.z,null,1); },0); } }
+  for(let k=0;k<14;k++){ if(k%4===0) continue; const a=k/14*TAU, x=x0+Math.cos(a)*30, z=z0+Math.sin(a)*30; if(brFree(x,z,2.4)) brPlan(x,z,2.4,()=>onGround(x,z,()=>{ if(k%2) sandbags(x,z,brTan(a),4); else barrier(x,z,brTan(a)); }),0); }
+}
+function brLighthouse(a){
+  const r=brCoast(a)-30, x0=Math.cos(a)*r, z0=Math.sin(a)*r;
+  BRM.pois.push({n:'灯台の岬',x:x0,z:z0});
+  brPlan(x0,z0,4.6,()=>{ onGround(x0,z0,()=>{
+    pushShape(MAT.dt_white,G_CYL,x0,8,z0,3.2,16,3.2,0,0); for(let k=0;k<3;k++) pushShape(MAT.snow_red||MAT.canvasR,G_CYL,x0,3+k*5,z0,3.25,1.2,3.25,0,0);
+    addCollider(x0,0,z0,5.2,16,5.2);
+    box(x0,16,z0,8,0.4,8,MAT.metal,true); pushShape(MAT.lobbyGl,G_CYL,x0,17.4,z0,1.8,2.4,1.8,0,0); pushShape(MAT.snow_red||MAT.canvasR,G_CYL,x0,19,z0,2.2,0.8,2.2,0,0); });
+    brSpot(x0+4.2,z0+1,null,2); },5);
+  const p=brTry(x0-Math.cos(a)*15,z0-Math.sin(a)*15,6,5.4); if(p){ const rot=brFace(p.x,p.z,x0,z0); brPlan(p.x,p.z,5.4,()=>{ cabin(p.x,p.z,8,6.5,rot,{roof:MAT.roofSlate}); GY=0; brSpot(p.x,p.z,null,2); },6); }
+  brClutter(x0,z0,16,5,'harbor');
+}
+function brQuarry(x0,z0){
+  BRM.pois.push({n:'石切り場',x:x0,z:z0});
+  brClaim(x0,z0,20); BRM.quarry={x:x0,z:z0};
+  for(let k=0;k<3;k++){ const a=k/3*TAU+0.4, x=x0+Math.cos(a)*11, z=z0+Math.sin(a)*11; BRM.plan.push({x,z,r:0,pad:0,fn:()=>{ onGround(x,z,()=>rubblePile(x,z,3,2.4)); }}); }
+  for(let k=0;k<2;k++){ const a=k*Math.PI+1.2, x=x0+Math.cos(a)*6.5, z=z0+Math.sin(a)*6.5, rot=-a; BRM.plan.push({x,z,r:0,pad:0,fn:()=>{ onGround(x,z,()=>container(x,z,rot,pick(CARGO))); brSpot(x+lx_(0,2,rot),z+lz_(0,2,rot),null,2); }}); }
+  BRM.plan.push({x:x0,z:z0,r:0,pad:0,fn:()=>{ onGround(x0+3,z0-3,()=>truck(x0+3,z0-3,0.6)); brSpot(x0-2,z0+1,null,1); for(let k=0;k<8;k++){ const a=rand(0,TAU), d=rand(15,20); rock(x0+Math.cos(a)*d,z0+Math.sin(a)*d,rand(1.4,3)); } }});
+  { const p=brTry(x0+28,z0,8,4.6); if(p){ const rot=rand(0,TAU); brPlan(p.x,p.z,4.6,()=>{ wood_shed(p.x,p.z,rot); GY=0; brSpot(p.x,p.z,null,2); },5); } }
+}
+function brPetrol(x0,z0){
+  BRM.pois.push({n:'ガソリンスタンド',x:x0,z:z0});
+  const rot=brFace(x0,z0,0,0);
+  brPlan(x0,z0,15,()=>{ onGround(x0,z0,()=>{ const F=lframe(x0,z0,rot);
+    F.box(0,0,0,26,0.12,20,MAT.asphalt,true);
+    for(const [a,b] of [[-6,-3],[6,-3],[-6,3],[6,3]]) F.box(a,0.12,b,0.4,4.6,0.4,MAT.metal,true);
+    F.box(0,4.7,0,16,0.5,10,MAT.dt_white,true); F.box(0,4.58,0,16.2,0.14,10.2,MAT.canvasR,false);
+    for(const a of [-3,3]) for(const b of [-2,2]){ F.box(a,0.12,b,0.8,1.6,0.5,MAT.canvasR,true); F.box(a,1.72,b,0.9,0.12,0.6,MAT.dark,false); }
+    F.box(0,0.12,0,8,0.25,1.2,MAT.kerb,true); });
+    const sx=x0+lx_(0,-11,rot), sz=z0+lz_(0,-11,rot);
+    onGround(sx,sz,()=>{ shell(sx,sz,10,7,3.6,MAT.shopWall,{doors:['s','n'],roof:true}); vending(sx+3,sz+4.4,0,1); vending(sx+1.6,sz+4.4,0,2); shelfProp(sx-3,sz,0); });
+    onGround(x0,z0,()=>{ car(x0+lx_(-3,0,rot),z0+lz_(-3,0,rot),rot+0.1,MAT.carA); van(x0+lx_(5,6.5,rot),z0+lz_(5,6.5,rot),rot); });
+    brSpot(sx,sz,null,3); brSpot(x0,z0,null,1); brSpot(x0+lx_(9,4,rot),z0+lz_(9,4,rot),null,1); },16);
+}
+function brRadioHill(x0,z0){
+  BRM.pois.push({n:'電波塔の丘',x:x0,z:z0});
+  BRM.radio={x:x0,z:z0};
+  const M=MAT.dt_paint||MAT.rust;
+  brPlan(x0,z0,9,()=>{ onGround(x0,z0,()=>{
+    for(const [a,b] of [[-1.6,-1.6],[1.6,-1.6],[-1.6,1.6],[1.6,1.6]]) box(x0+a,0,z0+b,0.3,30,0.3,M,true);
+    for(let y=3;y<30;y+=3.5){ pushBox(M,x0,y,z0-1.6,3.4,0.15,0.15,0,0,0,false); pushBox(M,x0,y,z0+1.6,3.4,0.15,0.15,0,0,0,false); pushBox(M,x0-1.6,y,z0,0.15,0.15,3.4,0,0,0,false); pushBox(M,x0+1.6,y,z0,0.15,0.15,3.4,0,0,0,false); }
+    pushBox(MAT.neonP||MAT.canvasR,x0,30.4,z0,0.5,0.5,0.5,0,0,0,false);
+    shell(x0+6,z0,6,5,3.2,MAT.concrete2,{doors:['e','w'],roof:true});
+    fenceRun(x0-9,z0-8,x0+11,z0-8); fenceRun(x0+11,z0+8,x0-9,z0+8); });
+    brSpot(x0+6,z0,null,3); brSpot(x0-4,z0+3,null,1); },10);
+}
+function brBeachCamp(x0,z0){
+  BRM.pois.push({n:'浜のキャンプ',x:x0,z:z0});
+  for(let k=0;k<5;k++){ const p=brTry(x0+rand(-14,14),z0+rand(-14,14),5,2.4); if(p){ const rot=rand(0,TAU); brPlan(p.x,p.z,2.4,()=>{ campTent(p.x,p.z,rot); brSpot(p.x+lx_(0,2.2,rot),p.z+lz_(0,2.2,rot),null,1); },0); } }
+  for(let k=0;k<2;k++){ const p=brTry(x0+rand(-8,8),z0+rand(-8,8),4,1.4); if(p) brPlan(p.x,p.z,1.4,()=>{ campfire(p.x,p.z); brSpot(p.x+1.4,p.z,null,1); },0); }
+  { const p=brTry(x0,z0,10,5.4); if(p){ const rot=brFace(p.x,p.z,0,0); brPlan(p.x,p.z,5.4,()=>{ cabin(p.x,p.z,8,6.5,rot,{roof:MAT.roofGrn}); GY=0; brSpot(p.x,p.z,null,2); },6); } }
+  brClutter(x0,z0,16,6,'harbor');
+}
+function brBridge(){
+  // where the snow → old-town road crosses the river
+  const S=brRegionPos(BR_REG[4]), O=brRegionPos(BR_REG[5]), mx=(S.x+O.x)/2, mz=(S.z+O.z)/2, R=BRM.river;
+  let best=null, bd=1e9;
+  for(let i=0;i<R.length-1;i++) for(let t=0;t<=1;t+=0.05){ const x=lerp(R[i].x,R[i+1].x,t), z=lerp(R[i].z,R[i+1].z,t), d=Math.hypot(x-mx,z-mz); if(d<bd){ bd=d; best={x,z,dx:R[i+1].x-R[i].x,dz:R[i+1].z-R[i].z}; } }
+  const L=Math.hypot(best.dx,best.dz), ux=-best.dz/L, uz=best.dx/L;              // across the river
+  BRM.bridge={x:best.x,z:best.z,ux,uz,ax:best.x-ux*18.5,az:best.z-uz*18.5,bx:best.x+ux*18.5,bz:best.z+uz*18.5,y:0};
+  brClaim(best.x,best.z,6);
+  BRM.pois.push({n:'川の橋',x:best.x,z:best.z});
+}
+function brBridgeBuild(){
+  const B=BRM.bridge, rot=brFace(B.x,B.z,B.x+B.ux,B.z+B.uz), y=B.y;
+  withGY(0,()=>{ const F=lframe(B.x,B.z,rot);
+    F.box(0,y-0.6,0,38,0.6,6,MAT.concrete2,true);
+    for(const s of [-1,1]) F.box(0,y,s*3.0,38,1.0,0.3,MAT.concrete2,true);
+    for(const k of [-8,0,8]) F.box(k,-2.5,0,1.4,y-0.6+2.5,5.4,MAT.concrete2,true);
+    for(let k=-16;k<=16;k+=8) for(const s of [-1,1]) pushBox(MAT.metal,B.x+lx_(k,s*3,rot),y+1.6,B.z+lz_(k,s*3,rot),0.16,1.2,0.16,rot,0,0,false);
+  });
+  withGY(y,()=>{ car(B.x-B.ux*5,B.z-B.uz*5,rot+0.25,MAT.carB); sandbags(B.x+B.ux*8,B.z+B.uz*8,rot+Math.PI/2,3); });
+  brSpot(B.x,B.z,y+0.6,2);
+}
+/** the countryside between the towns: sheds, tents, wrecks, fences, trees and rocks of whichever biome it is */
+function brScatter(){
+  for(let i=0;i<460;i++){
+    const a=rand(0,TAU), d=rand(100,212), x=Math.cos(a)*d, z=Math.sin(a)*d;
+    if(!brInland(x,z,20)) continue;
+    const b=brBiomeAt(x,z), roll=Math.random();
+    if(roll<0.035){ if(brFree(x,z,4.6)){ const rot=rand(0,TAU); brPlan(x,z,4.6,()=>{ wood_shed(x,z,rot); GY=0; brSpot(x,z,null,2); },5); } }
+    else if(roll<0.06){ if(brFree(x,z,2.4)){ const rot=rand(0,TAU); brPlan(x,z,2.4,()=>{ campTent(x,z,rot); brSpot(x+lx_(0,2.2,rot),z+lz_(0,2.2,rot),null,1); },0); } }
+    else if(roll<0.09){ if(brFree(x,z,3)){ const rot=rand(0,TAU); brPlan(x,z,3,()=>{ onGround(x,z,()=>car(x,z,rot,pick([MAT.carA,MAT.carB,MAT.carC]))); brSpot(x+2.6,z,null,1); },0); } }
+    else if(roll<0.11){ if(brFree(x,z,4.4)){ const rot=rand(0,TAU); brPlan(x,z,4.4,()=>{ ruin(x,z,rot,rand(6,8),rand(5,7),MAT.stoneLt); GY=0; brSpot(x,z,null,1); },4.8); } }
+    else if(roll<0.13){ if(brFree(x,z,7)){ const px=Math.cos(a+1.57)*7, pz=Math.sin(a+1.57)*7; brClaim(x,z,7); BRM.plan.push({x,z,r:0,pad:0,fn:()=>fenceRun(x-px,z-pz,x+px,z+pz)}); } }
+    else if(roll<0.66){ if(brFree(x,z,1.4)) brPlan(x,z,1.4,()=>brTree(x,z,b),0); }
+    else if(roll<0.8){ if(brFree(x,z,0.9)) brPlan(x,z,0.9,()=>{ bush(x,z,undefined,b==='farm'?MAT.autumn:undefined); GY=0; },0); }
+    else if(brFree(x,z,1.8)) brPlan(x,z,1.8,()=>rock(x,z,rand(0.9,2.6),b==='desert'?MAT.rockSand:undefined),0);
+  }
+  // utility poles along the spokes out of town
+  for(const R of BR_REG){ const p=brRegionPos(R); for(let t=0.14;t<0.8;t+=0.11){ const x=lerp(Math.cos(R.a)*104,p.x,t)+Math.cos(R.a+1.57)*5.5, z=lerp(Math.sin(R.a)*104,p.z,t)+Math.sin(R.a+1.57)*5.5;
+    if(brFree(x,z,0.6)) brPlan(x,z,0.6,()=>onGround(x,z,()=>utilityPole(x,z,brTan(R.a))),0); } }
+}
+
+/** terrain mesh coloured by region, cut into tiles so the camera only draws what is in front of it */
 function brTerrainFinish(){
   const T=TERRAIN, W=T.w, H=T.h, c=T.cell, d=T.d;
   let mn=1e9,mx=-1e9; for(let i=0;i<d.length;i++){ if(d[i]<mn)mn=d[i]; if(d[i]>mx)mx=d[i]; }
   T.minH=mn; T.maxH=mx;
   const pos=new Float32Array(W*H*3), col=new Float32Array(W*H*3), C=new THREE.Color(), C2=new THREE.Color(), nz=BRM.n2;
-  const BEACH=new THREE.Color(0xd9c89a), SEA=new THREE.Color(0x3d6a70), ROCK=new THREE.Color(0x8b8a84);
+  const BEACH=new THREE.Color(0xd9c89a), SEA=new THREE.Color(0x3d6a70), ROCK=new THREE.Color(0x8b8a84), MUD=new THREE.Color(0x6b5d45);
+  const HI={}, PA={}, PT={}; for(const k in BR_BIOME_COL){ HI[k]=new THREE.Color(BR_BIOME_COL[k].hi); PA[k]=new THREE.Color(BR_BIOME_COL[k].patch); PT[k]=new THREE.Color(BR_BIOME_COL[k].path); }
   for(let iz=0;iz<H;iz++) for(let ix=0;ix<W;ix++){
     const i=iz*W+ix, x=T.x0+ix*c, z=T.z0+iz*c, h=d[i];
     pos[i*3]=x; pos[i*3+1]=h; pos[i*3+2]=z;
     const Wt=brW(x,z), n1=nz(x*0.12,z*0.12), n2=nz(x*0.7+30,z*0.7-11);
     C.setRGB(0,0,0);
     for(const k in Wt){ const P=BR_BIOME_COL[k], w=Wt[k]; if(w<0.001) continue;
-      C2.setHex(P.lo).lerp(new THREE.Color(P.hi),clamp(n1,0,1)); if(n2>0.62) C2.lerp(new THREE.Color(P.patch),0.6);
-      if(T.tint[i]>0.01) C2.lerp(new THREE.Color(P.path),clamp(T.tint[i],0,1)*0.9);
+      C2.setHex(P.lo).lerp(HI[k],clamp(n1,0,1)); if(n2>0.62) C2.lerp(PA[k],0.6);
+      if(T.tint[i]>0.01) C2.lerp(PT[k],clamp(T.tint[i],0,1)*0.9);
       C.r+=C2.r*w; C.g+=C2.g*w; C.b+=C2.b*w; }
     const hx=d[iz*W+Math.min(W-1,ix+1)]-d[iz*W+Math.max(0,ix-1)], hz=d[Math.min(H-1,iz+1)*W+ix]-d[Math.max(0,iz-1)*W+ix];
     const slope=Math.hypot(hx,hz)/(2*c);
-    if(slope>0.45 && Wt.snow<0.5) C.lerp(ROCK,clamp((slope-0.45)*2.5,0,0.8));
-    { const cd=brCoast(Math.atan2(z,x))-Math.hypot(x,z); if(cd<16 && h<2.6) C.lerp(BEACH,clamp(1-(cd-3)/13,0,1)*clamp((2.6-h)/1.2,0,1)); }   // sand at the waterline
-    if(h<-0.3) C.lerp(SEA,clamp((-0.3-h)/2.5,0,1));             // the sea floor
-    const j=0.92+n2*0.16; col[i*3]=C.r*j; col[i*3+1]=C.g*j; col[i*3+2]=C.b*j;
+    if(slope>0.42 && Wt.snow<0.5) C.lerp(ROCK,clamp((slope-0.42)*2.5,0,0.8));
+    { const cd=brCoast(Math.atan2(z,x))-Math.hypot(x,z); if(cd<18 && h<2.6) C.lerp(BEACH,clamp(1-(cd-3)/15,0,1)*clamp((2.6-h)/1.2,0,1)); }
+    if(BRM.river.length && h<1.6){ const rd=brRiverD(x,z); if(rd<20) C.lerp(MUD,clamp((1.6-h)/2,0,0.85)); }
+    if(h<-0.3) C.lerp(SEA,clamp((-0.3-h)/2.5,0,1));
+    const j=(0.92+n2*0.16)*0.93; col[i*3]=Math.pow(C.r,1.28)*j; col[i*3+1]=Math.pow(C.g,1.28)*j; col[i*3+2]=Math.pow(C.b,1.28)*j;
   }
-  const idx=new Uint32Array((W-1)*(H-1)*6); let k=0;
-  for(let iz=0;iz<H-1;iz++) for(let ix=0;ix<W-1;ix++){ const a=iz*W+ix, b=a+1, cc=a+W, e=cc+1; idx[k++]=a; idx[k++]=e; idx[k++]=b; idx[k++]=a; idx[k++]=cc; idx[k++]=e; }
-  const g=new THREE.BufferGeometry();
-  g.setAttribute('position',new THREE.BufferAttribute(pos,3)); g.setAttribute('color',new THREE.BufferAttribute(col,3));
-  g.setIndex(new THREE.BufferAttribute(idx,1)); g.computeVertexNormals(); g.computeBoundingSphere();
-  const m=new THREE.Mesh(g,MAT.terrain); m.receiveShadow=true; m.castShadow=false; world.add(m);
-  // the sea: one wide plane, slightly see-through so the beach shelf shows under it
+  const TS=24;
+  for(let tz=0;tz<H-1;tz+=TS) for(let tx=0;tx<W-1;tx+=TS){
+    const x1=Math.min(W-1,tx+TS), z1=Math.min(H-1,tz+TS), tw=x1-tx+1, th=z1-tz+1;
+    const p2=new Float32Array(tw*th*3), c2=new Float32Array(tw*th*3);
+    let allSea=true;
+    for(let jz=0;jz<th;jz++) for(let jx=0;jx<tw;jx++){ const si=((tz+jz)*W+(tx+jx))*3, di=(jz*tw+jx)*3; p2[di]=pos[si]; p2[di+1]=pos[si+1]; p2[di+2]=pos[si+2]; c2[di]=col[si]; c2[di+1]=col[si+1]; c2[di+2]=col[si+2]; if(pos[si+1]>-3.5) allSea=false; }
+    if(allSea) continue;
+    const idx=new Uint32Array((tw-1)*(th-1)*6); let k=0;
+    for(let jz=0;jz<th-1;jz++) for(let jx=0;jx<tw-1;jx++){ const a=jz*tw+jx, b=a+1, cc=a+tw, e=cc+1; idx[k++]=a; idx[k++]=e; idx[k++]=b; idx[k++]=a; idx[k++]=cc; idx[k++]=e; }
+    const g=new THREE.BufferGeometry();
+    g.setAttribute('position',new THREE.BufferAttribute(p2,3)); g.setAttribute('color',new THREE.BufferAttribute(c2,3));
+    g.setIndex(new THREE.BufferAttribute(idx,1)); g.computeVertexNormals(); g.computeBoundingSphere();
+    const m=new THREE.Mesh(g,MAT.terrain); m.receiveShadow=true; m.castShadow=false; world.add(m); BRM.chunks.push(m);
+  }
   if(!MAT.brSea) MAT.brSea=new THREE.MeshStandardMaterial({color:0x2f8fae, roughness:.18, metalness:.2, transparent:true, opacity:.82});
-  const sea=new THREE.Mesh(new THREE.PlaneGeometry(1600,1600),MAT.brSea); sea.rotation.x=-Math.PI/2; sea.position.y=BRM.sea; sea.receiveShadow=true; world.add(sea);
+  const sea=new THREE.Mesh(new THREE.PlaneGeometry(2400,2400),MAT.brSea); sea.rotation.x=-Math.PI/2; sea.position.y=BRM.sea; sea.receiveShadow=true; world.add(sea);
+}
+/** like flushBatches, but cut into square chunks (so frustum and distance culling can skip what is out of sight), and
+    every plain opaque material that bullets and eyes treat as solid is folded into a few shared vertex-coloured
+    materials, so a chunk costs a handful of draw calls instead of dozens */
+function brFlushChunked(CS){
+  const names=new Map(); for(const k in MAT){ const m=MAT[k]; if(m&&m.isMaterial) names.set(m,k); }
+  const mergeKey=(m,cast)=>{
+    if(!m.isMeshStandardMaterial || m.map || m.transparent || m.vertexColors || m.alphaTest>0 || m.side!==THREE.FrontSide || m.normalMap || m.roughnessMap) return null;
+    if(m.emissive && (m.emissive.r+m.emissive.g+m.emissive.b)>0.001) return null;
+    const cls=typeof vrClass==='function'?vrClass(m,names.get(m)||m.name||''):1; if(cls!==1 && cls!==3) return null;
+    const rq=m.roughness<0.5?0:m.roughness<0.85?1:2, mq=m.metalness<0.3?0:1;
+    return (cls===3?'s':'h')+'r'+rq+'m'+mq+(m.flatShading?'f':'')+(cast?'c':'');
+  };
+  const shared={}, cells=new Map(), C=new THREE.Color();
+  BATCHES.forEach((b,mat)=>{
+    const mk=mergeKey(mat,b.cast), P=b.pos, N=b.nrm;
+    if(mk && !shared[mk]){ const q=mk.match(/r(\d)m(\d)/), nm=(mk[0]==='s'?'brMergeLeaf_':'brMergeSolid_')+mk;
+      shared[mk]=MAT[nm]||(MAT[nm]=new THREE.MeshStandardMaterial({vertexColors:true,roughness:[0.35,0.7,0.95][+q[1]],metalness:[0.1,0.5][+q[2]],flatShading:mk.indexOf('f')>=0})); }
+    C.copy(mat.color||C.setRGB(1,1,1));
+    for(let i=0;i+8<P.length;i+=9){
+      const cx=(P[i]+P[i+3]+P[i+6])/3, cz=(P[i+2]+P[i+5]+P[i+8])/3, ck=(Math.floor(cx/CS)+64)*256+(Math.floor(cz/CS)+64);
+      const key=mk?ck+'|'+mk:ck+'#'+mat.uuid;
+      let cl=cells.get(key); if(!cl){ cl={p:[],n:[],c:mk?[]:null,mat:mk?shared[mk]:mat,cast:b.cast}; cells.set(key,cl); }
+      const p=cl.p, n=cl.n; for(let j=0;j<9;j++){ p.push(P[i+j]); n.push(N[i+j]); }
+      if(cl.c) for(let j=0;j<3;j++) cl.c.push(C.r,C.g,C.b);
+    }
+  });
+  cells.forEach(cl=>{
+    const g=new THREE.BufferGeometry();
+    g.setAttribute('position',new THREE.Float32BufferAttribute(cl.p,3));
+    g.setAttribute('normal',new THREE.Float32BufferAttribute(cl.n,3));
+    if(cl.c) g.setAttribute('color',new THREE.Float32BufferAttribute(cl.c,3));
+    g.computeBoundingSphere(); g.computeBoundingBox(); const bb=g.boundingBox;
+    const m=new THREE.Mesh(g,cl.mat); m.castShadow=cl.cast; m.receiveShadow=true; m.userData.cullD=(bb.max.y-bb.min.y)<4.5?150:0; world.add(m); BRM.chunks.push(m);
+  });
+  BATCHES.clear();
+}
+/** hide whole chunks that are past the fog (one distance test per chunk, only when the camera has moved) */
+function brCull(force){
+  const cam=camera.position, F=(scene.fog?scene.fog.far:400)+30;
+  if(!force && BRM.cullP && Math.abs(BRM.cullP.x-cam.x)+Math.abs(BRM.cullP.z-cam.z)<6) return;
+  BRM.cullP=cam.clone();
+  for(const m of BRM.chunks){ const s=m.geometry.boundingSphere; if(!s) continue; const dx=s.center.x-cam.x, dz=s.center.z-cam.z, lim=(m.userData.cullD||F)+s.radius; m.visible=dx*dx+dz*dz<lim*lim; }
 }
 
 function brBuildIsland(seed){
@@ -24234,50 +24634,82 @@ function brBuildIsland(seed){
   MAPVIEWS=null; MAPZONES=[];
   MAP.minx=-BRM.half; MAP.maxx=BRM.half; MAP.minz=-BRM.half; MAP.maxz=BRM.half;
   const R0=Math.random, G0=RNG, rng=mulberry(seed>>>0); Math.random=rng; RNG=rng;
+  BRM.chunks=[]; BRM.cullP=null; BRM.quarry=null; BRM.radio=null;
+  const T0=performance.now();
   try{
-    BRM.placed=[]; BRM.plan=[]; BRM.spots=[]; BRM.pois=[];
+    BRM.placed=[]; BRM.plan=[]; BRM.spots=[]; BRM.pois=[]; BRM.river=[];
     BRM.n1=makeNoise(seed+11); BRM.n2=makeNoise(seed+23);
+    brRiverInit();
+    BR_REG[1].r=brCoast(BR_REG[1].a)-40;
     // 1) plan everything (positions, footprints)
     brCity();
+    brBridge();
     for(const R of BR_REG){
       ({desert:brDesert,harbor:brHarbor,forest:brForest,farm:brFarm,snow:brSnow,oldtown:brOldTown})[R.k](R);
       const p=brRegionPos(R); BRM.pois.push({n:R.n,x:p.x,z:p.z});
     }
     BRM.pois.push({n:'崩れた中心街',x:0,z:0});
+    const at=(deg,r)=>{ const t=deg*Math.PI/180, r2=r<0?brCoast(t)+r:r; return {x:Math.cos(t)*r2, z:Math.sin(t)*r2}; };
+    { const p=at(0,-44); brArmyBase(p.x,p.z); }
+    brLighthouse(62*Math.PI/180);
+    { const p=at(122,-52); brQuarry(p.x,p.z); }
+    { const p=at(180,118); brPetrol(p.x,p.z); }
+    { const p=at(238,-50); brRadioHill(p.x,p.z); }
+    { const p=at(318,-32); brBeachCamp(p.x,p.z); }
+    const HN=['風見の集落','白樺の集落','丘の上の集落','岬の集落','峠の集落'];
+    [[0,120],[60,122],[120,118],[180,-46],[240,120]].forEach(([deg,r],i)=>{
+      // try the planned spot first, then walk round it until a free patch turns up
+      for(let k=0;k<40;k++){ const dd=deg+(k?((k%2?1:-1)*Math.ceil(k/2)*3):0), rr=r<0?r-(k%3)*6:r+((k%5)-2)*8, p=at(dd,rr);
+        if(brFree(p.x,p.z,6) && brInland(p.x,p.z,22)){ brHamlet(p.x,p.z,HN[i]); break; } } });
     brScatter();
-    for(let i=0;i<46;i++){ const a2=rand(0,TAU), d=rand(20,112), x=Math.cos(a2)*d, z=Math.sin(a2)*d; if(brInland(x,z,26) && brFree(x,z,1.2)) brSpot(x,z,null,1); }
+    for(let i=0;i<80;i++){ const a2=rand(0,TAU), d=rand(100,205), x=Math.cos(a2)*d, z=Math.sin(a2)*d; if(brInland(x,z,24) && brFree(x,z,1.2)) brSpot(x,z,null,1); }
+    BRM.tPlan=performance.now()-T0;
     // 2) the ground: relief, then flat pads under the towns and buildings, then the roads
     terrainBegin(8,2,brBaseH);
-    terrainPad(0,0,50,12);
-    for(const R of BR_REG){ const p=brRegionPos(R); if(R.k==='harbor') terrainPad(p.x,p.z,30,6,1.9); else if(R.k!=='forest' && R.k!=='snow') terrainPad(p.x,p.z,28,12); }
+    terrainPad(0,0,100,26,BRM.cityH);
+    for(const R of BR_REG){ const p=brRegionPos(R); if(R.k==='harbor') terrainPad(p.x,p.z,38,8,1.9); else if(R.k==='forest') terrainPad(p.x,p.z,14,10); else if(R.k!=='snow') terrainPad(p.x,p.z,30,16); else terrainPad(p.x,p.z,24,14); }
+    if(BRM.quarry){ const q=BRM.quarry, h=terrainH(q.x,q.z); terrainPad(q.x,q.z,16,10,h-5.5); }
+    if(BRM.radio){ const q=BRM.radio, h=terrainH(q.x,q.z); terrainPad(q.x,q.z,9,26,h+6); }
     for(const P of BRM.plan) if(P.pad>0) terrainPad(P.x,P.z,P.pad,4);
+    const B=BRM.bridge;
+    { const y=Math.max(terrainH(B.ax,B.az),terrainH(B.bx,B.bz),1.2)+0.03; B.y=y+0.02; terrainPad(B.ax,B.az,3.5,12,y); terrainPad(B.bx,B.bz,3.5,12,y); }
+    // roads: spokes from the city, a ring between neighbouring towns, tracks to the landmarks
     for(let i=0;i<BR_REG.length;i++){
       const p=brRegionPos(BR_REG[i]), q=brRegionPos(BR_REG[(i+1)%BR_REG.length]);
-      terrainPath(p.x*0.42,p.z*0.42,p.x,p.z,2.6,0.1);           // spoke from the city
-      terrainPath(p.x,p.z,q.x,q.z,2.2,0.05);                   // ring road between neighbours
+      terrainPath(Math.cos(BR_REG[i].a)*100,Math.sin(BR_REG[i].a)*100,p.x,p.z,3.0,0.1);
+      if(BR_REG[i].k==='snow'){ terrainPath(p.x,p.z,B.ax,B.az,2.4,0.05); terrainPath(B.bx,B.bz,q.x,q.z,2.4,0.05); }
+      else terrainPath(p.x,p.z,q.x,q.z,2.4,0.05);
     }
+    for(const P of BRM.pois){ if(Math.hypot(P.x,P.z)<90 || P===BRM.pois.find(q=>q.n==='川の橋')) continue; let bp=null, bd=1e9; for(const R of BR_REG){ const p=brRegionPos(R), d=Math.hypot(p.x-P.x,p.z-P.z); if(d<bd && d>8){ bd=d; bp=p; } } if(bp && bd<130) terrainPath(P.x,P.z,bp.x,bp.z,1.8,0.04); }
     brTerrainFinish();
+    BRM.tTerrain=performance.now()-T0;
     // 3) build the structures on the finished ground
     for(const P of BRM.plan){ GY=0; P.fn(); GY=0; }
-
+    brBridgeBuild(); GY=0;
+    BRM.tBuild=performance.now()-T0;
   } finally { Math.random=R0; RNG=G0; GY=0; }
-  // invisible sea walls just past the beach: nobody walks out over the sea floor
-  for(let i=0;i<120;i++){
-    const th=i/120*TAU; let r=90;
+  // invisible sea walls just past the beach (low, so the piers stand above them): nobody walks out over the sea floor
+  for(let i=0;i<220;i++){
+    const th=i/220*TAU; let r=brCoast(th)-22;
     while(r<BRM.half-2 && terrainH(Math.cos(th)*r,Math.sin(th)*r)>-0.9) r+=1;
-    const x=Math.cos(th)*r, z=Math.sin(th)*r, seg=TAU*r/120+1.2;
-    addCollider(x,-8,z,seg,40,1.2,-th+Math.PI/2).seaWall=1;
+    const x=Math.cos(th)*r, z=Math.sin(th)*r, seg=TAU*r/220+1.2;
+    addCollider(x,-8,z,seg,8.9,1.2,brTan(th)).seaWall=1;
   }
-  flushBatches();
+  brFlushChunked(64);
+  if(typeof flushSigns==='function') flushSigns();
+  BRM.tFlush=performance.now()-T0;
   NAV.step=2.4;
   buildNav();
+  BRM.tNav=performance.now()-T0;
   if(typeof vrBuild==='function') vrBuild();
+  BRM.tVr=performance.now()-T0;
   SPAWN.A=[new V3(0,terrainH(0,0),0)]; SPAWN.B=[new V3(20,terrainH(20,0),0)];
   SPAWNSET.A=[]; SPAWNSET.B=[];
   scene.background.setHex(0x9ec6de);
-  scene.fog.color.setHex(0xbcd3e0); scene.fog.near=110; scene.fog.far=420;
+  scene.fog.color.setHex(0xbcd3e0); scene.fog.near=110; scene.fog.far=370;
   sun.color.setHex(0xfff0d2); sun.intensity=1.55*0.6;
   hemi.color.setHex(0xd8e6ee); hemi.groundColor.setHex(0x5a5040); hemi.intensity=1.1*0.45;
+  brCull(true);
 }
 
 /* =====================================================================
@@ -24299,7 +24731,7 @@ const BR_CONS={
 const BR_CONS_KEYS=['med_s','med_l','sh_s','sh_l'];
 const BR_WEP_JP={smg:'サブマシンガン',ar:'アサルトライフル',dmr:'スナイパーライフル'};
 const BR_SLOTS=['smg','ar','dmr'];
-const BR_PHASES=[{w:55,s:35,r:105,d:1},{w:42,s:28,r:66,d:2},{w:34,s:22,r:40,d:4},{w:28,s:18,r:22,d:6},{w:22,s:15,r:10,d:8},{w:18,s:20,r:0,d:12}];
+const BR_PHASES=[{w:80,s:50,r:175,d:1},{w:60,s:40,r:110,d:2},{w:48,s:32,r:66,d:3},{w:38,s:24,r:36,d:5},{w:28,s:18,r:16,d:8},{w:20,s:22,r:0,d:12}];
 const brAng=(a,b)=>{ let d=a-b; while(d>Math.PI)d-=TAU; while(d<-Math.PI)d+=TAU; return d; };
 function brNewInv(){ return {w:{}, cons:{med_s:0,med_l:0,sh_s:0,sh_l:0}, arm:{head:0,chest:0,legs:0,feet:0}}; }
 
@@ -24387,19 +24819,83 @@ function brClearAt(x,y,z,r){
   for(let i=0;i<L.length;i++){ const c=L[i]; if(c.miny<y+1.15 && c.maxy>y+0.06 && colOverlapsXZ(c,x,z,r)) return false; }
   return true;
 }
-function brItemMesh(it){
-  if(!BR_G.ring){ BR_G.ring=new THREE.RingGeometry(0.30,0.46,28); BR_G.beam=new THREE.CylinderGeometry(0.035,0.1,5,6,1,true); }
-  const col=brItemCol(it), grp=new THREE.Group(), ck=it.id+'|'+(it.k==='a'?it.g:0);
-  const sm=brMat('s'+ck,()=>{ const t=new THREE.CanvasTexture(brIconCanvas(it.id,it.k==='a'?it.g:0,col)); if(t.encoding!==undefined) t.encoding=THREE.sRGBEncoding;
-    return new THREE.SpriteMaterial({map:t,depthWrite:false,transparent:true}); });
-  const sp=new THREE.Sprite(sm); sp.scale.set(0.78,0.78,1); sp.position.y=0.72; grp.add(sp);
-  const rm=brMat('r'+col,()=>new THREE.MeshBasicMaterial({color:new THREE.Color(col),transparent:true,opacity:0.6,side:THREE.DoubleSide,depthWrite:false}));
-  const ring=new THREE.Mesh(BR_G.ring,rm); ring.rotation.x=-Math.PI/2; ring.position.y=0.04; grp.add(ring);
-  if(it.k==='w' || (it.k==='a'&&it.g>=3) || it.id==='med_l' || it.id==='sh_l'){
-    const bm=brMat('b'+col,()=>new THREE.MeshBasicMaterial({color:new THREE.Color(col),transparent:true,opacity:0.22,blending:THREE.AdditiveBlending,depthWrite:false}));
-    const beam=new THREE.Mesh(BR_G.beam,bm); beam.position.y=2.5; grp.add(beam);
+/* ---- the items themselves, as real objects lying on the floor: one merged, vertex-coloured mesh per kind ---- */
+function brGeoOf(B){
+  const g=new THREE.BufferGeometry();
+  g.setAttribute('position',new THREE.Float32BufferAttribute(B.pos,3));
+  g.setAttribute('normal',new THREE.Float32BufferAttribute(B.nrm,3));
+  g.setAttribute('color',new THREE.Float32BufferAttribute(B.col,3));
+  g.computeBoundingSphere(); return g;
+}
+/** a weapon: the first-person model without the hands, scaled to full size and laid on its side */
+function brWeaponGeo(id){
+  const vm=makeViewModel(WEAPONS[id]), B=new GB(), sk=new THREE.Color(0x8d6a50); if(sk.convertSRGBToLinear) sk.convertSRGBToLinear();
+  vm.g.scale.set(1,1,1); vm.g.position.set(0,0,0); vm.g.rotation.set(0,0,0); vm.g.updateMatrixWorld(true);
+  const S=1.05, R=new THREE.Matrix4().makeRotationZ(Math.PI/2), Sc=new THREE.Matrix4().makeScale(S,S,S), v=new THREE.Vector3(), nm=new THREE.Matrix3();
+  vm.g.traverse(o=>{
+    if(!o.isMesh) return; const g=o.geometry, P=g.attributes.position, N=g.attributes.normal, C=g.attributes.color; if(!P||!C) return;
+    const M=new THREE.Matrix4().multiplyMatrices(R,Sc).multiply(o.matrixWorld); nm.getNormalMatrix(M);
+    for(let i=0;i+2<P.count;i+=3){
+      let skin=false; for(let k=0;k<3;k++){ if(Math.abs(C.getX(i+k)-sk.r)+Math.abs(C.getY(i+k)-sk.g)+Math.abs(C.getZ(i+k)-sk.b)<0.02) skin=true; }
+      if(skin) continue;
+      for(let k=0;k<3;k++){ v.fromBufferAttribute(P,i+k).applyMatrix4(M); B.pos.push(v.x,v.y,v.z); v.fromBufferAttribute(N,i+k).applyMatrix3(nm).normalize(); B.nrm.push(v.x,v.y,v.z); B.col.push(C.getX(i+k),C.getY(i+k),C.getZ(i+k)); }
+    }
+  });
+  // sit it on the floor, centred
+  let x0=1e9,x1=-1e9,y0=1e9,z0=1e9,z1=-1e9; for(let i=0;i<B.pos.length;i+=3){ x0=Math.min(x0,B.pos[i]); x1=Math.max(x1,B.pos[i]); y0=Math.min(y0,B.pos[i+1]); z0=Math.min(z0,B.pos[i+2]); z1=Math.max(z1,B.pos[i+2]); }
+  const cx=(x0+x1)/2, cz=(z0+z1)/2; for(let i=0;i<B.pos.length;i+=3){ B.pos[i]-=cx; B.pos[i+1]-=y0-0.01; B.pos[i+2]-=cz; }
+  return brGeoOf(B);
+}
+function brItemGeo(it){
+  const key='geo|'+it.id+'|'+(it.k==='a'?it.g:0);
+  if(BR_G[key]) return BR_G[key];
+  if(it.k==='w') return BR_G[key]=brWeaponGeo(it.id);
+  const B=new GB(), A=(c,w,h,d,x,y,z,rx,ry,rz)=>B.add(c,w,h,d,x,y,z,rx,ry,rz);
+  const gc=it.k==='a'?parseInt(BR_GRADE_COL[it.g].slice(1),16):0xffffff, base=0x7a8463, dark=0x4a5040;
+  if(it.id==='med_s'){                       // bandages: two rolls and a dressing pack with a red cross
+    A(0xece8dc,0.19,0.17,0.19,-0.11,0.085,0.02); A(0xd8cfb8,0.05,0.172,0.192,-0.11,0.085,0.02);
+    A(0xece8dc,0.19,0.17,0.19,0.12,0.085,0.07,0,0.5,0); A(0xd8cfb8,0.05,0.172,0.192,0.12,0.085,0.07,0,0.5,0);
+    A(0xf2efe8,0.26,0.05,0.18,0.02,0.025,-0.19,0,0.3,0); A(0xd23a32,0.1,0.012,0.03,0.02,0.055,-0.19,0,0.3,0); A(0xd23a32,0.03,0.012,0.1,0.02,0.055,-0.19,0,0.3,0);
+  } else if(it.id==='med_l'){                // a first-aid case
+    A(0xe9e6de,0.62,0.22,0.44,0,0.11,0); A(0x2f8f4e,0.63,0.05,0.45,0,0.17,0); A(0xe9e6de,0.6,0.04,0.42,0,0.215,0);
+    A(0xd23a32,0.24,0.015,0.07,0,0.24,0); A(0xd23a32,0.07,0.015,0.24,0,0.24,0);
+    A(0x30343a,0.22,0.05,0.05,0,0.11,-0.245); A(0x30343a,0.04,0.06,0.03,-0.2,0.15,-0.225); A(0x30343a,0.04,0.06,0.03,0.2,0.15,-0.225);
+  } else if(it.id==='sh_s'){                 // two small shield cells
+    for(const [x,z,ry] of [[-0.08,0,0],[0.09,0.05,0.6]]){ A(0x2f7fd8,0.13,0.3,0.13,x,0.15,z,0,ry,0); A(0xbfe6ff,0.135,0.05,0.135,x,0.22,z,0,ry,0); A(0x1c2430,0.1,0.04,0.1,x,0.32,z,0,ry,0); }
+    A(0x2f7fd8,0.13,0.13,0.3,0.0,0.065,-0.2,0,1.2,0); A(0xbfe6ff,0.135,0.135,0.05,0.0,0.065,-0.2,0,1.2,0);
+  } else if(it.id==='sh_l'){                 // a big shield battery
+    A(0x1d2733,0.5,0.32,0.32,0,0.16,0); A(0x5cc8ff,0.4,0.18,0.01,0,0.16,0.162); A(0x5cc8ff,0.4,0.18,0.01,0,0.16,-0.162);
+    A(0x5cc8ff,0.01,0.18,0.22,0.252,0.16,0); A(0x0f141a,0.3,0.05,0.06,0,0.35,0); A(0x0f141a,0.04,0.06,0.04,-0.13,0.335,0); A(0x0f141a,0.04,0.06,0.04,0.13,0.335,0);
+  } else if(it.id==='head'){                 // a helmet
+    A(base,0.34,0.08,0.38,0,0.04,0); A(base,0.31,0.08,0.35,0,0.12,0.0); A(base,0.25,0.07,0.29,0,0.195,0); A(base,0.16,0.04,0.2,0,0.245,0);
+    A(dark,0.36,0.02,0.4,0,0.01,0.01); A(0x1a1d20,0.2,0.05,0.04,0,0.13,0.19); A(gc,0.05,0.02,0.3,0,0.265,0); A(gc,0.33,0.02,0.04,0,0.08,0.19);
+  } else if(it.id==='chest'){                // body armour lying flat
+    A(base,0.46,0.08,0.56,0,0.04,0); A(gc,0.3,0.015,0.34,0,0.087,-0.04);
+    for(const x of [-0.13,0,0.13]) A(dark,0.12,0.07,0.1,x,0.11,0.19);
+    for(const s of [-1,1]) A(dark,0.09,0.035,0.2,s*0.14,0.09,-0.32);
+    A(dark,0.2,0.05,0.06,0,0.09,-0.27);
+  } else if(it.id==='legs'){                 // trousers with knee pads
+    A(base,0.42,0.07,0.12,0,0.035,-0.36); A(dark,0.43,0.02,0.04,0,0.075,-0.36);
+    for(const s of [-1,1]){ A(base,0.18,0.07,0.66,s*0.11,0.035,0.03,0,s*0.05,0); A(gc,0.13,0.04,0.13,s*0.11,0.085,0.05); A(dark,0.13,0.05,0.12,s*0.13,0.08,-0.14); }
+  } else {                                   // a pair of boots
+    for(const s of [-1,1]){ const x=s*0.1, ry=s*0.12;
+      A(0x1b1b1b,0.12,0.04,0.31,x,0.02,0,0,ry,0); A(base,0.11,0.13,0.2,x,0.105,-0.04,0,ry,0); A(base,0.11,0.16,0.11,x,0.24,-0.09,0,ry,0); A(gc,0.115,0.03,0.115,x,0.31,-0.09,0,ry,0); A(dark,0.04,0.11,0.06,x,0.13,0.06,0,ry,0); }
   }
-  grp.position.copy(it.pos); grp.userData.sp=sp;
+  return BR_G[key]=brGeoOf(B);
+}
+function brItemMesh(it){
+  if(!BR_G.ring){ BR_G.ring=new THREE.RingGeometry(0.44,0.56,32); BR_G.beam=new THREE.CylinderGeometry(0.035,0.1,5,6,1,true); }
+  const col=brItemCol(it), grp=new THREE.Group();
+  const im=brMat('item',()=>new THREE.MeshStandardMaterial({vertexColors:true,roughness:.55,metalness:.18}));
+  const m=new THREE.Mesh(brItemGeo(it),im); m.rotation.y=Math.random()*TAU; m.castShadow=true; m.receiveShadow=true; grp.add(m);
+  const rm=brMat('r'+col,()=>new THREE.MeshBasicMaterial({color:new THREE.Color(col),transparent:true,opacity:0.55,side:THREE.DoubleSide,depthWrite:false}));
+  const ring=new THREE.Mesh(BR_G.ring,rm); ring.rotation.x=-Math.PI/2; ring.position.y=0.03; grp.add(ring);
+  let beam=null;
+  if(it.k==='w' || (it.k==='a'&&it.g>=3) || it.id==='med_l' || it.id==='sh_l'){
+    const bm=brMat('b'+col,()=>new THREE.MeshBasicMaterial({color:new THREE.Color(col),transparent:true,opacity:0.2,blending:THREE.AdditiveBlending,depthWrite:false}));
+    beam=new THREE.Mesh(BR_G.beam,bm); beam.position.y=2.5; grp.add(beam);
+  }
+  grp.position.copy(it.pos); grp.userData.m=m; grp.userData.ring=ring; grp.userData.beam=beam;
   world.add(grp); return grp;
 }
 function brAddItem(it,x,y,z){
@@ -24493,7 +24989,7 @@ function brDropAll(a){
 
 /* ---------------- the storm ---------------- */
 function brStormInit(){
-  const st={cx:0,cz:0,r:185,ph:0,mode:'wait',t:BR_PHASES[0].w,nx:0,nz:0,nr:0,fx:0,fz:0,fr:185,announced:-1};
+  const st={cx:0,cz:0,r:330,ph:0,mode:'wait',t:BR_PHASES[0].w,nx:0,nz:0,nr:0,fx:0,fz:0,fr:330,announced:-1};
   ROY.st=st; brStormNext();
   if(!MAT.brStorm) MAT.brStorm=new THREE.MeshBasicMaterial({color:0x9b4dff,transparent:true,opacity:0.30,side:THREE.DoubleSide,depthWrite:false,fog:false});
   const wall=new THREE.Mesh(new THREE.CylinderGeometry(1,1,1,120,1,true),MAT.brStorm);
@@ -24630,6 +25126,7 @@ class BRBot extends Bot{
   onDamaged(dmg,part,attacker){
     { const punch=lerp(0.05,0.01,this.skill.nerve)*clamp(dmg/18,0.5,1.6); this.errYaw+=rand(-punch,punch); this.errPitch+=rand(-punch,punch)*0.6; }
     this.brUse=null;
+    this.hitDmg=(GAME.time-(this.hitT0||-9)<1.6?(this.hitDmg||0):0)+dmg; this.hitT0=GAME.time;
     if(attacker && attacker!==this){
       this.hasInfo=true; this.lastKnown.copy(attacker.pos); this.seenT=0.3; this.alertSrc=attacker; this.alertT=rand(6,9);
       if(!this.target) this.reactT=Math.min(this.reactT||9, rand(0.12,0.3)+(1-this.skill.reflex)*0.2);
@@ -24666,7 +25163,7 @@ class BRBot extends Bot{
   }
   brSense(){
     const eye=this.eyePos(_o); let best=null, bestS=1e9, bestD=0;
-    const vr=this.skill.viewRange*1.15;
+    const vr=this.skill.viewRange*1.15, tl=this.tl; let nV=0;
     for(let i=0;i<actors.length;i++){
       const e=actors[i]; if(e===this||!e.alive||e.spectator) continue;
       const d=this.pos.distanceTo(e.pos), alerted=this.alertT>0 && e===this.alertSrc;
@@ -24676,7 +25173,12 @@ class BRBot extends Bot{
       e.chestPos(_tmp); let vis=eyeSees(eye,_tmp);
       if(!vis){ e.eyePos(_tmp); vis=eyeSees(eye,_tmp); }
       if(!vis) continue;
-      let sc=d; if(e===this.target) sc*=0.6; if(e.target===this) sc*=0.75; if(e.hp+(e.shield||0)<50) sc*=0.8;
+      nV++;
+      const hpT=e.hp+(e.shield||0);
+      let sc=d; if(e===this.target) sc*=0.6; if(e.target===this) sc*=0.75; if(hpT<50) sc*=lerp(0.8,0.55,tl);
+      sc*=lerp(1,0.4+0.6*clamp(hpT/200,0,1),tl);                            // a strong CPU picks off the weak one first
+      if(e.brUse) sc*=lerp(1,0.6,tl);                                      // caught healing: punish it
+      if(e.target && e.target!==this && e.target.alive) sc*=lerp(1,0.75,tl); // busy fighting someone else: third-party him
       if(sc<bestS){ bestS=sc; best=e; bestD=d; }
     }
     if(best){
@@ -24691,6 +25193,7 @@ class BRBot extends Bot{
       }
       this.visible=true; this.seenT=0; this.hasInfo=true; this.lastKnown.copy(best.pos); this.glassBlocked=false;
     } else { this.visible=false; this.target=null; }
+    this.nVis=nV;
   }
   /** how much an item is worth to this CPU right now (0 = not interested) */
   brValue(it){
@@ -24790,7 +25293,7 @@ class BRBot extends Bot{
       let best=null, bs=-1;
       // spread out: a spot somebody else is already heading for is worth much less
       for(let k=0;k<40;k++){ const s=pick(BRM.spots), d=Math.hypot(s.x-this.pos.x,s.z-this.pos.z);
-        if(d>62) continue; const sc=s.w*(1+Math.random())/(d+20)/(1+(s.claim||0)*4); if(sc>bs){ bs=sc; best=s; } }
+        if(d>88) continue; const sc=s.w*(1+Math.random())/(d+20)/(1+(s.claim||0)*4); if(sc>bs){ bs=sc; best=s; } }
       if(best) best.claim=(best.claim||0)+1;
       this.land=best?new V3(best.x,0,best.z):new V3(this.pos.x*0.85,0,this.pos.z*0.85);
     }
@@ -24799,7 +25302,7 @@ class BRBot extends Bot{
     brGlideStep(this,dt,fwd,0,Math.atan2(dx,dz));
     this.aimYaw=this.yaw=this.gl.hd; this.moveYaw=this.gl.hd; this.speed=0;
     const m=this.model; m.root.position.copy(this.pos); m.root.rotation.set(0,this.gl.hd,0); m.root.rotation.z=-this.gl.bank*0.6;
-    m.legL.rotation.x=0.5; m.legR.rotation.x=0.3; m.arms.rotation.x=-1.2;
+    m.legL.rotation.x=0.5; m.legR.rotation.x=0.3; if(m.kneeL){ m.kneeL.rotation.x=0.6; m.kneeR.rotation.x=0.4; } m.arms.rotation.x=-1.2;
     if(!this.brGlide){ m.root.rotation.z=0; this.state='loot'; this.thinkT=0; }
   }
   update(dt){
@@ -24819,13 +25322,42 @@ class BRBot extends Bot{
     if(this.state==='fight' && this.target && this.target.alive){
       const t=this.target, d=this.pos.distanceTo(t.pos), dx=t.pos.x-this.pos.x, dz=t.pos.z-this.pos.z, L=Math.hypot(dx,dz)||1;
       this.strafeT-=dt; if(this.strafeT<=0){ this.strafeT=rand(0.5,1.4); this.strafe=-this.strafe; if(Math.random()<0.25) this.strafe=0; }
-      const pr=this.prefRange||22;
-      if(d>pr+7){ this.brGo(t.pos,wish); }
-      else if(d<pr-6){ wish.set(-dx/L,0,-dz/L); }
-      wish.x+=(-dz/L)*this.strafe*0.9; wish.z+=(dx/L)*this.strafe*0.9;
-      if(this.weapon.id==='dmr' && d>25 && this.reloading<=0) { wish.set(0,0,0); this.wantCrouch=Math.random()<0.6||this.crouch>0.5; }
-      if(this.reloading>0 && d<20){ wish.set(-dx/L,0,-dz/L); sprint=true; }
-    } else if(this.state==='flee' && this.fleeFrom){
+      const tl=this.tl, hpT=this.hp+this.shield, tHp=t.hp+(t.shield||0);
+      let pr=this.prefRange||22;
+      this.fcT=(this.fcT||0)-dt;
+      // a strong CPU does not stand in the open: when hurt, reloading or facing two guns it slides
+      // behind the nearest wall, crouches, and comes back out from an angle (peek) once ready
+      if(this.fcMode!=='cover' && tl>0.18 && d>6 && (this.fcChk=(this.fcChk||0)-dt)<=0){
+        this.fcChk=rand(0.25,0.45);
+        const hurt=GAME.time-(this.hitT0||-9)<1.1 && (this.hitDmg||0)>lerp(45,18,tl) && hpT<tHp+lerp(10,60,tl);
+        const reload=this.reloading>0 || (this.mag<=Math.ceil(this.weapon.mag*0.2) && this.reserve>0);
+        const outnum=(this.nVis||0)>=2 && tl>0.45;
+        if((hurt||reload||outnum) && Math.random()<lerp(0.3,0.95,tl)){
+          const sp=this.coverSpot(_thr.set(t.pos.x,t.pos.y+1.4,t.pos.z),lerp(8,16,tl),null);
+          if(sp && Math.hypot(sp.x-this.pos.x,sp.z-this.pos.z)<18){
+            this.fcMode='cover'; this.fcSpot=(this.fcSpot||new V3()).copy(sp); this.fcT=rand(1.0,1.8)+lerp(0.8,0.2,tl); this.repathT=0;
+            if(reload && this.reloading<=0 && this.reserve>0 && this.startReload()) this.reloadFx();
+          }
+        }
+      }
+      // the other guy is cracked (or healing) and we are healthy: go in and finish him
+      const finish = tl>0.35 && (tHp<lerp(30,70,tl) || t.brUse) && hpT>tHp+25 && this.mag>3;
+      if(finish) pr=Math.min(pr,9);
+      if(this.fcMode==='cover'){
+        const dd=Math.hypot(this.fcSpot.x-this.pos.x,this.fcSpot.z-this.pos.z);
+        if(dd>0.9){ this.brGo(this.fcSpot,wish); sprint=this.reloading>0||hpT<60; }
+        else { this.wantCrouch=true; }
+        if(this.fcT<=0 && this.reloading<=0 && (dd<=0.9 || this.fcT<-3)){ this.fcMode=null; this.fcPeek=true; }
+      } else {
+        if(d>pr+7){ this.brGo(t.pos,wish); sprint=finish&&d>14; }
+        else if(d<pr-6){ wish.set(-dx/L,0,-dz/L); }
+        wish.x+=(-dz/L)*this.strafe*0.9; wish.z+=(dx/L)*this.strafe*0.9;
+        if(this.weapon.id==='dmr' && d>25 && this.reloading<=0) { wish.set(0,0,0); this.wantCrouch=Math.random()<0.6||this.crouch>0.5; }
+        if(this.reloading>0 && d<20 && !finish){ wish.set(-dx/L,0,-dz/L); sprint=true; }
+        // crouch-spray only at range, and only the steady ones
+        if(tl>0.55 && d>18 && this.reloading<=0 && !finish && this.strafe===0) this.wantCrouch=true;
+      }
+    } else if(this.state==='flee' && this.fleeFrom){ this.fcMode=null;
       const f=this.fleeFrom, dx=this.pos.x-f.pos.x, dz=this.pos.z-f.pos.z, L=Math.hypot(dx,dz)||1;
       wish.set(dx/L,0,dz/L); sprint=true;
       if(this.lootIt && this.lootIt.live && Math.hypot(this.lootIt.pos.x-this.pos.x,this.lootIt.pos.z-this.pos.z)<6) this.brGo(this.lootIt.pos,wish);
@@ -24842,7 +25374,19 @@ class BRBot extends Bot{
         if(it.k==='w' && !this.armedNow) this.brEquip(it.id);
         this.badItems.add(it); this.lootIt=null; this.thinkT=0;
       } else { this.brGo(it.pos,wish); sprint=d>8; }
-    } else if(this.state==='hunt'){ this.brGo(this.lastKnown,wish); if(Math.hypot(this.lastKnown.x-this.pos.x,this.lastKnown.z-this.pos.z)<3) this.hasInfo=false; }
+    } else if(this.state==='hunt'){
+      this.fcMode=null; const lk=this.lastKnown, tl=this.tl;
+      this.pkT=(this.pkT||0)-dt;
+      if(tl>0.3 && this.seenT<9 && Math.hypot(lk.x-this.pos.x,lk.z-this.pos.z)>7){
+        if(this.fcPeek || !this.pkSpot || this.pkT<=0){
+          this.fcPeek=false; this.pkT=rand(1.8,3.2);
+          const sp=this.peekSpot(_thr.set(lk.x,lk.y+1.4,lk.z),9+6*tl,Math.random()<tl);
+          this.pkSpot=sp?(this.pkSpot||new V3()).copy(sp):null; this.repathT=0;
+        }
+        if(this.pkSpot){ this.brGo(this.pkSpot,wish); if(Math.hypot(this.pkSpot.x-this.pos.x,this.pkSpot.z-this.pos.z)<1) this.wantCrouch=Math.random()<0.4; }
+        else this.brGo(lk,wish);
+      } else { this.pkSpot=null; this.brGo(lk,wish); }
+      if(Math.hypot(lk.x-this.pos.x,lk.z-this.pos.z)<3) this.hasInfo=false; }
     else if(this.state==='roam' && this.goal){ this.brGo(this.goal,wish); sprint=Math.random()<0.02?!this.sprintW:this.sprintW; this.sprintW=sprint; }
     if(this.brUse && this.state!=='heal') this.brUse=null;
     this.steer(wish,dt);
@@ -24872,6 +25416,13 @@ class BRBot extends Bot{
 }
 
 /* ---------------- start / end ---------------- */
+/** building the island takes a couple of seconds: show a card first so the screen does not just freeze */
+function brLoading(fn){
+  let o=document.getElementById('brload');
+  if(!o){ o=document.createElement('div'); o.id='brload'; o.style.cssText='position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:10px;background:radial-gradient(ellipse at center,#1d2a33 0%,#0a0e12 75%);color:#ffe2aa;font:700 22px/1.4 sans-serif;letter-spacing:.12em'; o.innerHTML='<div>島を生成中…</div><div style="font-size:13px;color:#9fb3bf;letter-spacing:.06em">廃墟諸島 · 30人バトルロワイヤル</div>'; document.body.appendChild(o); }
+  o.style.display='flex';
+  setTimeout(()=>{ try{ fn(); } finally { o.style.display='none'; } },60);
+}
 function brStart(){
   Audio3D.init();
   clearBots(); clearRangeAmbient && clearRangeAmbient();
@@ -24885,10 +25436,10 @@ function brStart(){
   // the field: you + CPUs, each over their own patch of the island
   const pool=OPS.filter(o=>!o.isPlayer), n=clamp(ROY.n|0,2,30), mod=DIFF_MOD[clamp(ROY.diff|0,0,9)];
   const used={}, pts=[];
-  const spot=()=>{ for(let k=0;k<60;k++){ const a=Math.random()*TAU, d=Math.sqrt(Math.random())*110, x=Math.cos(a)*d, z=Math.sin(a)*d;
+  const spot=()=>{ for(let k=0;k<60;k++){ const a=Math.random()*TAU, d=Math.sqrt(Math.random())*205, x=Math.cos(a)*d, z=Math.sin(a)*d;
       if(!brInland(x,z,22)) continue; if(pts.every(p=>Math.hypot(p.x-x,p.z-z)>(k<40?20:9))){ const p=new V3(x,0,z); pts.push(p); return p; } }
-    const p=new V3(rand(-60,60),0,rand(-60,60)); pts.push(p); return p; };
-  const startY=p=>Math.max(terrainH(p.x,p.z),0)+56+rand(0,4);
+    const p=new V3(rand(-90,90),0,rand(-90,90)); pts.push(p); return p; };
+  const startY=p=>Math.max(terrainH(p.x,p.z),0)+74+rand(0,5);
   for(let i=1;i<n;i++){
     const op=pool[(i-1)%pool.length], c=used[op.n]=(used[op.n]||0)+1;
     const b=new BRBot(op,mod+randi(-4,4),i); if(c>1) b.name=op.n+' '+['','Ⅱ','Ⅲ','Ⅳ'][Math.min(c-1,3)];
@@ -25107,10 +25658,11 @@ function brFrame(dt){
   } else { brSpecCam(dt); }
   for(let i=0;i<actors.length;i++){ const a=actors[i]; if(a===player) continue; a.update(dt); }
   if(!ROY.done || ROY.alive>0) brStormTick(dt);
-  // item bob, only near the camera
+  // items: the object and its ring only near the camera, the light beam of good loot from further away
   const cx=camera.position.x, cz=camera.position.z;
-  for(const it of ROY.items){ if(!it.live||!it.obj) continue; const dx=it.pos.x-cx, dz=it.pos.z-cz, d2=dx*dx+dz*dz;
-    it.obj.visible=d2<140*140; if(d2<50*50) it.obj.userData.sp.position.y=0.72+Math.sin(ROY.t*2.2+it.ph)*0.08; }
+  if((ROY.itemN=(ROY.itemN||0)+1)%4===0) for(const it of ROY.items){ if(!it.live||!it.obj) continue; const dx=it.pos.x-cx, dz=it.pos.z-cz, d2=dx*dx+dz*dz, U=it.obj.userData;
+    const near=d2<48*48; it.obj.visible=near || (!!U.beam && d2<170*170); U.m.visible=near; U.ring.visible=d2<26*26; }
+  brCull();
   // pickup prompt
   const pk=(player.alive && !player.brGlide) ? brPickTarget() : null;
   if(pk!==ROY.pick){ ROY.pick=pk; brHudPick(); }
@@ -25128,10 +25680,10 @@ function brFrame(dt){
 
 /* ---------------- HUD ---------------- */
 function brBakeMap(){
-  const S=300, c=document.createElement('canvas'); c.width=c.height=S; const g=c.getContext('2d'), im=g.createImageData(S,S), D=im.data;
+  const S=Math.round(BRM.half*2), HF=BRM.half, c=document.createElement('canvas'); c.width=c.height=S; const g=c.getContext('2d'), im=g.createImageData(S,S), D=im.data;
   const C=new THREE.Color(), C2=new THREE.Color(), T=TERRAIN;
   for(let py=0;py<S;py++) for(let px=0;px<S;px++){
-    const x=px-150+0.5, z=py-150+0.5, h=terrainH(x,z), i=(py*S+px)*4;
+    const x=px-HF+0.5, z=py-HF+0.5, h=terrainH(x,z), i=(py*S+px)*4;
     if(h<-0.25){ const k=clamp((-h)/4,0,1); C.setRGB(lerp(0.30,0.12,k),lerp(0.62,0.36,k),lerp(0.72,0.55,k)); }
     else {
       const W=brW(x,z); C.setRGB(0,0,0);
@@ -25148,7 +25700,7 @@ function brBakeMap(){
   for(const col of COL){
     if(col.seaWall) continue; const hg=col.maxy-col.miny, w=col.maxx-col.minx, d=col.maxz-col.minz;
     if(hg<1.4 || w>40 || d>40) continue;
-    g.save(); g.translate(col.cx+150,col.cz+150); g.rotate(-(col.rot||0)); g.fillRect(col.minx,col.minz,w,d); g.restore();
+    g.save(); g.translate(col.cx+HF,col.cz+HF); g.rotate(-(col.rot||0)); g.fillRect(col.minx,col.minz,w,d); g.restore();
   }
   ROY.bg=c;
 }
@@ -25212,10 +25764,10 @@ function brHud(dt){
   if(ROY.mapOn) brDrawMap();
 }
 function brDrawMini(){
-  const cv=$('brmmc'), g=cv.getContext('2d'), Sz=cv.width, R=70, k=Sz/(2*R);
+  const cv=$('brmmc'), g=cv.getContext('2d'), Sz=cv.width, R=85, k=Sz/(2*R);
   const cx=player.alive?player.pos.x:camera.position.x, cz=player.alive?player.pos.z:camera.position.z;
   g.fillStyle='#2a6f86'; g.fillRect(0,0,Sz,Sz);
-  if(ROY.bg) g.drawImage(ROY.bg,cx-R+150,cz-R+150,2*R,2*R,0,0,Sz,Sz);
+  if(ROY.bg) g.drawImage(ROY.bg,cx-R+BRM.half,cz-R+BRM.half,2*R,2*R,0,0,Sz,Sz);
   const T=(x,z)=>[(x-cx+R)*k,(z-cz+R)*k];
   brDrawStorm(g,T,k,Sz,Sz);
   // me
@@ -25237,10 +25789,10 @@ function brDrawStorm(g,T,k,W,H){
   if(st.mode!=='end' && st.nr>0){ const [nx,nz]=T(st.nx,st.nz); g.strokeStyle='#fff'; g.lineWidth=1.6; g.setLineDash([5,4]); g.beginPath(); g.arc(nx,nz,st.nr*k,0,TAU); g.stroke(); g.setLineDash([]); }
 }
 function brDrawMap(){
-  const cv=$('brmapc'), g=cv.getContext('2d'), S=cv.width, k=S/300;
+  const cv=$('brmapc'), g=cv.getContext('2d'), S=cv.width, k=S/(BRM.half*2);
   g.fillStyle='#24647a'; g.fillRect(0,0,S,S);
   if(ROY.bg) g.drawImage(ROY.bg,0,0,S,S);
-  const T=(x,z)=>[(x+150)*k,(z+150)*k];
+  const T=(x,z)=>[(x+BRM.half)*k,(z+BRM.half)*k];
   brDrawStorm(g,T,k,S,S);
   g.font='bold 13px sans-serif'; g.textAlign='center'; g.textBaseline='middle'; g.lineJoin='round';
   for(const p of BRM.pois){ const [x,y]=T(p.x,p.z); g.strokeStyle='rgba(8,10,12,.85)'; g.lineWidth=4; g.strokeText(p.n,x,y); g.fillStyle='#ffe2aa'; g.fillText(p.n,x,y); }
@@ -25269,7 +25821,7 @@ document.addEventListener('keydown',e=>{
 });
 ['brAgain','brMenu','breSpec'].forEach(id=>{ const b=$(id); if(!b) return; b.addEventListener('click',()=>{
   Audio3D.ui(700);
-  if(id==='brAgain'){ $('brend').classList.remove('on'); brStart(); grabKeyboard(); lockPointer(); }
+  if(id==='brAgain'){ $('brend').classList.remove('on'); brLoading(brStart); grabKeyboard(); lockPointer(); }
   else if(id==='brMenu'){ toMenu(); }
   else { $('brend').classList.remove('on'); }
 }); });
