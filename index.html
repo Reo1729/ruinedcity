@@ -24583,18 +24583,30 @@ function bk_rail0(F,ax,az,bx,bz,y,col){
 function bk_ustair0(G,y0,H,o){
   o=o||{}; const TH=0.16;      // thin treads: with a flight stacked above every storey a thick one catches the head on the way down
   const M=BK.m, n=o.n||5, rise=H/(2*n), tr=0.36, fw=1.15, L=n*tr, W=o.wood||[M.plank,0xb48d5e,1.6], wc=o.well||[M.plaster,0xe9e4d8,2];
+  // v7.1: four kinds. wood = closed timber steps on cut strings / open = timber treads on steel strings, no risers /
+  // conc = concrete flights with a solid sloped underside / steel = checker-plate treads on steel channels, open risers
+  const K=o.kind||(W[0]===M.conc?'conc':'wood'), riser=(K==='wood'||K==='conc');
+  const SD=K==='conc'?[W[0],bk_shade(W[1],0.88),W[2]]:(K==='wood'?[W[0],bk_shade(W[1],0.72),W[2]]:[M.metal,K==='steel'?0x34383c:0x2c2c2e,1]);
+  const NO=K==='conc'?0x77736c:(K==='steel'?0x9a9ea2:0x4a3626);
+  const a=Math.atan2(rise,tr), ca=Math.cos(a), sl=L/ca, deep=K==='conc'?0.26:0.05;   // slope angle, sloped length, how far the underside hangs below the treads
   for(let i=0;i<n;i++){ const top=y0+(i+1)*rise, th=o.fill?top-y0:Math.min(top-y0,TH); G.s(W[0],W[1],fw/2,top-th,(i+0.5)*tr,fw,th,tr+0.02,63,W[2]);
-    G.v(M.flat,0x4a3626,fw/2,top-0.015,(i+0.5)*tr+tr/2-0.02,fw,0.03,0.05,63,1);
-    G.v(W[0],bk_shade(W[1],0.82),fw/2,top-rise/2-TH/2,(i+1)*tr-0.015,fw,rise-TH+0.02,0.03,63,W[2]); }                       // the riser: a closed step, not a plank in the air
+    G.v(M.flat,NO,fw/2,top-0.015,i*tr+0.02,fw,0.03,0.05,63,1);                                                         // nosing on the front edge
+    if(riser) G.v(W[0],bk_shade(W[1],0.82),fw/2,top-rise/2-TH/2,i*tr+0.015,fw,rise-TH+0.02,0.03,63,W[2]); }            // riser under the front edge: closes the step
   G.s(W[0],W[1],1.2,y0+H/2-TH,L+0.6,2.4,TH,1.2,63,W[2]);
   for(let i=0;i<n;i++){ const top=y0+H/2+(i+1)*rise; G.s(W[0],W[1],2.4-fw/2,top-TH,L-(i+0.5)*tr,fw,TH,tr+0.02,63,W[2]);
-    G.v(M.flat,0x4a3626,2.4-fw/2,top-0.015,L-(i+0.5)*tr-tr/2+0.02,fw,0.03,0.05,63,1);
-    G.v(W[0],bk_shade(W[1],0.82),2.4-fw/2,top-rise/2-TH/2,L-(i+1)*tr+0.015,fw,rise-TH+0.02,0.03,63,W[2]); }
-  G.v(W[0],bk_shade(W[1],0.82),fw/2,y0+rise/2-TH/2,0.015,fw,rise-TH+0.02,0.03,63,W[2]);
+    G.v(M.flat,NO,2.4-fw/2,top-0.015,L-i*tr-0.02,fw,0.03,0.05,63,1);
+    if(riser) G.v(W[0],bk_shade(W[1],0.82),2.4-fw/2,top-rise/2-TH/2,L-i*tr-0.015,fw,rise-TH+0.02,0.03,63,W[2]); }
+  // the flights' undersides: a sloped soffit just under the treads (concrete: a thick slab), so nothing hangs in the air
+  if(K==='wood'||K==='conc'){
+    G.v(SD[0],SD[1],fw/2,y0+rise*L/(2*tr)-TH-deep/2-0.01,L/2,fw-0.02,deep*ca+0.02,sl,59,SD[2],0,-a);
+    G.v(SD[0],SD[1],2.4-fw/2,y0+H/2+rise*L/(2*tr)-TH-deep/2-0.01,L/2,fw-0.02,deep*ca+0.02,sl,59,SD[2],0,a);
+    G.v(SD[0],SD[1],1.2,y0+H/2-TH-deep/2,L+0.6,2.38,deep,1.18,59,SD[2]); }                                           // under the landing
   bk_keep(G,0,2.4,-1.3,L+1.2,y0); bk_keep(G,0,2.4,-1.3,0,y0+H);
   G.s(wc[0],wc[1],1.2,y0,L/2,0.1,H+(o.top?1.0:0),L,63,wc[2]);                                  // the spine between the flights
   if(BRM.ways){ const P=(x,z,y)=>({x:G.X(x,z),z:G.Z(x,z),y});
     BRM.ways.push([P(0.575,-0.75,y0),P(0.575,0.9,y0+3*rise),P(0.575,L+0.6,y0+H/2),P(1.825,L+0.6,y0+H/2),P(1.825,0.9,y0+H/2+3*rise),P(1.825,-0.75,y0+H)]); }
+  // strings, rails and the gaps to the walls are added once every wall stands (v71StairPass, before the kit is flushed)
+  (BK.stairs||(BK.stairs=[])).push({G,y0,H,n,rise,tr,fw,L,TH,K,W,SD,a,ca,sl,deep,cur:BK.cur});
 }
 /* ---- roofs ---- */
 /** pitched roof over the local rectangle w x d centred on (ox,oz), eave height yE. o: {roof:[mat,col,S], wall:[mat,col,S], pitch, hip, ov, alongZ} */
@@ -25541,8 +25553,10 @@ if(typeof wallRun==='function' && !wallRun._br){
   };
   wallRun._br=1;
 }
-function brNavDoors(N,step){
-  const DS=BRM.doors; BRM.doors=null; if(!DS) return;
+/** v7.1: a generator, so the battle-royale start can build it a slice at a time (brNavGen); brNavDoors runs it to the end */
+function brNavDoors(N,step){ const g=brNavDoorsG(N,step); while(!g.next().done); }
+function* brNavDoorsG(N,step){
+  const DS=BRM.doors; BRM.doors=null; if(!DS) return; let yc=0;
   const surf=[], surfC=[]; let made=0;
   const mk=(x,z,y,pad)=>{ surfacesAt(x,z,0.3,surf,surfC); let S=null; for(const v of surf) if(Math.abs(v-y)<0.7 && (S===null||Math.abs(v-y)<Math.abs(S-y))) S=v;
     if(S===null || bodyBlockedAt(x,z,S,pad||0.6)) return -1;
@@ -25556,14 +25570,14 @@ function brNavDoors(N,step){
     for(let dx=-2;dx<=2;dx++) for(let dz=-2;dz<=2;dz++){ const jx=a.ix+dx, jz=a.iz+dz; if(jx<0||jz<0||jx>=NAV.gw||jz>=NAV.gh) continue;
       for(let j=NAV.idx[jx*NAV.gh+jz]; j>=0; j=N[j].next){ if(j===i) continue; const b=N[j]; if(Math.abs(b.p.y-a.p.y)>1.2) continue;
         const d=Math.hypot(b.p.x-a.p.x,b.p.z-a.p.z); if(d>step*1.7 || d<0.15) continue; if(a.nb.indexOf(j)<0) link(i,j); if(b.nb.indexOf(i)<0) link(j,i); } } };
-  for(const D of DS){
+  for(const D of DS){ if((++yc&15)===0) yield 6;
     const A=mk(D.x+D.nx*0.85,D.z+D.nz*0.85,D.y,0.42), B=mk(D.x-D.nx*0.85,D.z-D.nz*0.85,D.y,0.42);
     if(A<0 || B<0) continue;
     link(A,B); link(B,A); made++; around(A); around(B);
   }
   // staircases: a chain of way-points up every flight, tied to the floor at both ends
   const WS=BRM.ways||[]; BRM.ways=null; let wayN=0;
-  for(const Wp of WS){ let prev=-1, first=-1; for(const p of Wp){ const id=mk(p.x,p.z,p.y,0.34); if(id<0) continue; if(prev>=0){ link(prev,id); link(id,prev); } else first=id; prev=id; }     // a flight is narrower than the open-ground clearance
+  for(const Wp of WS){ if((++yc&15)===0) yield 6; let prev=-1, first=-1; for(const p of Wp){ const id=mk(p.x,p.z,p.y,0.34); if(id<0) continue; if(prev>=0){ link(prev,id); link(id,prev); } else first=id; prev=id; }     // a flight is narrower than the open-ground clearance
     if(first>=0) around(first); if(prev>=0 && prev!==first){ around(prev); wayN++; } }
   BRM.wayN=wayN;
   BRM.doorN=made;
@@ -25575,7 +25589,8 @@ function brNavDoors(N,step){
       while(q.length){ const k=q.pop(); n++; for(const j of und[k]) if(comp[j]<0){ comp[j]=c; q.push(j); } }
       size.push(n); if(n>size[big]) big=c; } }
   const joined=new Set(); let tries=0;
-  for(let i=0;i<N.length;i++){ const c=comp[i]; if(c===big || size[c]>300 || joined.has(c)) continue; const a=N[i];
+  yield 6;
+  for(let i=0;i<N.length;i++){ const c=comp[i]; if(c===big || size[c]>300 || joined.has(c)) continue; const a=N[i]; if((++yc&15)===0) yield 6;
     for(let dx=-2;dx<=2 && !joined.has(c);dx++) for(let dz=-2;dz<=2;dz++){ if(Math.abs(dx)<2 && Math.abs(dz)<2) continue;
       const jx=a.ix+dx, jz=a.iz+dz; if(jx<0||jz<0||jx>=NAV.gw||jz>=NAV.gh) continue; let hit=false;
       for(let j=NAV.idx[jx*NAV.gh+jz]; j>=0; j=N[j].next){ if(comp[j]!==big) continue; const b=N[j]; if(Math.abs(b.p.y-a.p.y)>1.2) continue; tries++;
@@ -25620,7 +25635,7 @@ function brDesert(R){
   // gates where the roads come in, a ruined town wall between them
   for(const ga of [R.a+Math.PI, R.a+Math.PI/2, R.a-Math.PI/2]){ const x=c.x+Math.cos(ga)*58, z=c.z+Math.sin(ga)*58;
     if(brFree(x,z,6)) brPlan(x,z,6,()=>{ onGround(x,z,()=>gateArch(x,z,brTan(ga),7,6.4,MAT.plasterGold)); brSpot(x,z,null,1); },6.5); }
-  for(let i=0;i<22;i++){ const a=i/22*TAU+0.31, x=c.x+Math.cos(a)*60, z=c.z+Math.sin(a)*60; if(brFree(x,z,4)) brPlan(x,z,4,()=>onGround(x,z,()=>stoneWall(x,z,rand(5,8),brTan(a))),0); }
+  for(let i=0;i<22;i++){ const a=i/22*TAU+0.31, x=c.x+Math.cos(a)*60, z=c.z+Math.sin(a)*60; if(brFree(x,z,4)) brPlan(x,z,4,()=>v71Stone(x,z,rand(5,8),brTan(a)),0); }
   for(let i=0;i<2;i++){ const p=brTry(c.x+rand(-30,30),c.z+rand(-30,30),5,2); if(p) brPlan(p.x,p.z,2,()=>{ onGround(p.x,p.z,()=>well(p.x,p.z)); brSpot(p.x+2.2,p.z,null,1); },2.5); }
   brClutter(c.x,c.z,44,16,'desert');
   for(let i=0;i<16;i++){ const a=rand(0,TAU), d=rand(18,48), x=c.x+Math.cos(a)*d, z=c.z+Math.sin(a)*d; if(brFree(x,z,1.2)) brPlan(x,z,1.2,()=>onGround(x,z,()=>palm(x,z,rand(6,8.5))),0); }
@@ -25821,7 +25836,7 @@ function brOldTown(R){
     if(i%4===1) brShop(p.x,p.z,ry,{w:rand(8.5,9.5)}); else if(i%5===3) brDeadHouse(p.x,p.z,MAT.plaster); else brVilla(p.x,p.z,ry,{timber:i%6===0}); });
   for(const ga of [R.a+Math.PI, R.a+Math.PI*0.5, R.a-Math.PI*0.5]){ const x=c.x+Math.cos(ga)*56, z=c.z+Math.sin(ga)*56;
     if(brFree(x,z,6)) brPlan(x,z,6,()=>{ onGround(x,z,()=>gateArch(x,z,brTan(ga),7,6.2,MAT.stoneLt)); brSpot(x,z,null,1); },6.5); }
-  for(let i=0;i<12;i++){ const a=i/12*TAU+0.13, x=c.x+Math.cos(a)*59, z=c.z+Math.sin(a)*59; if(brFree(x,z,4)) brPlan(x,z,4,()=>onGround(x,z,()=>stoneWall(x,z,rand(5,8),brTan(a))),0); }
+  for(let i=0;i<12;i++){ const a=i/12*TAU+0.13, x=c.x+Math.cos(a)*59, z=c.z+Math.sin(a)*59; if(brFree(x,z,4)) brPlan(x,z,4,()=>v71Stone(x,z,rand(5,8),brTan(a)),0); }
   // street life: barrels, crates, carts, bikes, pots
   for(let i=0;i<16;i++){ const a=rand(0,TAU), d=rand(15,50), x=c.x+Math.cos(a)*d, z=c.z+Math.sin(a)*d; if(!brFree(x,z,1.4)) continue;
     const k=i%5; brPlan(x,z,1.4,()=>{ if(k===0) oldtown_barrels(x,z,randi(2,3)); else if(k===1) oldtown_crates(x,z,rand(0,TAU),randi(2,3)); else if(k===2) oldtown_cart(x,z,rand(0,TAU)); else if(k===3) oldtown_bike(x,z,rand(0,TAU)); else oldtown_pot(x,z,true); GY=0; },0); }
@@ -25947,8 +25962,8 @@ function brCoverLine(x0,z0,ang,len,kind){
     const t=(i-(n-1)/2)*4.2, x=x0+dx*t, z=z0+dz*t; if(!brFree(x,z,1.9)) continue;
     if(kind==='fence') brPlan(x,z,1.9,()=>fenceRun(x-dx*2.1,z-dz*2.1,x+dx*2.1,z+dz*2.1),0);
     else if(kind==='hedge'){ const h=rand(1.3,1.75); brPlan(x,z,1.9,()=>onGround(x,z,()=>box(x,-0.3,z,4.3,h+0.3,1.15,MAT.hedge,true,rot)),0); }
-    else if(kind==='logs') brPlan(x,z,1.9,()=>{ logWall(x,z,rot,4.2,3); GY=0; },0);
-    else brPlan(x,z,1.9,()=>onGround(x,z,()=>stoneWall(x,z,4.4,rot)),0); }
+    else if(kind==='logs') brPlan(x,z,1.9,()=>{ v71Logs(x,z,rot,4.2,3); GY=0; },0);
+    else brPlan(x,z,1.9,()=>v71Stone(x,z,4.4,rot),0); }
 }
 /** a knot of big boulders */
 function brOutcrop(x0,z0){ const b=brBiomeAt(x0,z0), n=randi(3,5);
@@ -29039,7 +29054,7 @@ function* brNavGen(){
     }
     if((i&63)===63 && tick()) yield 2;
   }
-  if(typeof brNavDoors==='function') brNavDoors(N,step);
+  if(typeof brNavDoorsG==='function') yield* brNavDoorsG(N,step);
   yield 3;
   const comp=new Int32Array(N.length).fill(-1), undirected=N.map(()=>[]);
   for(let i=0;i<N.length;i++) for(const j of N[i].nb){ undirected[i].push(j); undirected[j].push(i); }
@@ -29074,25 +29089,28 @@ function* brNavGen(){
     if(NAV.idx[k]<0) NAV.idx[k]=i; else { let j=NAV.idx[k]; while(keep[j].next>=0) j=keep[j].next; keep[j].next=i; } }
   NAV.nodes=keep;
   yield 4;
+  { const n=keep.length;
+    NAVG.g=new Float32Array(n); NAVG.f=new Float32Array(n);
+    NAVG.from=new Int32Array(n); NAVG.mark=new Int32Array(n); NAVG.closed=new Int32Array(n); NAVG.stamp=0;
+    NAVG.jump=new Uint8Array(n);
+    NAVG.mark.fill(-1); NAVG.closed.fill(-1); }
+  yield 9;                                    // v7.1: the graph can be used from here; cover counts follow in the background
   for(let i=0;i<keep.length;i++){
     const a=keep[i]; let blocked=0;
     for(let k=0;k<8;k++){ const ang=k/8*TAU; if(walkLine(a.p.x,a.p.z,a.p.y,a.p.x+Math.cos(ang)*2.6,a.p.z+Math.sin(ang)*2.6,0.25,1.0)<-1e8) blocked++; }
     a.cover=blocked;
-    if((i&255)===255 && tick()) yield 5;
+    if((i&127)===127 && tick()) yield 5;
   }
-  const n=keep.length;
-  NAVG.g=new Float32Array(n); NAVG.f=new Float32Array(n);
-  NAVG.from=new Int32Array(n); NAVG.mark=new Int32Array(n); NAVG.closed=new Int32Array(n); NAVG.stamp=0;
-  NAVG.jump=new Uint8Array(n);
-  NAVG.mark.fill(-1); NAVG.closed.fill(-1);
 }
 /** run the graph build for about ms milliseconds (Infinity = to the end) */
 function brNavPump(ms){
-  if(!NAV.busy || !NAV._gen) return;
+  if(!NAV._gen) return;
   NAV._dl=performance.now()+ms;
   const T0=performance.now();
-  for(;;){ const r=NAV._gen.next(); if(r.done){ NAV.busy=false; NAV._gen=null; break; } if(performance.now()>NAV._dl) break; }
+  const was=NAV.busy;
+  for(;;){ const r=NAV._gen.next(); if(r.done){ NAV.busy=false; NAV._gen=null; break; } if(r.value===9) NAV.busy=false; if(performance.now()>NAV._dl) break; }
   NAV._ms=(NAV._ms||0)+performance.now()-T0;
+  if(was && !NAV.busy) BRM.tNavReady=NAV._ms;
   if(!NAV.busy){ BRM.tNavBg=NAV._ms; if(typeof AI_MAP!=='undefined') AI_MAP.gen=-1; if(typeof AI_PERCH!=='undefined') AI_PERCH.gen=-1; }
 }
 function brNavBegin(){ NAV.busy=true; NAV._ms=0; NAV._gen=brNavGen(); brNavPump(30); }
@@ -29101,9 +29119,12 @@ function brNavBegin(){ NAV.busy=true; NAV._ms=0; NAV._gen=brNavGen(); brNavPump(
 { const f=navNear; navNear=function(){ if(NAV.busy) return; return f.apply(this,arguments); }; }
 { const f=findPath; findPath=function(a,b,out){ if(NAV.busy){ out.length=0; out.jump=out.jump||[]; out.jump.length=0; return false; } return f.apply(this,arguments); }; }
 // slices during the opening (it keeps ~45 fps), the rest at the drop or the first live frame; leaving the mode drops it
-{ const f=brIntroFrame; brIntroFrame=function(dt){ if(NAV.busy) brNavPump(11); return f.apply(this,arguments); }; }
-{ const f=brIntroEnd; brIntroEnd=function(){ if(NAV.busy) brNavPump(Infinity); return f.apply(this,arguments); }; }
-{ const f=brFrame; brFrame=function(dt){ if(NAV.busy) brNavPump(Infinity); return f.apply(this,arguments); }; }
+// v7.1: skipping the opening no longer finishes everything at once (it froze for up to 5 s). The slices go on
+// while everyone glides down (nobody needs a path in the air); only if it is still not usable 9 s after the
+// drop is the rest done in one go. Cover counts (who has a wall nearby) are filled in with small slices after that.
+{ const f=brIntroFrame; brIntroFrame=function(dt){ if(NAV._gen) brNavPump(11); return f.apply(this,arguments); }; }
+{ const f=brIntroEnd; brIntroEnd=function(){ NAV._liveT=0; return f.apply(this,arguments); }; }
+{ const f=brFrame; brFrame=function(dt){ if(NAV._gen){ NAV._liveT=(NAV._liveT||0)+(dt||0); brNavPump(NAV.busy ? (NAV._liveT>9 ? Infinity : 13) : 3); } return f.apply(this,arguments); }; }
 { const f=brCleanup; brCleanup=function(){ NAV.busy=false; NAV._gen=null; return f.apply(this,arguments); }; }      // leaving: the next stage builds its own graph
 { const f=buildNav; buildNav=function(){ NAV.busy=false; NAV._gen=null; return f.apply(this,arguments); }; }
 
@@ -29203,6 +29224,187 @@ function v70Solid(){
 }
 { const f=buildNav; buildNav=function(){ v70Solid(); return f.apply(this,arguments); }; }
 { const f=brNavBegin; brNavBegin=function(){ v70Solid(); return f.apply(this,arguments); }; }
+
+/* ===== v7.1: things standing on the ground for real, stairs that are built like stairs =====
+   (tools/v71.js, appended by br_apply.js after v70.js) */
+
+/* ---- you no longer stand on the top of a guard rail in mid-air ----
+   The feet found the floor as the highest collider top anywhere under a 0.3 m circle, so jumping down a stairwell
+   past a rail (6 cm) or the spine wall (10 cm) left you hanging next to it. Thin tops now only carry you when your
+   centre is over them; the sideways push moves you off and you fall. */
+groundHeight=function(x,z,r,feetY){
+  let h=terrainH(x,z);
+  const L=colsAt(x,z);
+  for(let i=0;i<L.length;i++){
+    const c=L[i];
+    if(c.maxy<=h || c.maxy>feetY+0.55) continue;
+    let px=x-c.cx, pz=z-c.cz;
+    if(c.rot){ const co=c.cos,si=c.sin, lx=px*co-pz*si; pz=px*si+pz*co; px=lx; }
+    const rr=(c.maxx-c.minx<0.2 || c.maxz-c.minz<0.2) ? Math.min(r,0.04) : r;
+    if(px>c.minx-rr&&px<c.maxx+rr&&pz>c.minz-rr&&pz<c.maxz+rr) h=c.maxy;
+  }
+  return h;
+};
+
+/* ---- long things on a slope: each piece on its own ground (the far end used to float up to 1.3 m) ---- */
+/** the dry-stone wall, block by block on its own ground (same random numbers as stoneWall, so the island stays the same) */
+function v71Stone(cx,cz,len,rot){
+  const n=Math.max(3,Math.round(len/1.1)), L=len/n;
+  for(let i=0;i<n;i++){ const off=(i-(n-1)/2)*L, x=cx+lx_(off,0,rot), z=cz+lz_(off,0,rot);
+    let g=terrainH(x,z); for(const [a,b] of [[-0.6,-0.5],[0.6,-0.5],[-0.6,0.5],[0.6,0.5]]) g=Math.min(g,terrainH(x+lx_(a*L,b,rot),z+lz_(a*L,b,rot)));
+    GY=g-0.04;
+    for(let r=0;r<2;r++) pushBox(MAT.stoneLt, cx+lx_(off+(r?0.18:0),0,rot), 0.28+r*0.5, cz+lz_(off+(r?0.18:0),0,rot), L*rand(0.85,1.0), 0.5, rand(0.7,0.95), rot+rand(-0.06,0.06));
+    addCollider(x,0,z,L+0.02,1.05,0.95,rot); }
+  GY=0;
+}
+logWall=v71Logs;
+/** a stack of logs between posts: the logs follow the slope, each post reaches its own ground */
+function v71Logs(x,z,rot,len,rows){
+  len=len||4; rows=rows||3;
+  const ex=(o)=>[x+lx_(o,0,rot), z+lz_(o,0,rot)], A=ex(-len/2), B=ex(len/2), ga=terrainH(A[0],A[1]), gb=terrainH(B[0],B[1]), k=Math.max(-0.3,Math.min(0.3,(gb-ga)/len));   // logs lean with a gentle slope only; on a steep one the high end goes into the bank
+  let dev=0; for(let t=-0.5;t<=0.5001;t+=0.125){ const p=ex(t*len); dev=Math.min(dev, terrainH(p[0],p[1])-((ga+gb)/2+k*t*len)); }
+  const y0=(ga+gb)/2+dev-0.04, ang=Math.atan(k), F=lframe(x,z,rot);
+  GY=y0;
+  for(let i=0;i<rows;i++){ const jx=rr(-0.12,0.12); F.vis(jx,0.17+i*0.33+k*jx,0,len+rr(-0.3,0.3),0.33,0.36,i%2?MAT.log:MAT.bark,0,0,ang); }
+  for(const sx of [-len/2+0.4,len/2-0.4]) for(const sz of [-0.28,0.28]){
+    const gp=terrainH(F.X(sx,sz),F.Z(sx,sz))-y0, top=k*sx+rows*0.4+0.15, bot=Math.min(gp,k*sx)-0.12;
+    F.vis(sx,(top+bot)/2,sz,0.14,top-bot,0.14,MAT.woodDark); }
+  GY=0;
+  for(let s=0;s<3;s++){ const o0=-len/2+len*s/3, o1=o0+len/3, lo=y0+Math.min(k*o0,k*o1), hi=y0+Math.max(k*o0,k*o1), c=ex((o0+o1)/2);
+    addCollider(c[0],lo-0.3,c[1],len/3,hi-lo+rows*0.33+0.3,0.4,rot); }
+}
+
+/* ---- the hunting high seat: every leg and the ladder reach the ground (on a slope they hung in the air) ---- */
+wood_highSeat=function(x,z,rot){
+  GY=terrainH(x,z); const F=lframe(x,z,rot), H=3.2, G0=GY, gAt=(lx,lz)=>terrainH(F.X(lx,lz),F.Z(lx,lz))-G0;
+  const t=0.12, hh=(H+0.4)/2;
+  for(const [ox,oz] of [[-0.9,-0.9],[0.9,-0.9],[-0.9,0.9],[0.9,0.9]]){
+    // top of the leg stays where it was; the foot goes down (or up) to the ground under it
+    const tx=ox*1.15-ox*hh*Math.sin(t), tz=oz*1.15-oz*hh*Math.sin(t), ty=H/2+hh*Math.cos(t);
+    const fx=ox*1.15+ox*(hh+0.6)*Math.sin(t), fz=oz*1.15+oz*(hh+0.6)*Math.sin(t), gy=gAt(fx,fz)-0.15;
+    const len=(ty-gy)/Math.cos(t);
+    F.vis(tx+ox*len/2*Math.sin(t),ty-(ty-gy)/2,tz+oz*len/2*Math.sin(t),0.16,len,0.16,MAT.bark,0,-oz*t,ox*t);
+    const cg=Math.min(gAt(ox*1.15,oz*1.15),0);
+    addCollider(F.X(ox*1.15,oz*1.15),cg-0.3,F.Z(ox*1.15,oz*1.15),0.3,H+0.2-cg,0.3,rot); }
+  F.vis(0,H,0,2.0,0.12,2.0,MAT.wood); F.box(0,H,0,1.9,1.0,1.9,MAT.wood_plank,false); F.vis(0,H+1.0,0.95,1.9,0.5,0.05,MAT.dark);
+  for(const ox of [-0.95,0.95]) F.vis(ox,H+1.3,0,0.1,0.7,0.1,MAT.woodDark); F.vis(0,H+1.75,0,2.3,0.1,2.3,MAT.roofSlate,0,0.12,0);
+  // ladder: rails from the seat down to the ground at their feet, rungs all the way
+  const la=0.42, topZ=1.7-1.9*Math.sin(la), topY=1.6+1.9*Math.cos(la);
+  let footY=0;
+  for(const sx of [-0.35,0.35]){ let len=3.8; for(let it=0;it<3;it++){ const fz=topZ+len*Math.sin(la); const g=gAt(sx,fz)-0.1; len=(topY-g)/Math.cos(la); }
+    const fz=topZ+len*Math.sin(la); footY=Math.min(footY,topY-len*Math.cos(la));
+    F.vis(sx,topY-len/2*Math.cos(la),(topZ+fz)/2,0.08,len,0.08,MAT.woodDark,0,-la,0); }
+  for(let y=0.3;y<3.25;y+=0.42){ if(y<footY+0.25) continue; F.vis(0,y,1.7-(y-1.6)*0.447,0.7,0.05,0.06,MAT.woodDark); }
+  for(let y=-0.12;y>footY+0.25;y-=0.42) F.vis(0,y,1.7-(y-1.6)*0.447,0.7,0.05,0.06,MAT.woodDark);
+  GY=0;
+};
+
+/* ---- posts a little above a slope reach down to it ----
+   A thin upright drawn standing on the ground (a sign post, a pole, a leg) whose foot is up to 0.5 m above the
+   ground under it (the object was set on the ground at its middle) is made longer down to the ground. */
+const V71_HANG=/sign|kanban|noren|paper|cloth|flag|banner|lantern|lamp|light|chain|rope|cactus|leaf|glass|wire|cable|neon/i;
+{ const f=pushBox; pushBox=function(mat,x,y,z,w,h,d,ry,rx,rz,cast){
+    if(TERRAIN.on && h>=0.6 && w<=0.4 && d<=0.4 && Math.abs(rx||0)<0.2 && Math.abs(rz||0)<0.2 && !_inBox){
+      const bot=y+GY-h/2, g=terrainH(x,z), gap=bot-g;
+      if(gap>0.03 && gap<0.5 && !(mat && mat.name && V71_HANG.test(mat.name)) && !V71_HANG.test(v71MatName(mat))){ const nb=g-0.08; h+=bot-nb; y=nb+h/2-GY; }
+    }
+    return f.call(this,mat,x,y,z,w,h,d,ry,rx,rz,cast); }; }
+let _v71mn=null;
+function v71MatName(m){ if(!_v71mn){ _v71mn=new Map(); for(const k in MAT){ const v=MAT[k]; if(v&&v.isMaterial&&!_v71mn.has(v)) _v71mn.set(v,k); } } return _v71mn.get(m)||''; }
+
+/* ---- stairs, second half: strings, rails and the gaps to the walls, once all walls stand ---- */
+function v71StairPass(){
+  const L0=BK.stairs||[]; BK.stairs=[]; if(!L0.length) return;
+  buildColliderGrid();
+  const M=BK.m;
+  for(const S of L0){
+    const {G,y0,H,n,rise,tr,fw,L,TH,K,W,SD,a,ca,sl,deep}=S, c0=BK.cur; BK.cur=S.cur||BK.D;
+    try{
+      const probe=(x,y,z,dx,dz)=>{ const wx=G.X(x,z), wz=G.Z(x,z), ex=G.X(x+dx,z+dz)-wx, ez=G.Z(x+dx,z+dz)-wz; let best=1.6; const C=rayCols(wx,wz,ex,ez,best); for(const c of C){ if(c.noNav||c.glass) continue; const t=rayBox(wx,y,wz,ex,0,ez,c,0,best); if(t>=0&&t<best) best=t; } return best; };
+      const side=(x,dx,ya,yb)=>Math.min(probe(x,ya,L*0.3,dx,0),probe(x,ya,L*0.75,dx,0),probe(x,yb,L*0.3,dx,0),probe(x,yb,L*0.75,dx,0));
+      const g1=side(-0.01,-1,y0+0.45,y0+1.3), g2=side(2.41,1,y0+H/2+0.35,y0+H/2+1.1);
+      const yl=y0+H/2+0.45, yl2=y0+H/2+1.2;
+      const gL=Math.min(probe(-0.01,yl,L+0.6,-1,0),probe(-0.01,yl2,L+0.6,-1,0)), gR=Math.min(probe(2.41,yl,L+0.6,1,0),probe(2.41,yl2,L+0.6,1,0));
+      const gB=Math.min(probe(0.6,yl,L+1.21,0,1),probe(1.8,yl,L+1.21,0,1),probe(1.2,yl2,L+1.21,0,1));
+      const OPEN=0.95, RC=K==='steel'?0xd4a81c:(K==='wood'?0x4a3626:0x2e2f31), RM=K==='wood'?M.plank:M.metal;
+      const riser=(K==='wood'||K==='conc');
+      // one flight: f=1 rises towards +z on the x<fw half, f=2 rises towards -z on the x>2.4-fw half
+      const flight=(f,g)=>{
+        const sg=f===1?-1:1, xe=f===1?0:2.4, yb=f===1?y0:y0+H/2, zc=(i)=>f===1?(i+0.5)*tr:L-(i+0.5)*tr, zf=(i)=>f===1?i*tr+0.015:L-i*tr-0.015, rx=f===1?-a:a;
+        const lineMid=yb+rise*L/(2*tr);                                          // the line through the treads' back corners, at the middle
+        if(g>0.02 && g<OPEN){                                                    // a gap narrower than a body: close it to the wall
+          const xc=xe+sg*g/2;
+          for(let i=0;i<n;i++){ const top=yb+(i+1)*rise, th=Math.min(top-y0,TH);
+            G.s(W[0],W[1],xc,top-th,zc(i),g+0.02,th,tr+0.02,63,W[2]);
+            if(riser) G.v(W[0],bk_shade(W[1],0.82),xc,top-rise/2-TH/2,zf(i),g+0.02,rise-TH+0.02,0.03,63,W[2]); }
+          if(riser) G.v(SD[0],SD[1],xc,lineMid-TH-deep/2-0.01,L/2,g+0.02,deep*ca+0.02,sl,59,SD[2],0,rx);
+          G.v(SD[0],SD[1],xe+sg*(g-0.02),lineMid+(0.06-TH-0.05-(K==='conc'?deep:0))/2,L/2,0.04,(TH+0.11+(K==='conc'?deep:0))*ca,sl,63,SD[2],0,rx);   // a string against the wall
+        } else if(g>=OPEN){                                                      // open side: a string and a rail
+          const xs=xe+sg*0.03, v=TH+0.11+(K==='conc'?deep:0);
+          G.v(SD[0],SD[1],xs,lineMid+(0.06-TH-0.05-(K==='conc'?deep:0))/2,L/2,0.06,v*ca,sl,63,SD[2],0,rx);
+          const xp=xe-sg*0.05;
+          for(let i=0;i<n;i++){ const top=yb+(i+1)*rise; G.v(RM,RC,xp,top+0.45,zc(i),0.045,0.9,0.045,63,1); G.col(xp,top,zc(i),0.06,0.95,tr); }
+          G.v(RM,RC,xp,yb+rise*(L/(2*tr)+0.5)+0.93,L/2,0.07,0.06,sl,63,1,0,rx);                              // handrail along the slope
+          if(K!=='wood') G.v(RM,RC,xp,yb+rise*(L/(2*tr)+0.5)+0.5,L/2,0.03,0.03,sl,63,1,0,rx);                // a middle rail
+        }
+      };
+      flight(1,g1); flight(2,g2);
+      // the landing: close narrow gaps, rail open sides
+      const yt=y0+H/2;
+      if(gL>0.02&&gL<OPEN) G.s(W[0],W[1],-gL/2,yt-TH,L+0.6,gL+0.02,TH,1.2,63,W[2]); else if(gL>=OPEN) bk_rail0(G,0.03,L,0.03,L+1.2,yt,RC);
+      if(gR>0.02&&gR<OPEN) G.s(W[0],W[1],2.4+gR/2,yt-TH,L+0.6,gR+0.02,TH,1.2,63,W[2]); else if(gR>=OPEN) bk_rail0(G,2.37,L,2.37,L+1.2,yt,RC);
+      if(gB>0.02&&gB<OPEN){ const x0=gL<OPEN?-gL:0, x1=gR<OPEN?2.4+gR:2.4; G.s(W[0],W[1],(x0+x1)/2,yt-TH,L+1.2+gB/2,x1-x0+0.02,TH,gB+0.02,63,W[2]); }
+      else if(gB>=OPEN) bk_rail0(G,0,L+1.17,2.4,L+1.17,yt,RC);
+      // the landing's edge under the upper flight's foot
+      G.v(SD[0],SD[1],2.4-fw/2,yt-TH-0.08,L-0.02,fw,0.16,0.04,63,SD[2]);
+      S.gaps=[g1,g2,gL,gR,gB].map(v=>+v.toFixed(2));
+      (BK.stairsDone||(BK.stairsDone=[])).push(S);
+    } finally { BK.cur=c0; }
+  }
+}
+{ const f=bk_flushAll; bk_flushAll=function(){ try{ v71StairPass(); }catch(e){ console.warn('stairs',e); } return f.apply(this,arguments); }; }
+
+/* ---- more kinds of stairs ----
+   houses: a third closed timber (wood), a third open treads on steel strings (open), a third a spiral round a pole;
+   the warehouse mezzanine: steel. The choice comes from the building's position, not Math.random, so the island stays the same. */
+function v71Hash(x,z){ const s=Math.sin(x*12.9898+z*78.233)*43758.5453; return s-Math.floor(s); }
+{ const f=bk_house; bk_house=function(x,z){ const h=v71Hash(x,z); BK._sk=h<0.34?'spiral':(h<0.67?'open':'wood'); try{ return f.apply(this,arguments); } finally { BK._sk=null; } }; }
+{ const f=bk_warehouse; bk_warehouse=function(){ BK._sk='steel'; try{ return f.apply(this,arguments); } finally { BK._sk=null; } }; }
+{ const f=bk_ustair0; bk_ustair0=function(G,y0,H,o){ o=Object.assign({},o||{}); const k=BK._sk;
+    if(k==='spiral' && o.top && !o.n){ v71Spiral(G,y0,H,o); return; }
+    if(k && !o.kind) o.kind=k; return f.call(this,G,y0,H,o); }; }
+/** a spiral stair in the same 2.4 x 3.0 well: you step on at the front left, go once round the pole the long way
+    and step off at the front right one storey up, where a short landing meets the upper floor */
+function v71Spiral(G,y0,H,o){
+  const M=BK.m, cx=1.2, cz=1.62, R=1.12, r0=0.09, wood=[M.plank,0xa4794c,1.6], steel=[M.metal,0x2c2e31,1], NO=0x3a2a1c;
+  const a0=Math.atan2(0.55-cz,0.62-cx), a1=Math.atan2(0.55-cz,1.78-cx), sweep=-(2*Math.PI-(a1-a0)), n=Math.max(14,Math.round(Math.abs(sweep)/(Math.PI/9))), da=sweep/n, rise=H/(n+1), th=0.07;
+  const P=(r,a)=>[cx+r*Math.cos(a),cz+r*Math.sin(a)];
+  for(let i=0;i<n;i++){ const a=a0+da*(i+0.5), top=y0+(i+1)*rise;
+    // the tread: a narrow inner piece and a wide outer piece make a wedge; a dark nosing on its leading edge
+    const [ix,iz]=P((r0+0.5)/2,a), [ox,oz]=P((0.5+R)/2,a), wi=0.5*Math.abs(da)+0.04, wo=R*Math.abs(da)+0.04;
+    G.v(wood[0],wood[1],ix,top-th/2,iz,0.5-r0,th,wi,63,wood[2],-a);
+    G.s(wood[0],wood[1],ox,top-th,oz,R-0.5,th,wo,63,wood[2],-a);
+    G.col(ix,top-th,iz,0.5-r0,th,wi,-a).noNav=0;
+    const [nx,nz]=P((r0+R)/2,a-da/2); G.v(M.flat,NO,nx,top-0.012,nz,R-r0,0.025,0.04,63,1,-(a-da/2));
+    // a bracket under each tread into the pole
+    const [bx,bz]=P(R*0.5,a); G.v(steel[0],steel[1],bx,top-th-0.05,bz,R*0.9,0.06,0.05,63,1,-a);
+    // a baluster at the outer end and a little piece of the handrail
+    if(i>=n-2) continue;                                                                       // no rail where you step off onto the landing
+    const [px,pz]=P(R-0.05,a); G.v(steel[0],steel[1],px,top+0.45,pz,0.035,0.9,0.035,63,1);
+    const [hx,hz]=P(R-0.05,a+da/2); const seg=R*Math.abs(da)+0.02;
+    G.v(steel[0],steel[1],hx,top+0.9+rise/2,hz,0.05,0.05,Math.hypot(seg,rise),63,1,-(a+da/2),Math.atan2(rise,seg)*(da<0?1:-1));
+    const [cx2,cz2]=P(R+0.03,a); G.col(cx2,top,cz2,0.05,0.95,wo,-a); }       // the rail stops you just outside the treads
+  // the pole, the top landing joining the upper floor, a rail round the open side of it
+  G.s(steel[0],steel[1],cx,y0,cz,0.16,H+1.0,0.16,63,1);
+  G.s(wood[0],wood[1],1.82,y0+H-0.16,0.3,1.16,0.16,0.62,63,wood[2]);
+  G.v(steel[0],steel[1],1.82,y0+H-0.2,0.3,1.14,0.08,0.6,59,1);
+  bk_rail0(G,1.27,0.04,1.27,0.58,y0+H,0x2c2e31);                                                    // the landing's side over the way in
+  bk_keep(G,0,2.4,-1.3,3.0,y0); bk_keep(G,1.2,2.4,-1.3,0.6,y0+H);
+  if(BRM.ways){ const W=(x,z,y)=>({x:G.X(x,z),z:G.Z(x,z),y}), out=[W(0.62,-0.75,y0),W(cx+0.75*Math.cos(a0+0.55),cz+0.75*Math.sin(a0+0.55),y0)];
+    for(let i=0;i<n;i+=2){ const a=a0+da*(i+0.5), [x,z]=P(0.72,a); out.push(W(x,z,y0+(i+1)*rise)); }
+    out.push(W(1.82,0.3,y0+H),W(1.82,-0.75,y0+H)); BRM.ways.push(out); }
+  (BK.spirals||(BK.spirals=[])).push({G,y0,H,n,cx,cz,R});
+}
 
 /** the room's battle royale: seats grouped by team number; anyone not in a numbered team is placed automatically */
 function netRenderBR(mem,r,host){
