@@ -1246,7 +1246,7 @@ body.brmode #brtop, body.brmode #brmm, body.brmode #brvit, body.brmode #brinv, b
 .bga{font-size:14px;color:var(--bone)} .bga b{font-size:18px;font-variant-numeric:tabular-nums}
 .bgk{font-size:12px;color:#d6dde0;background:rgba(0,0,0,.45);padding:5px 12px;letter-spacing:.04em}
 #brspec{position:absolute;left:50%;top:84px;transform:translateX(-50%);background:var(--panel);border:1px solid var(--line);padding:7px 16px;font-size:13px;font-weight:700}
-#brspec.on{display:block}
+body.brmode #brspec.on{display:block}
 #brmap{position:fixed;inset:0;display:none;place-items:center;background:rgba(5,7,8,.55);z-index:30;pointer-events:none}
 #brmap.on{display:grid}
 .brmapcard{background:var(--panel2);border:1px solid var(--line);padding:14px 16px 10px}
@@ -2037,118 +2037,252 @@ const Audio3D = (()=>{
   let bgmGain=null, bgmTimer=null, bgmCurrent=null, bgmNextTime=0, bgmStep=0;
   let bgmVolUser=0.55;
   function ftone(root,semi){ return root*Math.pow(2,semi/12); }
+  /* ===================== procedural BGM (v6.9: rebuilt) =====================
+     A small mixing desk - compressor, reverb, a tempo-synced echo and a "pump" bus that ducks under the kick -
+     and five arranged songs with sections (intro / verse / breakdown / build / drop) instead of 1-2 bar loops.
+     match = quick match, tournament = tournament rounds, final = tournament final, br = battle royale, brfinal = last circles */
+  let bgmVerb=null, bgmDly=null, bgmPump=null, bgmDry=null, bgmSpb=0.12, bgmPumpT=0;
+  function bgmImpulse(sec,decay){ const n=Math.floor(ctx.sampleRate*sec), b=ctx.createBuffer(2,n,ctx.sampleRate);
+    for(let c=0;c<2;c++){ const d=b.getChannelData(c); for(let i=0;i<n;i++){ const x=i/n; d[i]=(Math.random()*2-1)*Math.pow(1-x,decay)*(i<ctx.sampleRate*0.012?i/(ctx.sampleRate*0.012):1); } }
+    return b; }
   function bgmEnsure(){
     if(bgmGain) return;
-    bgmGain=ctx.createGain(); bgmGain.gain.value=0.0001; bgmGain.connect(ctx.destination);
+    bgmGain=ctx.createGain(); bgmGain.gain.value=0.0001;
+    const comp=ctx.createDynamicsCompressor(); comp.threshold.value=-20; comp.knee.value=10; comp.ratio.value=3.5; comp.attack.value=0.006; comp.release.value=0.22;
+    const make=ctx.createGain(); make.gain.value=1.0;
+    bgmGain.connect(comp); comp.connect(make); make.connect(ctx.destination);
+    bgmDry=ctx.createGain(); bgmDry.connect(bgmGain);
+    bgmPump=ctx.createGain(); bgmPump.connect(bgmGain);
+    bgmVerb=ctx.createConvolver(); bgmVerb.buffer=bgmImpulse(2.6,3.4);
+    const vr=ctx.createGain(); vr.gain.value=0.3; bgmVerb.connect(vr); vr.connect(bgmGain);
+    bgmDly=ctx.createDelay(1.5); bgmDly.delayTime.value=0.3;
+    const fb=ctx.createGain(); fb.gain.value=0.34; const lp=ctx.createBiquadFilter(); lp.type='lowpass'; lp.frequency.value=2400;
+    bgmDly.connect(lp); lp.connect(fb); fb.connect(bgmDly);
+    const dw=ctx.createGain(); dw.gain.value=0.32; lp.connect(dw); dw.connect(bgmGain); dw.connect(bgmVerb);
   }
-  function bOsc(freq,dur,gain,type,t,slideTo){
-    const o=ctx.createOscillator(); o.type=type; o.frequency.setValueAtTime(freq,t);
-    if(slideTo) o.frequency.exponentialRampToValueAtTime(Math.max(20,slideTo),t+dur*0.9);
-    const g=ctx.createGain(); g.gain.setValueAtTime(0,t); g.gain.linearRampToValueAtTime(gain,t+0.01);
-    g.gain.exponentialRampToValueAtTime(0.0008,t+dur);
-    o.connect(g); g.connect(bgmGain);
-    o.start(t); o.stop(t+dur+0.03);
+  /** route a voice: pump (ducks under the kick), reverb / echo sends (0..1) */
+  function bOut(g,o){
+    g.connect(o&&o.pump?bgmPump:bgmDry);
+    if(o&&o.verb){ if(o.verb>=1) g.connect(bgmVerb); else { const s=ctx.createGain(); s.gain.value=o.verb; g.connect(s); s.connect(bgmVerb); } }
+    if(o&&o.dly){ if(o.dly>=1) g.connect(bgmDly); else { const s=ctx.createGain(); s.gain.value=o.dly; g.connect(s); s.connect(bgmDly); } }
   }
-  function bKick(t,gain){
-    const o=ctx.createOscillator(); o.type='sine'; o.frequency.setValueAtTime(148,t);
-    o.frequency.exponentialRampToValueAtTime(44,t+0.13);
-    const g=ctx.createGain(); g.gain.setValueAtTime(gain,t); g.gain.exponentialRampToValueAtTime(0.001,t+0.24);
-    o.connect(g); g.connect(bgmGain); o.start(t); o.stop(t+0.27);
+  function bEnv(g,t,a,peak,hold,rel){ g.gain.setValueAtTime(0.0001,t); g.gain.linearRampToValueAtTime(peak,t+a); g.gain.setValueAtTime(peak,t+a+hold); g.gain.exponentialRampToValueAtTime(0.0004,t+a+hold+rel); return t+a+hold+rel; }
+  /** oscillator stack through an optional filter. o: {type,g,a,hold,rel,cut,cutEnd,cutT,q,ft,slide,slideT,det,pump,verb,dly} */
+  function bVoice(t,freqs,o){
+    const g=ctx.createGain(), end=bEnv(g,t,o.a||0.004,o.g,o.hold||0,o.rel||0.2); let into=g;
+    if(o.cut){ const f=ctx.createBiquadFilter(); f.type=o.ft||'lowpass'; f.Q.value=o.q||0.7; f.frequency.setValueAtTime(o.cut,t);
+      if(o.cutEnd) f.frequency.exponentialRampToValueAtTime(Math.max(50,o.cutEnd),t+(o.cutT||Math.max(0.02,end-t))); f.connect(g); into=f; }
+    for(const fr of freqs){ const os=ctx.createOscillator(); os.type=o.type||'sawtooth'; os.frequency.setValueAtTime(fr,t);
+      if(o.det) os.detune.setValueAtTime(o.det*(Math.random()*2-1),t);
+      if(o.slide) os.frequency.exponentialRampToValueAtTime(fr*o.slide,t+(o.slideT||0.1));
+      os.connect(into); os.start(t); os.stop(end+0.05); }
+    bOut(g,o); return end;
   }
-  function bNoise(dur,gain,t,f0,f1,type){
-    const s=ctx.createBufferSource(); s.buffer=noiseBuf;
+  function bNoise(dur,gain,t,f0,f1,type,o){
+    const s=ctx.createBufferSource(); s.buffer=noiseBuf; s.loop=dur>1.1;
     const bp=ctx.createBiquadFilter(); bp.type=type||'bandpass'; bp.frequency.setValueAtTime(f0,t);
-    if(f1) bp.frequency.exponentialRampToValueAtTime(Math.max(80,f1),t+dur);
-    const g=ctx.createGain(); g.gain.setValueAtTime(gain,t); g.gain.exponentialRampToValueAtTime(0.0008,t+dur);
-    s.connect(bp); bp.connect(g); g.connect(bgmGain);
-    s.start(t); s.stop(t+dur+0.03);
+    if(f1) bp.frequency.exponentialRampToValueAtTime(Math.max(60,f1),t+dur);
+    const g=ctx.createGain(); g.gain.setValueAtTime(gain,t); g.gain.exponentialRampToValueAtTime(0.0006,t+dur);
+    s.connect(bp); bp.connect(g); bOut(g,o); s.start(t,Math.random()*0.5); s.stop(t+dur+0.03);
   }
-  function bHat(t,gain,open){ bNoise(open?0.13:0.045,gain,t,open?9000:8200,open?4200:5400,'highpass'); }
-  function bSnare(t,gain){ bNoise(0.15,gain,t,3200,850,'bandpass'); bOsc(190,0.09,gain*0.5,'triangle',t); }
+  // ---- drums ----
+  function bKick(t,gain,pumpLen){
+    const o=ctx.createOscillator(); o.type='sine'; o.frequency.setValueAtTime(165,t); o.frequency.exponentialRampToValueAtTime(43,t+0.11);
+    const g=ctx.createGain(); g.gain.setValueAtTime(gain,t); g.gain.setValueAtTime(gain,t+0.04); g.gain.exponentialRampToValueAtTime(0.001,t+0.36);
+    o.connect(g); g.connect(bgmDry); o.start(t); o.stop(t+0.38);
+    bNoise(0.018,gain*0.35,t,4200,1800,'bandpass');
+    if(t>=bgmPumpT){ const p=bgmPump.gain, L=pumpLen||Math.min(0.3,bgmSpb*3.4); p.setValueAtTime(0.32,t); p.linearRampToValueAtTime(1,t+L); bgmPumpT=t+L; }
+  }
+  function bSnare(t,gain,wet){ bNoise(0.2,gain,t,2600,1100,'bandpass',{verb:wet===undefined?0.45:wet}); bNoise(0.07,gain*0.55,t,7000,null,'highpass'); bVoice(t,[205],{type:'triangle',g:gain*0.55,rel:0.09,slide:0.72,slideT:0.08}); }
+  function bClap(t,gain){ for(const d of [0,0.011,0.023]) bNoise(0.03,gain*0.7,t+d,1500,1300,'bandpass'); bNoise(0.22,gain*0.6,t+0.03,1400,900,'bandpass',{verb:0.6}); }
+  function bHat(t,gain,open){ bNoise(open?0.22:0.04,gain,t,open?9500:8800,open?6500:7200,'highpass'); }
+  function bCrash(t,gain){ bNoise(2.2,gain,t,9000,3200,'highpass',{verb:0.6}); bNoise(0.5,gain*0.5,t,4500,2500,'bandpass'); }
+  function bTom(t,f,gain){ bVoice(t,[f],{type:'sine',g:gain,rel:0.42,slide:0.6,slideT:0.32,verb:0.35}); bNoise(0.06,gain*0.35,t,1200,500,'bandpass'); }
+  function bRiser(t,dur,gain){ const s=ctx.createBufferSource(); s.buffer=noiseBuf; s.loop=true;
+    const f=ctx.createBiquadFilter(); f.type='bandpass'; f.Q.value=2.2; f.frequency.setValueAtTime(350,t); f.frequency.exponentialRampToValueAtTime(7500,t+dur);
+    const g=ctx.createGain(); g.gain.setValueAtTime(0.0001,t); g.gain.exponentialRampToValueAtTime(gain,t+dur*0.97); g.gain.linearRampToValueAtTime(0.0001,t+dur+0.04);
+    s.connect(f); f.connect(g); bOut(g,{verb:0.7}); s.start(t); s.stop(t+dur+0.08); }
+  function bImpact(t,root,gain){ bKick(t,gain); bVoice(t,[root/2],{type:'sine',g:gain*0.5,rel:2.2,slide:0.8,slideT:1.8}); bNoise(1.4,gain*0.3,t,2600,140,'lowpass',{verb:0.8}); }
+  // ---- tonal ----
+  function bBass(t,f,dur,gain,cut,pump){ bVoice(t,[f,f*1.006],{type:'sawtooth',g:gain*0.55,hold:dur*0.55,rel:dur*0.45+0.03,cut:cut||900,cutEnd:(cut||900)*0.3,cutT:dur,q:3,pump:pump!==false});
+    bVoice(t,[f/2],{type:'sine',g:gain,hold:dur*0.6,rel:dur*0.4+0.03,pump:pump!==false}); }
+  function bLead(t,f,dur,gain,o){ o=o||{}; bVoice(t,[f,f*1.0045,f*0.9955],{type:o.type||'sawtooth',g:gain,a:0.012,hold:dur*0.75,rel:Math.max(0.12,dur*0.4),cut:o.cut||3600,cutEnd:o.cutEnd||1500,cutT:dur,q:1.2,verb:o.verb===undefined?0.5:o.verb,dly:o.dly===undefined?0.6:o.dly}); }
+  function bPluck(t,f,gain,o){ o=o||{}; bVoice(t,[f],{type:o.type||'square',g:gain,rel:o.rel||0.22,cut:o.cut||3200,cutEnd:360,cutT:0.18,q:2,dly:o.dly===undefined?0.8:o.dly,verb:0.3,pump:o.pump}); }
+  function bStab(t,fs,gain,dur){ const ff=[]; for(const f of fs){ ff.push(f,f*1.007); } bVoice(t,ff,{type:'sawtooth',g:gain,hold:(dur||0.12)*0.4,rel:(dur||0.12)+0.1,cut:3400,cutEnd:650,cutT:0.22,q:1.5,verb:0.5,pump:true}); }
+  function bPad(t,fs,dur,gain,cut){ const ff=[]; for(const f of fs){ ff.push(f,f*1.008,f*0.993); } bVoice(t,ff,{type:'sawtooth',g:gain,a:Math.min(0.6,dur*0.3),hold:dur*0.5,rel:dur*0.5,cut:cut||1300,q:0.6,verb:0.8,pump:true}); }
+  function bChoir(t,fs,dur,gain){
+    const g=ctx.createGain(); const end=bEnv(g,t,0.4,gain,Math.max(0,dur-0.7),1.0);
+    const f1=ctx.createBiquadFilter(); f1.type='bandpass'; f1.frequency.value=780; f1.Q.value=4.5;
+    const f2=ctx.createBiquadFilter(); f2.type='bandpass'; f2.frequency.value=1180; f2.Q.value=5.5;
+    const f3=ctx.createBiquadFilter(); f3.type='lowpass'; f3.frequency.value=520; const g3=ctx.createGain(); g3.gain.value=0.35;
+    f1.connect(g); f2.connect(g); f3.connect(g3); g3.connect(g);
+    for(const fr of fs) for(const dt of [-9,8]){ const os=ctx.createOscillator(); os.type='sawtooth'; os.frequency.value=fr; os.detune.value=dt;
+      os.connect(f1); os.connect(f2); os.connect(f3); os.start(t); os.stop(end+0.05); }
+    bOut(g,{verb:1});
+  }
+  function bBell(t,f,gain){ bVoice(t,[f],{type:'sine',g:gain,rel:1.4,dly:0.7,verb:0.7}); bVoice(t,[f*2.76],{type:'sine',g:gain*0.25,rel:0.5,verb:0.6}); }
+  // ---- song helpers ----
+  const ft=(root,semi)=>root*Math.pow(2,semi/12);
+  /** phrase [[step,semi,len],...] -> lookup by step */
+  function mel(list){ const m=new Map(); for(const [s,n,l] of list) m.set(s,[n,l]); return m; }
+  function track(bpm,vol,fn){ const spb=60/bpm/4; return {bpm,vol,step(i,t){ if(bgmSpb!==spb||i===0){ bgmSpb=spb; bgmPumpT=0; bgmDly.delayTime.setValueAtTime(spb*3,t); } fn(i,t,spb); }}; }
+  const MIN=[0,3,7];
 
-  const BGM = {
-    // battle royale: tense, low and steady while looting; the final circles switch to 'final'
-    br:{ bpm:108, vol:0.19, root:98,
-      step(i,t){
-        const s=i%16, bar=(i>>4)&7, prog=[0,0,-4,-4,-7,-7,-2,-2][bar];
-        if(s===0||s===7||s===10) bKick(t,s===0?0.6:0.38);
-        if(s===4||s===12) bSnare(t,0.10);
-        bHat(t, s%4===2?0.042:0.02, s===14);
-        if(s%2===0){ const bn=[0,0,12,0,7,0,10,0][s/2|0]+prog; bOsc(ftone(this.root,bn-12),0.2,0.2,'triangle',t); }
-        if(s%8===0) bOsc(ftone(this.root,prog+(s===8?3:0)),0.9,0.045,'sawtooth',t);
-        const arp=[12,15,19,22,19,15,24,19];
-        if(i%2===1 && bar>=2) bOsc(ftone(this.root,arp[(i>>1)%8]+prog),0.12,0.045,'square',t);
-        if(i%64===0){ bNoise(1.6,0.15,t,2600,200,'lowpass'); bOsc(ftone(this.root,-12+prog),3.2,0.14,'sine',t); }
-        if(s===15 && bar%2===1) bNoise(0.25,0.07,t,400,4000,'bandpass');
-      }},
-    match:{ bpm:128, vol:0.21, root:104,
-      step(i,t){
-        const s=i%16, bar=(i>>4)&3;
-        // driving four-on-the-floor with a pickup kick
-        if(s%4===0) bKick(t,0.55);
-        if(s===14) bKick(t,0.30);
-        // galloping eighth-note bassline - the propulsion
-        if(s%2===0){
-          const bn=[0,0,7,7,5,5,10,10][s/2|0]+(bar===3?-2:0);
-          bOsc(ftone(this.root,bn-12),0.24,0.22,'triangle',t);
-          bOsc(ftone(this.root,bn),0.17,0.12,'sawtooth',t);
-        }
-        bHat(t, s%2===0?0.05:0.03, s%8===6);
-        if(s===4||s===12) bSnare(t,0.13);
-        if(s===11) bSnare(t,0.05);
-        // off-beat stab riff that changes every bar - keeps it moving without drowning audio cues
-        const riff=[[12,15],[10,14],[15,19],[7,10]][bar];
-        if(s===2) bOsc(ftone(this.root,riff[0]),0.18,0.07,'square',t);
-        if(s===6||s===10) bOsc(ftone(this.root,riff[1]),0.15,0.055,'square',t);
-      }},
-    tournament:{ bpm:132, vol:0.25, root:110,
-      step(i,t){
-        const s=i%16, bar=(i>>4)&1;
-        // driving four-on-the-floor with a syncopated kick
-        if(s%4===0||s===10||s===14) bKick(t,0.58);
-        // eighth-note ostinato bass, growls under the riff
-        if(s%2===0){
-          const bn=[0,0,5,5,7,7,3,3][s/2|0];
-          bOsc(ftone(this.root,bn),0.22,0.20,'sawtooth',t);
-          bOsc(ftone(this.root,bn-12),0.30,0.20,'triangle',t);
-        }
-        bHat(t, s%2===0?0.05:0.03, s%8===6);
-        if(s===4||s===12) bSnare(t,0.14);
-        if(s===7||s===15) bSnare(t,0.055);
-        // power-chord stab riff, the hook that repeats every bar
-        const riff=[0,0,7,10,12,10,7,3];
-        if(s%2===1){
-          const n=12+riff[((s-1)/2)|0];
-          bOsc(ftone(this.root,n),0.20,0.09,'square',t);
-          bOsc(ftone(this.root,n+7),0.20,0.055,'square',t);
-        }
-      }},
-    final:{ bpm:150, vol:0.32, root:130.8,
-      step(i,t){
-        const s=i%16, bar=(i>>4)&1;
-        // relentless double-time kick
-        if(s%2===0) bKick(t,0.62);
-        if(s===7||s===15) bKick(t,0.30);
-        const bnote=(Math.floor(s/2)%2===0)?0:5;
-        if(s%2===0){
-          bOsc(ftone(this.root,bnote),0.22,0.34,'triangle',t);
-          bOsc(ftone(this.root,bnote+12),0.18,0.14,'sawtooth',t);
-        }
-        bHat(t,s%4===2?0.10:0.06, s%8===6);
-        if(s===4||s===12) bSnare(t,0.18);
-        if(s===6||s===14) bSnare(t,0.07);
-        // rising heroic-villain melodic hook, longer 2-bar phrase
-        const mel=[0,3,7,10,12,15,19,17,15,12,10,7,5,7,10,12,15,19,22,19,17,15,12,10,7,5,3,0,3,7,10,12];
-        if(i%2===0) bOsc(ftone(this.root,12+mel[(i/2|0)%32]),0.26,0.14,'sawtooth',t);
-        // rhythmic power-chord punches under the melody, doubling the drive
-        if(s%4===0) bOsc(ftone(this.root,19),0.18,0.10,'square',t);
-        // big cinematic hit at the top of every 2-bar loop
-        if(i%32===0){
-          bKick(t,0.9); bNoise(0.9,0.22,t,3400,280,'lowpass');
-          bOsc(ftone(this.root,-12),2.4,0.17,'sine',t); bOsc(ftone(this.root,-5),2.4,0.11,'triangle',t);
-        }
-      }}
-  };
+  // ===== tournament FINAL: D minor, epic. 64 bars; after the first pass it loops from bar 4 =====
+  const FIN_P=[[0,3,7],[-4,0,3],[3,7,10],[-2,2,5],[0,3,7],[-4,0,3],[3,7,10],[7,11,14]];          // Dm Bb F C | Dm Bb F A
+  const FIN_H=mel([[0,12,3],[3,15,3],[6,19,2],[8,24,4],[12,22,2],[14,19,2], [16,27,4],[20,24,2],[22,20,2],[24,22,4],[28,24,4],
+    [32,22,3],[35,19,3],[38,15,2],[40,19,2],[42,22,2],[44,27,4], [48,26,6],[54,24,2],[56,22,4],[60,26,4],
+    [64,31,6],[70,29,2],[72,27,4],[76,26,2],[78,27,2], [80,24,6],[86,27,2],[88,29,4],[92,27,2],[94,24,2],
+    [96,22,4],[100,27,4],[104,31,4],[108,29,4], [112,26,4],[116,25,2],[118,26,2],[120,31,8]]);
+  const finSec=b=>b<4?'intro':b<20?'A':b<28?'B':b<32?'build':b<48?'D':b<56?'A2':b<60?'build':'D';
+  const final=track(152,0.20,(i,t,spb)=>{
+    const root=73.42, bb=i>>4, s=i&15, bar=bb<64?bb:4+((bb-4)%60), sec=finSec(bar), ch=FIN_P[bar%8], bl=spb*16;
+    const N=n=>ft(root,n), chord=o=>ch.map(n=>N(n+o));
+    if(s===0 && (bar===4||bar===32||bar===60||(sec==='D'&&bar%4===0)||(sec==='A'&&bar%8===4))){ bCrash(t,0.16); if(bar===4||bar===32||bar===60) bImpact(t,N(0),0.9); }
+    if(sec==='intro'){
+      if(s===0){ bChoir(t,[N(ch[0]+12),N(ch[1]+12),N(ch[2]+12)],bl,0.07); bPad(t,chord(0),bl,0.035,900); bBass(t,N(ch[0]),bl*0.9,0.18,300,false); }
+      if(s===0||s===8||(bar===3&&s>=8)) bTom(t,s===0?92:bar===3?150-s*4:110,0.3+(bar===3?s*0.02:0));
+      if(bar===2&&s===0) bRiser(t,bl*2,0.12);
+      return;
+    }
+    if(sec==='B'){
+      if(s===0){ bChoir(t,[N(ch[0]+12),N(ch[1]+12),N(ch[2]+12)],bl,0.08); bPad(t,chord(0),bl,0.04,1100); bBass(t,N(ch[0]),bl*0.95,0.17,260); }
+      if(s===0&&bar%2===0) bImpact(t,N(0),0.6);
+      if(s===8) bSnare(t,0.24,0.8);
+      if(s===0||s===10) bTom(t,s?120:84,0.28);
+      if(s%2===0){ const arp=[0,1,2,1,2,0,2,1][(s/2)|0]; bPluck(t,N(ch[arp]+24+(s>=8?12:0)),0.05,{type:'triangle'}); }
+      if(bar>=24){ const h=FIN_H.get(((bar-20)%8)*16+s); if(h) bLead(t,N(h[0]),h[1]*spb,0.045,{cut:2200,cutEnd:900}); }
+      return;
+    }
+    if(sec==='build'){
+      const k=bar-(bar<32?28:56);
+      if(s%4===0) bKick(t,0.8);
+      const every=k<1?4:k<2?2:1; if(s%every===0) bSnare(t,0.1+0.06*k+s*0.006,0.4);
+      if(s===0&&k===0) bRiser(t,bl*4,0.16);
+      if(s%2===0) bBass(t,N(ch[0]),spb*1.6,0.16,500+k*500);
+      if(s===0) bChoir(t,[N(ch[0]+12),N(ch[1]+12),N(ch[2]+12)],bl,0.06+k*0.012);
+      if(k===3&&s>=12) bTom(t,170-(s-12)*18,0.4);
+      return;
+    }
+    // A / A2 / D: full band
+    const drop=sec==='D';
+    if(s%4===0) bKick(t,0.95);
+    if(drop&&(s===10||s===14)) bKick(t,0.55);
+    if(s===4||s===12){ bClap(t,0.3); bSnare(t,drop?0.22:0.16); }
+    if(bar%8===7&&s>=12){ bTom(t,[170,140,115,92][s-12],0.42); if(s===15) bSnare(t,0.22); }
+    bHat(t,drop?(s%2?0.045:0.07):(s%2?0.0:0.055),s%4===2&&drop);
+    if(!drop&&s%4===2) bHat(t,0.06,true);
+    // galloping bass: root on the beat, octave between
+    bBass(t,N(ch[0]+(s%2?12:0)),spb*0.9,s%2?0.11:0.2,drop?1400:950);
+    // 3-3-2 brass ostinato
+    if(s===0||s===3||s===6||s===8||s===11||s===14) bStab(t,chord(12),drop?0.032:0.026,0.1);
+    if(s===0) bChoir(t,[N(ch[0]+12),N(ch[1]+12),N(ch[2]+12)],bl,drop?0.07:0.05);
+    if(s===0&&sec==='A2') bPad(t,chord(12),bl,0.03,1800);
+    if(sec==='A2'&&s%2===1) bPluck(t,N(ch[[0,1,2,1][(s>>1)&3]]+36),0.03,{type:'square',pump:true});
+    // the hook: first 8 bars of A plays the first half, then the whole 8-bar phrase; the drop plays it an octave up
+    const ph=((bar-4)%8)*16+s, h=FIN_H.get(ph);
+    if(h && !(sec==='A'&&bar<8)) bLead(t,N(h[0]+(drop?12:0)),h[1]*spb,drop?0.06:0.07,drop?{cut:5200,cutEnd:2200}:undefined);
+    if(h && drop) bLead(t,N(h[0]),h[1]*spb,0.035,{type:'square',cut:2400,cutEnd:900,dly:0.2});
+  });
+
+  // ===== TOURNAMENT rounds: E minor synth-rock, 32 bars (loops from bar 2) =====
+  const TOU_P=[[0,3,7],[-2,2,5],[-4,0,3],[-2,2,5]];                                                   // Em D C D
+  const TOU_H=mel([[0,19,3],[3,17,3],[6,15,2],[8,12,4],[12,15,2],[14,17,2], [16,14,3],[19,17,3],[22,22,2],[24,17,4],[28,14,4],
+    [32,15,3],[35,20,3],[38,24,2],[40,22,4],[44,20,2],[46,19,2], [48,17,6],[54,14,2],[56,22,8]]);
+  const touSec=b=>b<2?'intro':b<18?'A':b<26?'B':b<28?'build':'A2';
+  const tournament=track(140,0.095,(i,t,spb)=>{
+    const root=82.41, bb=i>>4, s=i&15, bar=bb<32?bb:2+((bb-2)%30), sec=touSec(bar), ch=TOU_P[bar%4], bl=spb*16;
+    const N=n=>ft(root,n);
+    if(s===0&&(bar===2||bar===18||bar===28||(sec==='A'&&bar%8===2))) bCrash(t,0.14);
+    if(sec==='intro'){ if(s%2===0) bHat(t,0.05,s%4===2); if(s%4===2) bStab(t,[N(ch[0]+12),N(ch[2]+12)],0.03,0.1); if(bar===1&&s===0) bRiser(t,bl,0.1); if(bar===1&&s>=12) bSnare(t,0.14+s*0.01); return; }
+    if(sec==='build'){ if(s%4===0) bKick(t,0.8); if(s%(bar===26?2:1)===0) bSnare(t,0.12+(bar-26)*0.06+s*0.005,0.4); if(s===0&&bar===26) bRiser(t,bl*2,0.14); if(s%2===0) bBass(t,N(ch[0]),spb*1.5,0.16,800); return; }
+    const lift=sec==='B';
+    if(lift){ if(s%4===0) bKick(t,0.85); if(s===4||s===12) bClap(t,0.28); }
+    else { if(s===0||s===8||s===10||s===14&&bar%2===1) bKick(t,0.9); if(s===4||s===12) bSnare(t,0.24); if(s===7&&bar%2) bSnare(t,0.07); }
+    if(bar%8===1&&s>=12) bTom(t,[160,130,105,85][s-12],0.38);
+    bHat(t,s%2?0.03:0.06,s===14);
+    if(s%2===0) bBass(t,N(ch[0]+(s===6||s===14?12:0)),spb*1.8,0.19,lift?1500:1000);
+    if(!lift&&s%4===2) bStab(t,[N(ch[0]+12),N(ch[0]+19),N(ch[0]+24)],0.03,0.13);       // power-chord punches on the off-beat
+    if(lift){ if(s===0) bPad(t,ch.map(n=>N(n+12)),bl,0.04,1700); bPluck(t,N(ch[[0,1,2,1][s&3]]+24+((s>>2)&1)*12),0.032,{pump:true}); }
+    const ph=((bar-2)%4)*16+s, h=TOU_H.get(ph);
+    if(h&&(sec==='A2'||(sec==='A'&&bar>=10)||(lift&&bar>=22))) bLead(t,N(h[0]+(sec==='A2'?12:0)),h[1]*spb,sec==='A2'?0.06:0.055,lift?{cut:2600,cutEnd:1100}:undefined);
+  });
+
+  // ===== quick MATCH: F# minor tactical electronic, 32 bars =====
+  const MAT_P=[[0,3,7],[-4,0,3],[5,8,12],[7,10,14]];                                                  // F#m D Bm C#m
+  const MAT_H=mel([[0,19,4],[6,17,2],[8,15,4],[12,14,4], [16,15,4],[22,12,2],[24,15,4],[28,20,4],
+    [32,17,4],[38,20,2],[40,24,6],[46,22,2], [48,22,4],[52,20,4],[56,19,8]]);
+  const matSec=b=>b<8?'A':b<16?'B':b<24?'C':'D';
+  const match=track(124,0.062,(i,t,spb)=>{
+    const root=92.5, bar=(i>>4)%32, s=i&15, sec=matSec(bar), ch=MAT_P[(bar>>1)%4], bl=spb*16;
+    const N=n=>ft(root,n);
+    if(s===0&&(bar===0||bar===8||bar===24)) bCrash(t,0.11);
+    const brk=sec==='C';
+    if(!brk||bar===23){ if(s%4===0) bKick(t,0.8); }
+    if(!brk&&(s===4||s===12)) bClap(t,0.22);
+    if(brk&&bar===23) bSnare(t,0.06+s*0.012,0.4);
+    if(brk&&bar===22&&s===0) bRiser(t,bl*2,0.1);
+    if(!brk) bHat(t,s%4===2?0.06:s%2?0.022:0.035,s%8===6);
+    else if(s%4===2) bHat(t,0.03);
+    if([0,3,6,8,10,13,14].includes(s)&&!(brk&&bar<22)) bBass(t,N(ch[0]+(s===14?12:0)),spb*1.6,0.18,brk?500:1100);
+    // 16th arpeggio through the echo - the "radio chatter" of the track
+    const ap=[0,1,2,3,2,1,2,0][(i>>1)&7]; if(s%2===0||sec==='D') { const n=ap===3?ch[0]+12:ch[ap]; bPluck(t,N(n+24),brk?0.03:0.026,{cut:brk?1400+((bar-16)*300):3000,pump:true}); }
+    if(s===0&&bar%2===0&&sec!=='A') bPad(t,ch.map(n=>N(n+12)),bl*2,brk?0.045:0.032,brk?900:1500);
+    if(sec==='B'&&s===0&&bar%2===0) bBell(t,N(ch[2]+24),0.04);
+    const h=MAT_H.get((bar%4)*16+s); if(h&&sec==='D') bLead(t,N(h[0]+12),h[1]*spb,0.05,{cut:3000,cutEnd:1300});
+  });
+
+  // ===== battle ROYALE (looting / mid game): C minor, tense and spacious, 32 bars =====
+  const BR_P=[[0,3,7],[-4,0,3],[5,8,12],[7,11,14]];                                                   // Cm Ab Fm G
+  const BR_H=mel([[0,24,6],[8,22,4],[12,19,4],[16,20,8],[24,19,4],[28,15,4], [32,17,6],[40,20,4],[44,24,4],[48,23,12]]);
+  const br=track(100,0.06,(i,t,spb)=>{
+    const root=65.41, bar=(i>>4)%32, s=i&15, ch=BR_P[(bar>>1)%4], bl=spb*16, half=bar>=16;
+    const N=n=>ft(root,n);
+    if(s===0&&bar%2===0){ bPad(t,ch.map(n=>N(n+12)),bl*2,0.045,half?1100:700); bVoice(t,[N(ch[0]-12)],{type:'sine',g:0.12,a:0.5,hold:bl,rel:bl*0.9}); }
+    if(s===0&&bar%8===0) bImpact(t,N(0),0.55);
+    if(s===0||s===10||(half&&s===7)) bKick(t,s===0?0.7:0.45);
+    if(s===8) bSnare(t,0.11,0.7);
+    if(s===12&&bar%4===3) bSnare(t,0.05,0.7);
+    bHat(t,(s%4===2?0.035:0.014)*(half?1.4:1),s===14&&half);
+    if(s%2===0) bBass(t,N(ch[0]),spb*1.7,0.15,420+((bar%8)*90));
+    if(bar>=4&&s%2===1){ const n=[12,15,19,24,19,15,12,7][(i>>1)&7]; bPluck(t,N(ch[0]+n+12),0.024,{type:'triangle',cut:2200}); }
+    if(half){ const h=BR_H.get((bar%4)*16+s); if(h) bBell(t,N(h[0]+12),0.045); }
+    if(s===15&&bar%4===3) bNoise(0.3,0.05,t,500,4500,'bandpass',{verb:0.6});
+  });
+
+  // ===== battle royale LAST CIRCLES: C minor, driving, 32 bars =====
+  const BRF_P=[[0,3,7],[-4,0,3],[3,7,10],[-2,2,5]];                                                  // Cm Ab Eb Bb
+  const BRF_H=mel([[0,24,3],[3,22,3],[6,19,2],[8,15,2],[10,17,2],[12,19,4], [16,20,3],[19,19,3],[22,15,2],[24,12,4],[28,15,4],
+    [32,22,3],[35,19,3],[38,27,2],[40,26,4],[44,22,4], [48,26,4],[52,24,2],[54,22,2],[56,24,8]]);
+  const brfinal=track(144,0.16,(i,t,spb)=>{
+    const root=65.41, bar=(i>>4)%32, s=i&15, ch=BRF_P[bar%4], bl=spb*16, drop=bar>=16;
+    const N=n=>ft(root,n);
+    if(s===0&&bar%8===0){ bCrash(t,0.15); bImpact(t,N(0),bar===0||bar===16?0.85:0.5); }
+    if(s%4===0) bKick(t,0.92);
+    if(drop&&(s===7||s===10)) bKick(t,0.5);
+    if(s===4||s===12){ bClap(t,0.28); bSnare(t,0.16); }
+    if(bar%8===7&&s>=12) bTom(t,[165,135,110,88][s-12],0.4);
+    if(bar===15&&s>=8) bSnare(t,0.08+(s-8)*0.025,0.4);
+    if(bar===14&&s===0) bRiser(t,bl*2,0.13);
+    bHat(t,s%2?0.035:0.06,s%4===2);
+    bBass(t,N(ch[0]+(s%2?12:0)),spb*0.9,s%2?0.1:0.19,drop?1500:1000);
+    if(s===0||s===3||s===6||s===8||s===11||s===14) bStab(t,ch.map(n=>N(n+12)),0.028,0.1);
+    if(s===0) bChoir(t,ch.map(n=>N(n+12)),bl,0.055);
+    if(drop){ const h=BRF_H.get((bar%4)*16+s); if(h) bLead(t,N(h[0]+12),h[1]*spb,0.06,{cut:4800,cutEnd:2000}); }
+    else if(s%2===1) bPluck(t,N(ch[[0,1,2,1][(s>>1)&3]]+36),0.026,{pump:true});
+  });
+
+  const BGM={ match, tournament, final, br, brfinal };
+  /** test only: render a track offline and measure it ({rms, peak} in dBFS after the mix bus) */
+  async function bgmRenderTest(name,secs){
+    const OAC=window.OfflineAudioContext||window.webkitOfflineAudioContext, sr=44100; const keep=[ctx,bgmGain,bgmVerb,bgmDly,bgmPump,bgmDry,bgmSpb,bgmPumpT];
+    const oc=new OAC(2,Math.floor(sr*secs),sr); ctx=oc; bgmGain=null; bgmEnsure(); const trk=BGM[name]; bgmGain.gain.value=trk.vol*bgmVolUser;
+    let n=0; const spb=60/trk.bpm/4; for(let t=0.05;t<secs-0.3;t+=spb) trk.step(n++,t);
+    let buf; try{ buf=await oc.startRendering(); } finally { [ctx,bgmGain,bgmVerb,bgmDly,bgmPump,bgmDry,bgmSpb,bgmPumpT]=keep; }
+    let sq=0, pk=0, cnt=0; for(let c=0;c<2;c++){ const d=buf.getChannelData(c); for(let i=0;i<d.length;i++){ const v=d[i]; sq+=v*v; cnt++; const a=Math.abs(v); if(a>pk) pk=a; } }
+    return {rms:+(10*Math.log10(sq/cnt)).toFixed(1), peak:+(20*Math.log10(pk)).toFixed(1), buf};
+  }
+  if(typeof window!=='undefined') window.__bgmTest=bgmRenderTest;
   function bgmTick(){
     if(!bgmCurrent) return;
     const trk=bgmCurrent, spb=60/trk.bpm/4;
@@ -16338,7 +16472,6 @@ function buildNav(){
         // the top of a railing, parapet or wall is not a floor: narrow surfaces only count
         // when they sit just above the next surface down (stair treads, kerbs, low steps)
         const sc=surfC[k];
-        if(sc && sc.noNav) continue;
         if(sc){ const sw=sc.maxx-sc.minx, sd=sc.maxz-sc.minz;
           if(Math.min(sw,sd)<0.8 && S-(k>0?surf[k-1]:-1e9)>0.6) continue; }
         let dup=false;
@@ -26201,7 +26334,7 @@ function brBuildIsland(seed){
   buildColliderGrid(); BRM.skins=brRoofFit();
   BRM.tFit=performance.now()-T0;
   NAV.step=2.4;
-  buildNav();
+  brNavBegin();          // v6.9: the walking graph is finished in slices during the opening (tools/v69.js)
   BRM.tNav=performance.now()-T0;
   SPAWN.A=[new V3(0,terrainH(0,0),0)]; SPAWN.B=[new V3(20,terrainH(20,0),0)];
   SPAWNSET.A=[]; SPAWNSET.B=[];
@@ -26443,7 +26576,7 @@ const BR_CONS={
 const BR_CONS_KEYS=['med_s','med_l','sh_s','sh_l'];
 const BR_WEP_JP={smg:'サブマシンガン',ar:'アサルトライフル',dmr:'スナイパーライフル'};
 const BR_SLOTS=['smg','ar','dmr'];
-const BR_PHASES=[{w:95,s:62,r:250,d:1},{w:70,s:48,r:160,d:2},{w:54,s:36,r:96,d:3},{w:42,s:26,r:52,d:5},{w:30,s:20,r:22,d:8},{w:20,s:24,r:0,d:12}];
+const BR_PHASES=[{w:66,s:46,r:250,d:1},{w:50,s:36,r:160,d:2},{w:40,s:28,r:96,d:3},{w:32,s:20,r:52,d:5},{w:24,s:16,r:22,d:8},{w:16,s:20,r:0,d:12}];   // v6.9: about 3/4 of the old times (8m50s -> 6m30s)
 /** team sizes and how many people each can hold (more players in a team mode: the fights are between teams) */
 const BR_TM=[{s:1,n:'ソロ',e:'SOLO',max:30},{s:2,n:'デュオ',e:'DUO',max:40},{s:3,n:'トリオ',e:'TRIO',max:42},{s:4,n:'スクワッド',e:'SQUAD',max:44}];
 const brTM=()=>BR_TM[clamp((ROY.tsize|0)-1,0,3)];
@@ -26815,7 +26948,7 @@ function brStormTick(dt){
     if(st.t<=0){
       st.mode='shrink'; st.t=BR_PHASES[st.ph].s; st.fx=st.cx; st.fz=st.cz; st.fr=st.r;
       banner('ストーム縮小','白い円の中へ移動しろ',2.6); Audio3D.stormWarn&&Audio3D.stormWarn();
-      if(st.ph>=3) Audio3D.bgmPlay('final');
+      if(st.ph>=3) Audio3D.bgmPlay('brfinal');
     }
   } else if(st.mode==='shrink'){
     st.t-=dt; const P=BR_PHASES[st.ph], k=clamp(1-st.t/P.s,0,1);
@@ -26846,7 +26979,7 @@ const BR_SMODE=['wait','shrink','end'];
 function brStormGuest(dt){
   const st=ROY.st, h=ROY.netSt;
   if(h){ const md=BR_SMODE[h[4]|0]||'wait';
-    if(md==='shrink' && st.mode!=='shrink'){ banner('ストーム縮小','白い円の中へ移動しろ',2.6); Audio3D.stormWarn&&Audio3D.stormWarn(); if((h[3]|0)>=3) Audio3D.bgmPlay('final'); }
+    if(md==='shrink' && st.mode!=='shrink'){ banner('ストーム縮小','白い円の中へ移動しろ',2.6); Audio3D.stormWarn&&Audio3D.stormWarn(); if((h[3]|0)>=3) Audio3D.bgmPlay('brfinal'); }
     const ring=(+h[6]!==st.nx||+h[7]!==st.nz||+h[8]!==st.nr);
     st.cx=damp(st.cx,+h[0],6,dt); st.cz=damp(st.cz,+h[1],6,dt); st.r=damp(st.r,+h[2],6,dt); st.ph=h[3]|0; st.mode=md; st.t=Math.max(0,(+h[5]||0)-(netNow()-(ROY.netStT||netNow()))/1000);
     st.nx=+h[6]; st.nz=+h[7]; st.nr=+h[8];
@@ -27441,6 +27574,7 @@ function brCleanup(){
   ROY.gems=[];
   ROY.live=false; ROY.intro=null; ROY.online=null; document.body.classList.remove('brintro'); { const o=$('brIntro'); if(o) o.classList.remove('on','ready'); }
   document.body.classList.remove('brmode','brunarmed','brgliding');
+  { const s=$('brspec'); if(s) s.classList.remove('on'); }   // v6.9: the 'spectating' label stayed on into the next quick match
   for(const it of ROY.items) brRemoveItem(it); ROY.items.length=0;
   if(ROY.glVm) ROY.glVm.visible=false;
   player.vmGroup.visible=true; player.brGlide=false; player.bi=null; player.shield=0; player.speedMul=1;
@@ -28841,6 +28975,134 @@ function v67Keep(bot,prev,memory){
 /* v6.8 — faces that lie in the same plane as another face flicker ("z-fighting").
    The Edo side walls (boards) overlap the ends of the front and back walls at every house corner: the boards always give way. */
 if(typeof MAT!=='undefined' && MAT.edo_boards){ MAT.edo_boards.polygonOffset=true; MAT.edo_boards.polygonOffsetFactor=1; MAT.edo_boards.polygonOffsetUnits=2; }
+
+/* v6.9 — battle royale loading: the CPU walking graph (nav) took ~3.6 s of the ~6 s "island generation".
+   Nobody walks during the opening fly-over (only brIntroFrame runs then), so the island is shown as soon as its
+   ground and buildings exist, and the nav graph is built in time slices during the opening. Whatever is left
+   is finished at once when the drop starts (or on the first live frame). Same steps and order as buildNav(). */
+function* brNavGen(){
+  const tick=()=>performance.now()>NAV._dl;
+  buildColliderGrid();
+  NAVCOL = COL.filter(c=>{ const g=terrainH(c.cx,c.cz); return c.miny-g<1.35 && c.maxy-g>0.5 && (c.maxy-c.miny)>0.5; });
+  const step=NAV.step;
+  NAV.gx0=MAP.minx+3; NAV.gz0=MAP.minz+3;
+  NAV.gw=Math.floor((MAP.maxx-3-NAV.gx0)/step)+1;
+  NAV.gh=Math.floor((MAP.maxz-3-NAV.gz0)/step)+1;
+  NAV.idx=new Int32Array(NAV.gw*NAV.gh).fill(-1);
+  NAV.nodes=[];
+  const surf=[], surfC=[];
+  for(let ix=0;ix<NAV.gw;ix++){
+    for(let iz=0;iz<NAV.gh;iz++){
+      const x=NAV.gx0+ix*step, z=NAV.gz0+iz*step;
+      let prev=-1;
+      for(let o=0;o<NUDGE.length;o++){
+        const sx=x+NUDGE[o][0], sz=z+NUDGE[o][1];
+        surfacesAt(sx,sz,0.3,surf,surfC);
+        for(let k=0;k<surf.length;k++){
+          const S=surf[k];
+          if(S>150) continue;
+          const sc=surfC[k];
+          if(sc && sc.noNav) continue;
+          if(sc){ const sw=sc.maxx-sc.minx, sd=sc.maxz-sc.minz; if(Math.min(sw,sd)<0.8 && S-(k>0?surf[k-1]:-1e9)>0.6) continue; }
+          let dup=false;
+          for(let j=NAV.idx[ix*NAV.gh+iz]; j>=0; j=NAV.nodes[j].next) if(Math.abs(NAV.nodes[j].p.y-S)<0.3){ dup=true; break; }
+          if(dup) continue;
+          if(bodyBlockedAt(sx,sz,S,0.6)) continue;
+          const id=NAV.nodes.length;
+          NAV.nodes.push({p:new V3(sx,S,sz), ix, iz, nb:[], nd:[], nj:[], cover:0, next:-1});
+          if(prev<0) NAV.idx[ix*NAV.gh+iz]=id; else NAV.nodes[prev].next=id;
+          prev=id;
+        }
+      }
+    }
+    if(tick()) yield 1;
+  }
+  const N=NAV.nodes;
+  for(let i=0;i<N.length;i++){
+    const a=N[i], NR=step>2?1:2;
+    for(let dx=-NR;dx<=NR;dx++) for(let dz=-NR;dz<=NR;dz++){
+      if(dx===0&&dz===0) continue;
+      if(Math.abs(dx)===2&&Math.abs(dz)===2) continue;
+      const jx=a.ix+dx, jz=a.iz+dz;
+      if(jx<0||jz<0||jx>=NAV.gw||jz>=NAV.gh) continue;
+      for(let j=NAV.idx[jx*NAV.gh+jz]; j>=0; j=N[j].next){
+        const b=N[j], d=a.p.distanceTo(b.p);
+        if(d>step*2.4) continue;
+        let endH=walkLine(a.p.x,a.p.z,a.p.y,b.p.x,b.p.z,0.3,2.6,0.42), jump=false;
+        if(endH<-1e8 && _wlCouldJump){ endH=walkLine(a.p.x,a.p.z,a.p.y,b.p.x,b.p.z,0.3,2.6,JUMP_RISE); jump=true; }
+        if(endH<-1e8 || Math.abs(endH-b.p.y)>0.5) continue;
+        a.nb.push(j); a.nd.push(d + Math.max(0,b.p.y-a.p.y)*1.5 + (jump?2.5:0)); a.nj.push(jump);
+      }
+    }
+    if((i&63)===63 && tick()) yield 2;
+  }
+  if(typeof brNavDoors==='function') brNavDoors(N,step);
+  yield 3;
+  const comp=new Int32Array(N.length).fill(-1), undirected=N.map(()=>[]);
+  for(let i=0;i<N.length;i++) for(const j of N[i].nb){ undirected[i].push(j); undirected[j].push(i); }
+  let best=-1,bestN=0,cid=0;
+  for(let i=0;i<N.length;i++){
+    if(comp[i]>=0) continue;
+    const q=[i]; comp[i]=cid; let cnt=0;
+    while(q.length){ const c=q.pop(); cnt++; for(const nb of undirected[c]) if(comp[nb]<0){ comp[nb]=cid; q.push(nb); } }
+    if(cnt>bestN){ bestN=cnt; best=cid; }
+    cid++;
+  }
+  const sp=(typeof SPAWN!=='undefined' && SPAWN.A && SPAWN.B) ? SPAWN.A.concat(SPAWN.B) : [];
+  { const votes=new Map();
+    for(const s0 of sp){ let bi=-1,bd=1e18;
+      for(let i=0;i<N.length;i++){ const n=N[i], dy=n.p.y-s0.y; if(dy>0.8||dy<-2.6) continue; const d=(n.p.x-s0.x)**2+(n.p.z-s0.z)**2+dy*dy*4; if(d<bd){ bd=d; bi=i; } }
+      if(bi>=0 && bd<64) votes.set(comp[bi],(votes.get(comp[bi])||0)+1); }
+    let bv=0; votes.forEach((v,c)=>{ if(v>bv){ bv=v; best=c; } }); }
+  const live=new Uint8Array(N.length);
+  { const seeds=[];
+    for(const s of sp){ let bi=-1,bd=1e18;
+      for(let i=0;i<N.length;i++){ if(comp[i]!==best) continue; const n=N[i], dy=n.p.y-s.y; if(dy>0.8||dy<-2.6) continue; const d=(n.p.x-s.x)**2+(n.p.z-s.z)**2+dy*dy*4; if(d<bd){ bd=d; bi=i; } }
+      if(bi>=0 && bd<64) seeds.push(bi); }
+    if(seeds.length){ const q=seeds.slice(); for(const s of seeds) live[s]=1; while(q.length){ const c=q.pop(); for(const j of N[c].nb) if(!live[j] && comp[j]===best){ live[j]=1; q.push(j); } } }
+    else for(let i=0;i<N.length;i++) if(comp[i]===best) live[i]=1; }
+  const remap=new Int32Array(N.length).fill(-1), keep=[];
+  for(let i=0;i<N.length;i++) if(live[i]){ remap[i]=keep.length; keep.push(N[i]); }
+  for(const nd of keep){ const nb=[],ndist=[],nj=[];
+    for(let k=0;k<nd.nb.length;k++){ const r=remap[nd.nb[k]]; if(r>=0){ nb.push(r); ndist.push(nd.nd[k]); nj.push(nd.nj[k]); } }
+    nd.nb=nb; nd.nd=ndist; nd.nj=nj; nd.next=-1; }
+  NAV.idx.fill(-1);
+  for(let i=0;i<keep.length;i++){ const nd=keep[i], k=nd.ix*NAV.gh+nd.iz;
+    if(NAV.idx[k]<0) NAV.idx[k]=i; else { let j=NAV.idx[k]; while(keep[j].next>=0) j=keep[j].next; keep[j].next=i; } }
+  NAV.nodes=keep;
+  yield 4;
+  for(let i=0;i<keep.length;i++){
+    const a=keep[i]; let blocked=0;
+    for(let k=0;k<8;k++){ const ang=k/8*TAU; if(walkLine(a.p.x,a.p.z,a.p.y,a.p.x+Math.cos(ang)*2.6,a.p.z+Math.sin(ang)*2.6,0.25,1.0)<-1e8) blocked++; }
+    a.cover=blocked;
+    if((i&255)===255 && tick()) yield 5;
+  }
+  const n=keep.length;
+  NAVG.g=new Float32Array(n); NAVG.f=new Float32Array(n);
+  NAVG.from=new Int32Array(n); NAVG.mark=new Int32Array(n); NAVG.closed=new Int32Array(n); NAVG.stamp=0;
+  NAVG.jump=new Uint8Array(n);
+  NAVG.mark.fill(-1); NAVG.closed.fill(-1);
+}
+/** run the graph build for about ms milliseconds (Infinity = to the end) */
+function brNavPump(ms){
+  if(!NAV.busy || !NAV._gen) return;
+  NAV._dl=performance.now()+ms;
+  const T0=performance.now();
+  for(;;){ const r=NAV._gen.next(); if(r.done){ NAV.busy=false; NAV._gen=null; break; } if(performance.now()>NAV._dl) break; }
+  NAV._ms=(NAV._ms||0)+performance.now()-T0;
+  if(!NAV.busy){ BRM.tNavBg=NAV._ms; if(typeof AI_MAP!=='undefined') AI_MAP.gen=-1; if(typeof AI_PERCH!=='undefined') AI_PERCH.gen=-1; }
+}
+function brNavBegin(){ NAV.busy=true; NAV._ms=0; NAV._gen=brNavGen(); brNavPump(30); }
+// nothing may read a half-built graph
+{ const f=nearestNode; nearestNode=function(p){ if(NAV.busy) return -1; return f.apply(this,arguments); }; }
+{ const f=navNear; navNear=function(){ if(NAV.busy) return; return f.apply(this,arguments); }; }
+{ const f=findPath; findPath=function(a,b,out){ if(NAV.busy){ out.length=0; out.jump=out.jump||[]; out.jump.length=0; return false; } return f.apply(this,arguments); }; }
+// slices during the opening (it keeps ~45 fps), the rest at the drop or the first live frame; leaving the mode drops it
+{ const f=brIntroFrame; brIntroFrame=function(dt){ if(NAV.busy) brNavPump(11); return f.apply(this,arguments); }; }
+{ const f=brIntroEnd; brIntroEnd=function(){ if(NAV.busy) brNavPump(Infinity); return f.apply(this,arguments); }; }
+{ const f=brFrame; brFrame=function(dt){ if(NAV.busy) brNavPump(Infinity); return f.apply(this,arguments); }; }
+{ const f=brCleanup; brCleanup=function(){ NAV.busy=false; NAV._gen=null; return f.apply(this,arguments); }; }      // leaving: the next stage builds its own graph
+{ const f=buildNav; buildNav=function(){ NAV.busy=false; NAV._gen=null; return f.apply(this,arguments); }; }
 
 /** the room's battle royale: seats grouped by team number; anyone not in a numbered team is placed automatically */
 function netRenderBR(mem,r,host){
