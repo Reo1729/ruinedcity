@@ -9765,7 +9765,7 @@ function bunker(cx,cz,rot,mat){
   F.box(-w/2+0.9,0,-d/2,1.8,h,t,m,true); F.box(w/2-0.9,0,-d/2,1.8,1.1,t,m,true);
   F.box(0,h,0,w+0.5,0.35,d+0.5,m,true);
   for(let i=0;i<5;i++){ F.vis(-w/2+0.6+i*1.05,h+0.5,d/2-0.1,0.95,0.3,0.5,MAT.sandbag,rr(-0.1,0.1)); F.vis(-w/2+0.9+i*1.0,h+0.5,-d/2+0.2,0.95,0.3,0.5,MAT.sandbag,rr(-0.1,0.1)); }
-  F.vis(0,0.5,d/2+0.9,w+1.5,1.2,1.6,MAT.dirt,0,0.5,0);                        // earth bank against the front
+  v70Berm(F,-w/2-0.75,w/2+0.75,d/2+0.25,2.1,0.95,MAT.dirt);                        // earth bank against the front
   F.box(0,0,d/2-0.75,2.2,0.75,0.5,MAT.wood,true);                            // firing step / ammo boxes
   F.vis(-1.6,0.2,-0.4,0.6,0.4,0.4,MAT.cargoC); F.vis(-1.5,0.5,-0.45,0.5,0.25,0.36,MAT.cargoA);
   GY=0;
@@ -18093,8 +18093,7 @@ class Bot extends Actor{
       // line of sight (chest or head). Window glass hides nothing: an enemy behind a pane is
       // seen and tracked - but bullets stop at glass, so remember whether a shot can get through
       e.chestPos(_tmp);
-      let vis = eyeSees(eye,_tmp), shot=vis && shotClear(eye,_tmp);
-      if(!shot){ e.eyePos(_tmp); if(eyeSees(eye,_tmp)){ vis=true; shot=shotClear(eye,_tmp); } }
+      const _vs=v70Look(this,e,eye); let vis=_vs>0, shot=_vs===2;                // v7.0: up to 10 body points, gaps and windows
       if(!vis) continue;
       // people do not flip to whoever is 1m closer every tenth of a second:
       let sc=d;
@@ -19376,6 +19375,7 @@ class Bot extends Actor{
       if(this.skill.nerve>0.55 && dist<26 && Math.random()<0.02) _tmp.y += 0.34;
       else if(dist<32) _tmp.y += 0.34*this.ai.preaim*this.ai.preaim*(1-this.crouch*0.4);
       else if(dist<50) _tmp.y += 0.16*this.ai.preaim*(1-this.crouch*0.4);
+      v70AimPt(this,t,_tmp);                                                    // v7.0: only a shoulder or a leg shows: aim there
       // lead the target to compensate for turn lag
       const lg = this.skill.lead*(0.10+dist/340);
       _tmp.x += t.vel.x*lg; _tmp.z += t.vel.z*lg;
@@ -27079,7 +27079,7 @@ class BRBot extends Bot{
   }
   onDealtDamage(){ this.dealtT=0; }
   tryFire(dt,errY,errP){
-    if(!this.armedNow || this.swapT>0 || this.brUse || this.state!=='fight') return;
+    if(!this.armedNow || this.swapT>0 || this.brUse || !(this.state==='fight' || (this.state==='zone' && this.visible && this.target && this.pos.distanceTo(this.target.pos)<this.weapon.range*0.6))) return;
     if(this.target && this.target.brGlide && this.pos.distanceTo(this.target.pos)>45) return;
     super.tryFire(dt,errY,errP);
   }
@@ -27107,8 +27107,7 @@ class BRBot extends Bot{
       if(d>vr*(alerted?1.8:1)) continue;
       const toX=e.pos.x-this.pos.x, toZ=e.pos.z-this.pos.z, dot=(toX*Math.sin(this.aimYaw)+toZ*Math.cos(this.aimYaw))/Math.max(0.001,Math.hypot(toX,toZ));
       if(dot<((this.target===e||d<9||alerted)?-0.45:this.skill.fov)) continue;
-      e.chestPos(_tmp); let vis=eyeSees(eye,_tmp);
-      if(!vis){ e.eyePos(_tmp); vis=eyeSees(eye,_tmp); }
+      const _vs=v70Look(this,e,eye), vis=_vs>0; (this._v70s||(this._v70s=new Map())).set(e,_vs);   // v7.0: up to 10 body points, gaps and windows
       if(!vis) continue;
       nV++;
       const hpT=e.hp+(e.shield||0);
@@ -27128,7 +27127,7 @@ class BRBot extends Bot{
         this.errYaw=rand(-em,em)+off*lerp(0.2,0.03,this.skill.track)*rand(0.3,1); this.errPitch=rand(-em,em)*0.7;
         this.burst=0; this.rest=0; this.thinkT=0;
       }
-      this.visible=true; this.seenT=0; this.hasInfo=true; this.lastKnown.copy(best.pos); this.glassBlocked=false;
+      this.visible=true; this.seenT=0; this.hasInfo=true; this.lastKnown.copy(best.pos); this.glassBlocked=!!(this._v70s&&this._v70s.get(best)===1);
     } else { this.visible=false; this.target=null; }
     this.nVis=nV;
   }
@@ -27164,9 +27163,11 @@ class BRBot extends Bot{
     if(!this.armedNow){ const id=this.brBestWeapon(20); if(id){ this.armedNow=false; this.brEquip(id); } else this.model.gun.visible=false; }
     // the storm comes first
     const dStorm=Math.hypot(this.pos.x-st.cx,this.pos.z-st.cz);
-    const safeR = (st.mode==='shrink' || (st.mode==='wait' && st.t<22)) ? st.nr : st.r;
-    const safeX = (st.mode==='shrink' || (st.mode==='wait' && st.t<22)) ? st.nx : st.cx;
-    const safeZ = (st.mode==='shrink' || (st.mode==='wait' && st.t<22)) ? st.nz : st.cz;
+    // v7.0: rotate early like people do - a strong CPU heads for the next circle as soon as it shows, everyone
+    // leaves in time for the walk (it used to wait until 22 s before the shrink, then got caught on long runs)
+    const runT=Math.max(0,Math.hypot(this.pos.x-st.nx,this.pos.z-st.nz)-st.nr)/5.2;
+    const useNext = st.mode==='shrink' || (st.mode==='wait' && st.t < lerp(22,62,this.tl)+runT*1.4);
+    const safeR = useNext ? st.nr : st.r, safeX = useNext ? st.nx : st.cx, safeZ = useNext ? st.nz : st.cz;
     const dSafe=Math.hypot(this.pos.x-safeX,this.pos.z-safeZ);
     const outSafe = dSafe > safeR-(this.state==='zone'?14:4);     // once heading in, go well inside before doing anything else
     const burning = dStorm>st.r;
@@ -27183,7 +27184,9 @@ class BRBot extends Bot{
       engage = d<fr || (facing && d<fr*1.6) || (this.alertSrc===this.target && this.alertT>0) || this.state==='fight';
       if(this.state==='fight' && d>fr*1.8 && this.alertSrc!==this.target) engage=false;
     }
-    if(engage && !(burning && this.hp<45)){
+    // in the storm: only stand and fight someone close; otherwise keep walking in (shooting on the way)
+    const stormRun = burning && (this.hp<45+brStormDmg()*5 || (this.target && this.pos.distanceTo(this.target.pos)>18));
+    if(engage && !stormRun){
       const d=this.pos.distanceTo(this.target.pos), want=this.brBestWeapon(d);
       if(want && want!==this.weapon.id && this.swapT<=0 && (this.mag<=0 || Math.random()<0.6)) { this.brSyncAmmo(); this.brEquip(want); }
       this.state='fight'; return;
@@ -29103,6 +29106,103 @@ function brNavBegin(){ NAV.busy=true; NAV._ms=0; NAV._gen=brNavGen(); brNavPump(
 { const f=brFrame; brFrame=function(dt){ if(NAV.busy) brNavPump(Infinity); return f.apply(this,arguments); }; }
 { const f=brCleanup; brCleanup=function(){ NAV.busy=false; NAV._gen=null; return f.apply(this,arguments); }; }      // leaving: the next stage builds its own graph
 { const f=buildNav; buildNav=function(){ NAV.busy=false; NAV._gen=null; return f.apply(this,arguments); }; }
+
+/* ===== v7.0: objects you could walk through, CPUs seeing and shooting through gaps =====
+   (tools/v70.js, appended by br_apply.js after v69.js) */
+
+/** an earth bank leaning on a wall: a real wedge that meets the ground (it used to be a box tilted in the air
+    with no collider, so you walked straight through it). Local frame F; wall face at z0, the bank runs out
+    along +z for run metres and is hTop high at the wall. Walkable: stepped colliders follow the slope. */
+function v70Berm(F,x0,x1,z0,run,hTop,mat){
+  const z1=z0+run, G=GY;
+  const gAt=(x,z)=>{ const wx=F.X(x,z), wz=F.Z(x,z); return TERRAIN.on? terrainH(wx,wz)-G : 0; };
+  const P=(x,y,z)=>[F.X(x,z),y,F.Z(x,z)];
+  const ox0=gAt(x0,z1)-0.04, ox1=gAt(x1,z1)-0.04, lo=Math.min(-0.7,ox0-0.5,ox1-0.5);
+  hTop=Math.max(hTop,ox0+0.3,ox1+0.3);                                   // ground rising at the toe: keep a bank
+  const fx=F.X(0,1)-F.X(0,0), fz=F.Z(0,1)-F.Z(0,0), sx=F.X(1,0)-F.X(0,0), sz=F.Z(1,0)-F.Z(0,0);
+  qa1_wPoly(mat,[P(x0,hTop,z0),P(x1,hTop,z0),P(x1,ox1,z1),P(x0,ox0,z1)],[fx*hTop,run,fz*hTop]);          // the slope
+  qa1_wPoly(mat,[P(x0,lo,z0),P(x0,hTop,z0),P(x0,ox0,z1),P(x0,lo,z1)],[-sx,0,-sz]);                       // the two ends
+  qa1_wPoly(mat,[P(x1,lo,z0),P(x1,hTop,z0),P(x1,ox1,z1),P(x1,lo,z1)],[sx,0,sz]);
+  qa1_wPoly(mat,[P(x0,ox0,z1),P(x1,ox1,z1),P(x1,lo,z1),P(x0,lo,z1)],[fx,0,fz]);                          // toe (mostly under the ground)
+  // stepped colliders, 0.25 m a step: each covers the part of the slope that is at least that high
+  const g0=Math.max(ox0,ox1), n=Math.max(1,Math.ceil((hTop-g0)/0.25));
+  for(let k=0;k<n;k++){
+    const top=g0+(hTop-g0)*(k+1)/n, mid=g0+(hTop-g0)*(k+0.5)/n;
+    const reach=run*(hTop-mid)/Math.max(0.01,hTop-g0);                 // how far out the slope is still above mid
+    if(reach<0.05) continue;
+    const zc=z0+reach/2, xc=(x0+x1)/2;
+    addCollider(F.X(xc,zc),lo,F.Z(xc,zc),x1-x0,top-lo,reach,F.rot);
+  }
+}
+
+/* ---- CPUs see and shoot through gaps ----
+   Before: a CPU looked only at the chest and the head (one vertical line). An enemy behind a low wall with a
+   shoulder in a window, a leg under a fence or half a body past a post was "not there" - both sides could
+   stand in plain view and ignore each other. Now it checks up to 10 points over the body (strong CPUs check
+   more of them = notice smaller slivers), remembers which part it saw, and aims at a part a bullet can reach
+   (an open window, a gap between planks). Glass is seen through but not shot through (unchanged). */
+const _v70a=new THREE.Vector3();
+// [sideways offset across the line of sight (m), height as a share of the body's height]
+const V70_PTS=[[0,0.71],[0,0.93],[0.24,0.80],[-0.24,0.80],[0,0.50],[0.30,0.62],[-0.30,0.62],[0.13,0.28],[-0.13,0.28],[0,0.10]];
+/** 0 = not seen, 1 = seen but no clear shot (glass), 2 = seen with a clear shot. Remembers the part in bot._v70 */
+function v70Look(bot,e,eye){
+  const m=bot._v70||(bot._v70=new Map()); let r=m.get(e); if(!r){ r={ox:0,oy:0,oz:0,alt:false,fail:-1e9,seen:-1e9}; m.set(e,r); }
+  const tl=bot.tl!=null?bot.tl:(bot.skill&&bot.skill.aware)||0.5;
+  const now=performance.now();
+  // a CPU that just looked at every part and saw nothing does not look again for a moment (only chest/head)
+  const n=(now-r.fail<300)?2:Math.round(4+6*clamp(tl,0,1));
+  const H=1.82-(e.crouch||0)*0.55, dx=e.pos.x-eye.x, dz=e.pos.z-eye.z, L=Math.hypot(dx,dz)||1, px=-dz/L, pz=dx/L;
+  let seen=-1, shotI=-1;
+  for(let i=0;i<n;i++){
+    const p=V70_PTS[i]; _v70a.set(e.pos.x+px*p[0], e.pos.y+H*p[1], e.pos.z+pz*p[0]);
+    if(!eyeSees(eye,_v70a)) continue;
+    if(seen<0) seen=i;
+    if(shotClear(eye,_v70a)){ shotI=i; break; }
+  }
+  if(seen<0){ if(n>2) r.fail=now; return 0; }
+  const k=shotI>=0?shotI:seen, p=V70_PTS[k];
+  r.ox=px*p[0]; r.oy=H*p[1]; r.oz=pz*p[0]; r.alt=k>1; r.seen=now; r.k=k;
+  return shotI>=0?2:1;
+}
+/** aim at the part that showed (only when chest and head are hidden) */
+function v70AimPt(bot,t,out){
+  const r=bot._v70&&bot._v70.get(t); if(!r||!r.alt||performance.now()-r.seen>450) return;
+  out.set(t.pos.x+r.ox, t.pos.y+r.oy, t.pos.z+r.oz);
+}
+v67See=function(bot,e){ return v70Look(bot,e,bot.eyePos(_v67a))>0; };
+
+/* ---- anything drawn as a solid block on the floor is solid ----
+   Some props were drawn without a collider (a bin by the vending machines, cardboard boxes, crates, posts) and
+   you walked straight through them. Every visual-only straight box is remembered while a stage is built;
+   before the walking graph is made, the ones that stand on the ground or on a floor, are knee-high or more,
+   not huge, made of a hard material and not already inside a collider get one. */
+const V70={vb:[],on:true,added:0};
+const V70_SOFT=/leaf|foliage|bush|pine|canopy|grass|flower|ivy|vine|smoke|glow|light|lamp|shadow|decal|fire|flame|water|sea|cloud|bird|flag|cloth|laundry|rope|wire|cable|glass|pane|frost|curtain|blind|rug|carpet|paper|noren|neon|sign|poster|screen|door|gate|tent|canvas|snow|foam|steam|banner|awning|towel|sheet|pillow|bed|book|plant|tree|bark|branch|trunk|hair|skin|face|line|stripe|paint|text|label|logo|chalk|^mat$/i;
+{ const f=pushBox; pushBox=function(mat,x,y,z,w,h,d,ry,rx,rz){
+    if(V70.on && !_inBox && !rx && !rz && h>=0.45 && h<=3.2){ const a=Math.min(w,d), b=Math.max(w,d); if(a>=0.25 && b<=4.5) V70.vb.push(mat,x,y+GY,z,w,h,d,ry||0); }
+    return f.apply(this,arguments); }; }
+{ const f=clearWorld; clearWorld=function(){ V70.vb.length=0; return f.apply(this,arguments); }; }
+function v70Solid(){
+  const L=V70.vb; V70.added=0; if(!L.length) return 0;
+  buildColliderGrid();
+  const names=new Map(); for(const k in MAT){ const m=MAT[k]; if(m&&m.isMaterial&&!names.has(m)) names.set(m,k); }
+  const inCol=(x,y,z)=>{ for(const k of colsAt(x,z)) if(colOverlapsXZ(k,x,z,0.02)&&k.miny<y+0.05&&k.maxy>y-0.05) return true; return false; };
+  const add=[];
+  for(let i=0;i<L.length;i+=8){
+    const m=L[i], x=L[i+1], y=L[i+2], z=L[i+3], w=L[i+4], h=L[i+5], d=L[i+6], ry=L[i+7];
+    const nm=names.get(m); if(!nm || V70_SOFT.test(nm)) continue;
+    if(inCol(x,y,z)) continue;
+    const by=y-h/2, g=TERRAIN.on?terrainH(x,z):0; let sup=Math.abs(by-g)<0.25;
+    if(!sup) for(const k of colsAt(x,z)) if(colOverlapsXZ(k,x,z,0.05)&&Math.abs(k.maxy-by)<0.2){ sup=true; break; }
+    if(sup) add.push(x,by,z,w,h,d,ry);
+  }
+  const gy=GY; GY=0;
+  for(let i=0;i<add.length;i+=7) addCollider(add[i],add[i+1],add[i+2],add[i+3],add[i+4],add[i+5],add[i+6]);
+  GY=gy; V70.added=add.length/7; L.length=0;
+  return V70.added;
+}
+{ const f=buildNav; buildNav=function(){ v70Solid(); return f.apply(this,arguments); }; }
+{ const f=brNavBegin; brNavBegin=function(){ v70Solid(); return f.apply(this,arguments); }; }
 
 /** the room's battle royale: seats grouped by team number; anyone not in a numbered team is placed automatically */
 function netRenderBR(mem,r,host){
