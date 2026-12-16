@@ -26858,12 +26858,12 @@ class BRBot extends Bot{
     // a team: help a mate in a fight, and don't wander off from the leader
     if(ROY.tsize>1){
       const T=ROY.teams[this.brT];
-      if(T && this.armedNow && !this.visible) for(const m of T.members){ if(m===this||!m.alive) continue;
+      if(T && this.armedNow && !this.visible && this.huHelpy!==false) for(const m of T.members){ if(m===this||!m.alive) continue;
         const tg=m===player?(player.lastHitBy&&player.lastHitBy.alive&&GAME.time-(player.lastHitT||-9)<4?player.lastHitBy:null):(m.visible?m.target:null);
         if(tg && tg.alive && tg.team!==this.team && this.pos.distanceTo(tg.pos)<75){ this.hasInfo=true; this.lastKnown.copy(tg.pos); this.seenT=Math.min(this.seenT,0.8); this.alertSrc=tg; this.alertT=Math.max(this.alertT,4); break; } }
       const L=this.brLeader();
       if(L && !burning){ const dL=Math.hypot(L.pos.x-this.pos.x,L.pos.z-this.pos.z);
-        if(dL>(this.armedNow?26:40) && !(this.hasInfo&&this.seenT<6)){ if(this.state!=='mate'||this.goalT<=0||!this.goal){ const a=rand(0,TAU); this.goal=new V3(L.pos.x+Math.cos(a)*5,L.pos.y,L.pos.z+Math.sin(a)*5); this.goalT=2.5; this.repathT=0; } this.state='mate'; return; } }
+        if(dL>(this.armedNow?lerp(32,15,this.tl):40) && !(this.hasInfo&&this.seenT<6)){ if(this.state!=='mate'||this.goalT<=0||!this.goal){ const a=rand(0,TAU); this.goal=new V3(L.pos.x+Math.cos(a)*5,L.pos.y,L.pos.z+Math.sin(a)*5); this.goalT=2.5; this.repathT=0; } this.state='mate'; return; } }
     }
     if(this.armedNow && this.reloading<=0 && this.mag<this.weapon.mag*0.5 && this.reserve>0 && !this.visible){ if(this.startReload()) this.reloadFx(); }
     // loot
@@ -26936,6 +26936,7 @@ class BRBot extends Bot{
     if(this.alertT>0){ this.alertT-=dt; if(this.alertT<=0) this.alertSrc=null; }
     this.senseT-=dt; if(this.senseT<=0){ this.senseT=rand(0.1,0.16)*(1.15-this.tl*0.3); this.brSense(); }
     this.thinkT-=dt; if(this.thinkT<=0){ this.thinkT=rand(0.35,0.6); this.brThink(); }
+    this.huSwap();
     if(this.armedNow && this.mag<=0 && this.reloading<=0){
       if(this.reserve>0){ if(this.startReload()) this.reloadFx(); }
       else { this.brSyncAmmo(); const id=this.brBestWeapon(this.target?this.pos.distanceTo(this.target.pos):20); if(id && id!==this.weapon.id) this.brEquip(id); else if(!id){ this.armedNow=false; this.model.gun.visible=false; } }
@@ -26984,6 +26985,7 @@ class BRBot extends Bot{
         // crouch-spray only at range, and only the steady ones
         if(tl>0.55 && d>18 && this.reloading<=0 && !finish && this.strafe===0) this.wantCrouch=true;
       }
+      { const o=this.huFight(t,d,wish,dt); if(o!==undefined) sprint=o; }
     } else if(this.state==='flee' && this.fleeFrom){ this.fcMode=null;
       const f=this.fleeFrom, dx=this.pos.x-f.pos.x, dz=this.pos.z-f.pos.z, L=Math.hypot(dx,dz)||1;
       wish.set(dx/L,0,dz/L); sprint=true;
@@ -27002,6 +27004,7 @@ class BRBot extends Bot{
         else if(r && (it.k==='w'||it.k==='m') && this.armedNow && this.weapon.id===it.id && this.bi.w[it.id]){ this.mag=this.bi.w[it.id].mag; this.reserve=this.bi.w[it.id].res; }
         this.badItems.add(it); this.lootIt=null; this.thinkT=0;
       } else { this.brGo(it.pos,wish); sprint=d>8; }
+    } else if(this.state==='hunt' && this.huHunt(wish,dt)){ /* corner hold, flank, peek or waiting for the squad */
     } else if(this.state==='hunt'){
       this.fcMode=null; const lk=this.lastKnown, tl=this.tl;
       this.pkT=(this.pkT||0)-dt;
@@ -27099,8 +27102,8 @@ function brStart(online){
       }
       const human=online && sl && sl.k==='p';
       const op=human?netHumanOp(sl.n):pool[(online&&sl?sl.op:slot)%pool.length];
-      const b=new BRBot(op,mod+(online?0:randi(-4,4)),slot+1);
-      if(!human){ const cn=used[op.n]=(used[op.n]||0)+1; if(cn>1) b.name=op.n+' '+['','Ⅱ','Ⅲ','Ⅳ'][Math.min(cn-1,3)]; }
+      const b=new BRBot(op,mod,slot+1);
+      if(!human) b.name=brCpuName(RS);
       b.team=T.team; b.brT=T.k; b.spawn(p,hd); b.armedNow=false;
       if(online){ b.netId=slot; b.human=human; b.uid=human?sl.u:null; b.remote=NET.role==='guest'||human; b.nShot=-1; b.ns=null; b.nb=[]; NET.byId[slot]=b; if(human) NET.uidSlot[sl.u]=slot; }
       T.members.push(b); actors.push(b);
@@ -28031,6 +28034,386 @@ function brWheelClose(){ const w=$('brwheel'), on=!!(w&&w.classList.contains('on
 { const _l=brTouchLayout; brTouchLayout=function(){ const r=_l.apply(this,arguments);
     if(BRT.wsel!==undefined && TOUCH.ctx!=='play'){ const w=$('brwheel'); if(w && w.classList.contains('on')){ let held=false; for(const c of TOUCH.contacts.values()) if(c.k==='btn'&&c.c==='brHeal') held=true; if(!held) brWheelClose(); } }
     return r; }; }
+
+/* =====================================================================
+   CPU_HUMAN (v6.4) - every CPU is the same "operator", its strength (tl 0..1,
+   LV1..LV10) decides how well AND how cleverly it plays. Names are rolled
+   fresh for every match. On top of the existing brain this adds the habits
+   real players have, more of them (and done better) the stronger the CPU:
+     corner holds at doors / after backing off, rushing in close while firing,
+     peek - shoot - hide cycles at walls and windows, ducking after a missed
+     long shot, crouch-strafe duels, head-height aim on someone who has not
+     seen you, leading moving targets, pre-aimed angles (faster first shot),
+     swapping guns instead of reloading mid-fight, flanking, waiting for the
+     squad before walking into a fight, covering a mate who is losing.
+   ===================================================================== */
+const HU={};
+function huP(tl,a,b){ return lerp(a,b,clamp(tl,0,1)); }
+const _huA=new V3(), _huB=new V3();
+
+/* ---------- strength names ---------- */
+{ const N=['LV1 初日の人','LV2 初心者','LV3 練習中','LV4 ゲーム好き','LV5 エンジョイ勢','LV6 中級者','LV7 センスマン','LV8 競技勢','LV9 プロゲーマー','LV10 神'];
+  const old=DIFF_NAME.slice();
+  for(let i=0;i<N.length;i++) DIFF_NAME[i]=N[i];
+  try{ for(const id of ['vDiff','vTDiff','vBrDiff']){ const e=document.getElementById(id); if(e){ const k=old.indexOf(e.textContent); if(k>=0) e.textContent=N[k]; } } }catch(e){} }
+
+/* ---------- one operator for everyone: no personal stats, no radar ---------- */
+const HU_BASE={aim:70,active:62,reflex:68,team:68,smart:64,knowledge:66};
+{ const _wf=weaponFor;
+  for(const o of OPS){ o.w=_wf(o); o.s=Object.assign({},HU_BASE); o.tag='CPU'; o.jp=''; o.desc=''; }
+  weaponFor=function(op){ return (op && op.w) || _wf(op); }; }
+
+/* ---------- names: new ones every match ---------- */
+const HU_NAMES=('Kaito Ren Sora Haru Riku Nagi Aoi Hina Mio Yuto Shun Taku Daichi Rin Yui Kou Tsubasa Hayate Akira Yuki Hikaru Kazuma Souta Itsuki '+
+  'Minato Hinata Rui Nao Sena Ema Kanon Rio Mei Noa Hiro Masa Tomo Jun Shin Kei Gen Ryo Nova Raven Ghost Blaze Frost Echo Vex Kiwi Mochi Tofu '+
+  'Onigiri Neko Kuma Taiyaki Zero Ace Bolt Rex Luna Milo Jin Max Finn Nico Theo Zack Ivy Kai Noah Eli Axel Pixel Comet Storm Viper Falcon '+
+  'Shadow Ember Glitch Turbo Panda Ramen Sushi Yuzu Matcha Dango Kitsune Tanuki Ronin Shiro Kuro Lemon Peach Cocoa Pudding Wasabi Natto '+
+  'Sakura Kaze Hoshi Tsuki Raiden Koji Benji Toto Popo Chibi Mugi Sumo').split(' ');
+const HU_SUF=['_07','99','x','_jp','777','2k','_TV','13','0','_z'];
+function huNameList(n,rnd){
+  rnd=rnd||Math.random;
+  const pool=HU_NAMES.slice(), out=[], used={};
+  for(let i=0;i<n;i++){
+    let nm;
+    for(let k=0;k<30;k++){
+      if(!pool.length) pool.push(...HU_NAMES);
+      nm=pool.splice(Math.floor(rnd()*pool.length),1)[0];
+      if(rnd()<0.3) nm+=HU_SUF[Math.floor(rnd()*HU_SUF.length)];
+      if(!used[nm]) break;
+    }
+    used[nm]=1; out.push(nm);
+  }
+  return out;
+}
+function cpuRename(names){
+  const L=Array.isArray(names)&&names.length===OPS.length ? names : huNameList(OPS.length);
+  OPS.forEach((o,i)=>{ if(typeof L[i]==='string' && L[i]) o.n=L[i].slice(0,14); });
+}
+function brCpuName(rnd){
+  if(HU.brGen!==ROY.gen || !HU.brNames){ HU.brGen=ROY.gen; HU.brNames=huNameList(64,rnd); HU.brI=0; }
+  return HU.brNames[(HU.brI++)%HU.brNames.length];
+}
+try{ cpuRename(); }catch(e){}
+{ const _pm=prepareMatch; prepareMatch=function(){ cpuRename(); return _pm.apply(this,arguments); }; }
+{ const _bt=buildTournament; buildTournament=function(){ cpuRename(); return _bt.apply(this,arguments); }; }
+// online: the host deals the names and sends them with the start message
+{ const _ns=nsend; nsend=function(m,to,rel){ if(m && m.t==='start' && m.cfg && !m.cfg.br && NET.role==='host' && !m.cfg.nm){ cpuRename(); m.cfg.nm=OPS.map(o=>o.n); } return _ns.call(this,m,to,rel); }; }
+{ const _nb=netBegin; netBegin=function(cfg,slots,mid){ try{ if(cfg && Array.isArray(cfg.nm)) cpuRename(cfg.nm); else if(NET.role==='host') cpuRename(); }catch(e){} return _nb.apply(this,arguments); }; }
+
+/* ---------- menus: name, weapon and strength only ---------- */
+function huLvlName(mod){ return DIFF_NAME[clamp(Math.round(ai_levelOfMod(mod||0)),0,9)]; }
+showOperator=function(b){
+  const mod=(b.mod!==undefined?b.mod:DIFF_MOD[GAME.diff]);
+  $('bfDetail').innerHTML=
+    '<div class="dh"><h3>'+b.name+'</h3><em>CPU</em></div>'+
+    '<div class="bfsum"><div><span>WEAPON</span><b>'+b.weapon.name+'</b></div>'+
+    '<div><span>強さ</span><b>'+huLvlName(mod)+'</b></div></div>';
+};
+showOpStatic=function(op,host){ const e=$(host); if(e) e.innerHTML=''; };
+renderRosterPicks=function(){
+  const per=perTeam(TOUR.mode);
+  const st=$('tRosterStep'); if(st) st.style.display='none';
+  if(per<2){ TOUR.picks=[]; return; }
+  const pool=OPS.filter(o=>o.team==='A');
+  if(!TOUR.picks || TOUR.picks.length!==per-1 || TOUR.picks.some(o=>pool.indexOf(o)<0))
+    TOUR.picks=pool.slice().sort(()=>Math.random()-0.5).slice(0,per-1);
+};
+
+/* ---------- shared tactics ---------- */
+/** has the target noticed this CPU? (looking roughly at it, or fighting it) */
+function huAware(t,me){
+  if(t===player){ const dx=me.pos.x-t.pos.x, dz=me.pos.z-t.pos.z, L=Math.hypot(dx,dz)||1;
+    return (Math.sin(player.yaw)*dx+Math.cos(player.yaw)*dz)/L>0.86; }
+  return t.target===me;
+}
+/** which way is cover from this spot against t: +1/-1 = a step sideways breaks his line of sight,
+    2 = crouching does (window sill, low wall), 0 = nothing close */
+function huEdge(bot,t){
+  t.eyePos(_huA);
+  _huB.set(bot.pos.x,bot.pos.y+1.05,bot.pos.z);
+  if(!eyeSees(_huA,_huB)){ _huB.y=bot.pos.y+1.6; if(eyeSees(_huA,_huB)) return 2; }
+  const dx=t.pos.x-bot.pos.x, dz=t.pos.z-bot.pos.z, L=Math.hypot(dx,dz)||1, rx=dz/L, rz=-dx/L;
+  const s0=bot.hu_lastSide||(Math.random()<0.5?1:-1);
+  for(const off of [1.3,2.2]) for(const s of [s0,-s0]){
+    const x=bot.pos.x+rx*off*s, z=bot.pos.z+rz*off*s;
+    _huB.set(x,bot.pos.y+1.3,z);
+    if(!eyeSees(_huA,_huB) && bot.bodyClear(bot.pos.x,bot.pos.z,x,z,0.35)) return s;
+  }
+  return 0;
+}
+function huTgt(bot,t){
+  if(bot.hu_t===t) return;
+  bot.hu_t=t; bot.hu_pc=undefined; bot.hu_jig=undefined; bot.hu_ph=null; bot.hu_side=0; bot.hu_edgeT=0; bot.hu_rushT=0; bot.hu_rush=false;
+}
+function huLat(bot,dx,dz,L,s,k,wish){ wish.x+=(dz/L)*s*k; wish.z+=(-dx/L)*s*k; }
+/** the hide half of a peek cycle (also runs when he is out of sight): step behind the edge / duck,
+    reload, then come back out */
+function huHideStep(bot,wish,dt,dx,dz,L){
+  const now=GAME.time;
+  bot.hu_phT-=dt;
+  if(bot.hu_ph==='hide'){
+    bot.hu_inUntil=now+0.12;
+    if(bot.hu_side===2) bot.wantCrouch=true;
+    else if(bot.hu_phT>bot.hu_hideLen-0.7) huLat(bot,dx,dz,L,bot.hu_side,1,wish);
+    if(bot.reloading<=0 && bot.mag<bot.weapon.mag*0.65 && bot.reserve>0 && bot.startReload()) bot.reloadFx();
+    if(bot.hu_phT<=0 && bot.reloading<=0){ bot.hu_ph='return'; bot.hu_phT=1.4; }
+    return true;
+  }
+  if(bot.hu_ph==='return'){
+    if(bot.hu_side!==2) huLat(bot,dx,dz,L,-bot.hu_side,0.9,wish);
+    if(bot.hu_phT<=0){ bot.hu_ph=null; return false; }
+    return true;
+  }
+  return false;
+}
+/** decisions while the target is in sight. Returns {sprint} when it took over the movement, else null */
+function huTactics(bot,t,d,wish,dt,br){
+  const tl=bot.tl, now=GAME.time;
+  if(now-(bot.hu_seen||-9)>3.5){ bot.hu_ph=null; bot.hu_back=0; }
+  huTgt(bot,t);
+  bot.hu_seen=now; bot.hu_hdec=false; bot.hu_waitT=0; bot.hu_ambUntil=0; bot.hu_flank=null;
+  const dx=t.pos.x-bot.pos.x, dz=t.pos.z-bot.pos.z, L=Math.hypot(dx,dz)||1;
+  const w=bot.weapon?bot.weapon.id:'ar';
+  const hp=bot.hp+(bot.shield||0), thp=t.hp+(t.shield||0);
+  const tArmed = br ? (t===player?ROY.armed:t.armedNow) : true;
+  // --- 1. close range: rush in firing (strong ones only when it pays, weak ones whenever) ---
+  bot.hu_rushT-=dt;
+  const closeR = w==='smg'?15:w==='ar'?10:6;
+  const tLow = thp<huP(tl,22,62) && hp>thp+20;
+  let mateDown=false;
+  if(br && ROY.tsize>1 && t.target && t.target!==bot && t.target.team===bot.team && t.target.alive && (t.target.hp+(t.target.shield||0))<45) mateDown=true;
+  if(bot.hu_rushT<=0){
+    bot.hu_rushT=rand(0.9,1.5);
+    const good = hp>=thp*0.8 || t.reloading>0 || t.mag<=0 || !tArmed;
+    bot.hu_rush = (d<closeR && Math.random()<(good?huP(tl,0.5,0.95):huP(tl,0.4,0.06))) ||
+                  (tLow && d<38 && Math.random()<huP(tl,0.15,0.9)) ||
+                  (mateDown && d<40 && hp>50 && Math.random()<huP(tl,0.1,0.85));
+  }
+  if(bot.hu_rush && d>2.4 && bot.hu_ph!=='hide'){
+    bot.hu_ph=null;
+    wish.set(dx/L,0,dz/L);
+    huLat(bot,dx,dz,L,bot.strafe||1,huP(tl,0.15,0.85),wish);
+    bot.wantCrouch=false;
+    return {sprint:d>9};
+  }
+  // --- 2. after a long shot: ducking out of sight (a miss tells him where you are) ---
+  if(bot.hu_shot && now-bot.hu_shot.t>0.22){
+    const s=bot.hu_shot; bot.hu_shot=null;
+    const hit=(s.tg.hp+(s.tg.shield||0))<s.hp-0.5;
+    if(Math.random()<(hit?huP(tl,0,0.35):huP(tl,0.05,0.85))){
+      const side=huEdge(bot,t);
+      bot.hu_side=side||2; bot.hu_ph='hide'; bot.hu_hideLen=bot.hu_phT=rand(0.9,1.7);
+      if(!side) bot.hu_back=now+0.8;
+    }
+  }
+  if(bot.hu_back>now){ wish.set(-dx/L*0.8,0,-dz/L*0.8); bot.wantCrouch=true; bot.hu_inUntil=now+0.12; return {sprint:false}; }
+  // --- 3. peek - shoot - hide at a wall edge or a window ---
+  if(bot.hu_pc===undefined) bot.hu_pc = d>11 && Math.random()<huP(tl,0.06,0.85);
+  if(bot.hu_ph==='hide' || bot.hu_ph==='return'){
+    if(bot.hu_ph==='return'){ bot.hu_ph='show'; bot.hu_phT=rand(0.7,1.4)*huP(tl,1.3,0.85); }
+    else if(huHideStep(bot,wish,dt,dx,dz,L)) return {sprint:false};
+  }
+  if(bot.hu_pc && d>11){
+    bot.hu_edgeT-=dt;
+    if(bot.hu_edgeT<=0){ bot.hu_edgeT=rand(0.45,0.7); bot.hu_side=huEdge(bot,t); if(bot.hu_side===1||bot.hu_side===-1) bot.hu_lastSide=bot.hu_side; }
+    if(bot.hu_side){
+      if(bot.hu_ph!=='show'){ bot.hu_ph='show'; bot.hu_phT=rand(0.7,1.4)*huP(tl,1.3,0.85); }
+      bot.hu_phT-=dt;
+      wish.set(0,0,0);                                     // feet planted while the gun is out
+      if(bot.hu_side===2) bot.wantCrouch=false;            // the window / low wall: stand up to shoot over it
+      if(bot.hu_phT<=0 || (bot.mag<=Math.ceil(bot.weapon.mag*0.25) && bot.reserve>0) || (bot.hitDmg && now-(bot.hitT0||-9)<0.3 && hp<thp)){
+        bot.hu_ph='hide'; bot.hu_hideLen=bot.hu_phT=rand(0.5,1.1)*huP(tl,1.4,0.85);
+      }
+      return {sprint:false};
+    }
+  }
+  // --- 4. no cover to work: crouch-strafe duel (A-D + crouch) ---
+  if(bot.hu_jig===undefined) bot.hu_jig = w!=='dmr' && Math.random()<huP(tl,0.02,0.8);
+  if(bot.hu_jig && d>closeR && d<50){
+    bot.hu_jcT=(bot.hu_jcT||0)-dt;
+    if(bot.hu_jcT<=0){ bot.hu_jc=!bot.hu_jc; bot.hu_jcT=rand(0.28,0.65); if(Math.random()<0.55) bot.strafe=-(bot.strafe||1); }
+    wish.set(0,0,0); huLat(bot,dx,dz,L,bot.strafe||1,1,wish);
+    if(!bot.bodyClear(bot.pos.x,bot.pos.z,bot.pos.x+wish.x*2,bot.pos.z+wish.z*2,0.35)){ bot.strafe=-(bot.strafe||1); wish.multiplyScalar(-1); }
+    bot.wantCrouch=bot.hu_jc;
+    return {sprint:false};
+  }
+  return null;
+}
+/** a fight that went out of sight a moment ago: finish the hide / return half of the peek */
+function huBlind(bot,wish,dt){
+  if(!bot.hu_ph || GAME.time-(bot.hu_seen||-9)>3.5){ bot.hu_ph=null; return false; }
+  if(bot.hu_ph==='show'){ bot.hu_ph='return'; bot.hu_phT=1.2; }
+  const lk=bot.lastKnown, dx=lk.x-bot.pos.x, dz=lk.z-bot.pos.z, L=Math.hypot(dx,dz)||1;
+  wish.set(0,0,0);
+  return huHideStep(bot,wish,dt,dx,dz,L);
+}
+/** pre-aimed: the first shot comes much faster when he walks into the crosshair */
+function huPreaim(bot,prev){
+  const t=bot.target; if(!t || t===prev || !(bot.reactT>0)) return;
+  let off=Math.atan2(t.pos.x-bot.pos.x,t.pos.z-bot.pos.z)-bot.aimYaw;
+  while(off>Math.PI) off-=TAU; while(off<-Math.PI) off+=TAU;
+  if(Math.abs(off)<0.22) bot.reactT*=huP(bot.tl,0.85,0.3);
+}
+
+/* ---------- hooks on the common CPU ---------- */
+{ const _s=Bot.prototype.sense; Bot.prototype.sense=function(dt){ const p=this.target; const r=_s.call(this,dt); huPreaim(this,p); return r; }; }
+{ const _f=Bot.prototype.tryFire; Bot.prototype.tryFire=function(dt,ey,ep){
+    if((this.hu_inUntil||0)>GAME.time) return;
+    const m0=this.mag, tg=this.target;
+    const r=_f.call(this,dt,ey,ep);
+    if(this.mag<m0 && tg && this.weapon && this.weapon.id==='dmr' && this.pos.distanceTo(tg.pos)>20) this.hu_shot={t:GAME.time,hp:tg.hp+(tg.shield||0),tg};
+    return r; }; }
+// aim: a target that has not noticed you gets the crosshair at head height (and a long AR burst);
+// a moving one far away gets led more by a strong CPU
+{ const _u=Bot.prototype.updateAim; Bot.prototype.updateAim=function(dt){
+    const t=this.target;
+    if(!t || !t.alive || !this.weapon || !this.ai) return _u.call(this,dt);
+    const id=this.weapon.id, tl=this.tl, d=this.pos.distanceTo(t.pos);
+    if(this.hu_headTg!==t){ this.hu_headTg=t; this.hu_head=Math.random()<huP(tl,0.04,0.85); }
+    const pa=this.ai.preaim, tap=this.ai.tap, ld=this.skill.lead;
+    if(id!=='smg' && this.hu_head && d>12 && !huAware(t,this)){ this.ai.preaim=1; if(id==='ar') this.ai.tap=0; }
+    if(d>28 && Math.hypot(t.vel.x,t.vel.z)>1) this.skill.lead=ld*huP(tl,1,1.7);
+    try{ return _u.call(this,dt); } finally{ this.ai.preaim=pa; this.ai.tap=tap; this.skill.lead=ld; }
+  }; }
+
+/* ---------- team modes (Bot) ---------- */
+// a varied squad: play styles are rolled per CPU (how clever it is comes from the strength)
+{ const _sp=Bot.prototype.spawn; Bot.prototype.spawn=function(pos,yaw){
+    const r=_sp.apply(this,arguments);
+    if(!this.hu_styled && this.style){ this.hu_styled=true; const tl=this.tl, R=Math.random;
+      Object.assign(this.style,{
+        confident: this.weapon && this.weapon.id==='dmr' ? R()<0.7 : R()<0.1,
+        cautious:  R()<huP(tl,0.45,0.15), trickster: R()<huP(tl,0.05,0.55), bait: R()<0.12,
+        ambusher:  R()<huP(tl,0.1,0.35), linker: R()<huP(tl,0.2,0.9) }); }
+    // a second gun: swap to it when the magazine runs dry in a close fight
+    if(this.weapon && GAME.mode!=='br'){
+      if(!this.hu_pri) this.hu_pri=this.weapon.id;
+      if(this.weapon.id!==this.hu_pri){ this.weapon=WEAPONS[this.hu_pri]; this.mag=this.weapon.mag; this.reserve=this.weapon.reserve; }
+      const sid=this.hu_pri==='smg'?'ar':'smg', W=WEAPONS[sid];
+      this.hu_sec={id:sid,mag:W.mag,res:Math.round(W.reserve*0.5)}; this.hu_onSec=false;
+    }
+    this.hu_t=null; this.hu_ph=null; this.hu_shot=null; this.hu_inUntil=0; this.hu_back=0;
+    return r; }; }
+function huSwapN(bot,to){
+  const cur={id:bot.weapon.id,mag:bot.mag,res:bot.reserve}, nx=bot.hu_sec;
+  bot.weapon=WEAPONS[nx.id]; bot.mag=nx.mag; bot.reserve=nx.res; bot.reloading=0;
+  bot.hu_sec=cur; bot.hu_onSec=!bot.hu_onSec;
+  bot.fireCd=Math.max(bot.fireCd||0,huP(bot.tl,0.75,0.35));
+}
+{ const _up=Bot.prototype.update; Bot.prototype.update=function(dt){
+    if(this.alive && this.hu_sec && !NET.match && this.weapon){
+      const now=GAME.time;
+      if(this.mag<=0 && this.reloading<=0 && this.visible && this.target && this.hu_sec.mag>0 && this.pos.distanceTo(this.target.pos)<32){
+        if(now>(this.hu_swRollT||0)){ this.hu_swRollT=now+3; this.hu_swRoll=Math.random()<huP(this.tl,0.15,1); }
+        if(this.hu_swRoll) huSwapN(this);
+      } else if(this.hu_onSec && !this.visible && this.seenT>3 && this.reloading<=0){
+        huSwapN(this);
+        if(this.mag<this.weapon.mag && this.reserve>0 && this.startReload()) this.reloadFx();
+      }
+    }
+    return _up.call(this,dt); }; }
+{ const _e=Bot.prototype.doEngage; Bot.prototype.doEngage=function(wish,dt){
+    const r=_e.call(this,wish,dt);
+    const t=this.target;
+    if(t && t.alive && this.visible && !this.glassBlocked){
+      const o=huTactics(this,t,this.pos.distanceTo(t.pos),wish,dt,false);
+      if(o) this.path.length=0;
+    }
+    return r; }; }
+{ const _p=Bot.prototype.doPush; Bot.prototype.doPush=function(wish,dt){ if(huBlind(this,wish,dt)) return; return _p.call(this,wish,dt); }; }
+
+/* ---------- battle royale (BRBot) ---------- */
+{ const _bs=BRBot.prototype.brSense; BRBot.prototype.brSense=function(){ const p=this.target; const r=_bs.call(this); huPreaim(this,p); return r; }; }
+{ const _sp=BRBot.prototype.spawn; BRBot.prototype.spawn=function(){
+    const r=_sp.apply(this,arguments);
+    this.hu_t=null; this.hu_ph=null; this.hu_shot=null; this.hu_inUntil=0; this.hu_back=0; this.hu_ambUntil=0; this.hu_flank=null; this.hu_hdec=false;
+    this.huHelpy=Math.random()<huP(this.tl,0.45,1);
+    return r; }; }
+{ const _eq=BRBot.prototype.brEquip; BRBot.prototype.brEquip=function(id){
+    if(!this.hu_eq && (this.hu_swapLock||0)>GAME.time && this.armedNow && this.mag>0) return;     // just swapped on purpose: no swapping back to the empty gun
+    return _eq.call(this,id); }; }
+/** out of rounds in a close fight: the other gun is faster than a reload */
+BRBot.prototype.huSwap=function(){
+  if(!this.armedNow || this.mag>0 || this.reloading>0 || this.swapT>0 || !this.visible || !this.target) return;
+  const d=this.pos.distanceTo(this.target.pos); if(d>38) return;
+  const now=GAME.time;
+  if(now>(this.hu_swRollT||0)){ this.hu_swRollT=now+3; this.hu_swRoll=Math.random()<huP(this.tl,0.2,1); }
+  if(!this.hu_swRoll) return;
+  const B=this.bi; let best=null;
+  for(const id of (d<14?['smg','ar','dmr']:['ar','smg','dmr'])) if(id!==this.weapon.id && B.w[id] && B.w[id].mag>0){ best=id; break; }
+  if(!best) return;
+  this.brSyncAmmo(); this.hu_eq=true; try{ this.brEquip(best); } finally{ this.hu_eq=false; }
+  this.swapT*=huP(this.tl,1.2,0.55); this.hu_swapLock=now+3.5;
+};
+/** in a fight (called at the end of the fight branch). Returns a sprint override or undefined */
+BRBot.prototype.huFight=function(t,d,wish,dt){
+  const tl=this.tl, now=GAME.time;
+  if(this.fcMode==='cover') return undefined;              // already sliding behind a wall
+  const hp=this.hp+this.shield, thp=t.hp+(t.shield||0), tArmed=t===player?ROY.armed:t.armedNow;
+  // badly hurt and losing the trade: break off, then hold the corner he has to come round
+  this.hu_lowT=(this.hu_lowT||0)-dt;
+  if(this.hu_lowT<=0){
+    this.hu_lowT=rand(0.6,1.0);
+    if(tArmed && d>5 && hp<huP(tl,22,62) && thp>hp+15 && Math.random()<huP(tl,0.12,0.9)){
+      const sp=this.coverSpot(_thr.set(t.pos.x,t.pos.y+1.4,t.pos.z),huP(tl,9,18),null);
+      if(sp && Math.hypot(sp.x-this.pos.x,sp.z-this.pos.z)<20){
+        this.fcMode='cover'; this.fcSpot=(this.fcSpot||new V3()).copy(sp); this.fcT=rand(2.2,3.5); this.repathT=0;
+        this.hu_ambUntil=now+rand(4,8)*huP(tl,0.7,1.2); this.hu_ambCrouch=Math.random()<0.5;
+        return true;
+      }
+    }
+  }
+  const o=huTactics(this,t,d,wish,dt,true);
+  return o?o.sprint:undefined;
+};
+/** hunting a contact that is out of sight. Returns true when it took over the movement */
+BRBot.prototype.huHunt=function(wish,dt){
+  const tl=this.tl, now=GAME.time, lk=this.lastKnown;
+  if(huBlind(this,wish,dt)) return true;
+  if((this.hu_ambUntil||0)>now){                           // holding the corner / the doorway, pre-aimed
+    wish.set(0,0,0); this.wantCrouch=!!this.hu_ambCrouch; return true;
+  }
+  const dl=Math.hypot(lk.x-this.pos.x,lk.z-this.pos.z);
+  if(!this.hu_hdec && this.seenT<9){
+    this.hu_hdec=true;
+    const inside=ai_rayLen(this.pos.x,this.pos.y+1.7,this.pos.z,0,1,0,9)<8;
+    const lkIn=ai_rayLen(lk.x,lk.y+1.7,lk.z,0,1,0,9)<8;
+    if(inside && !lkIn && dl>5 && dl<40 && Math.random()<huP(tl,0.1,0.7)){        // inside, he is outside: wait for him at the door
+      this.hu_ambUntil=now+rand(4,9); this.hu_ambCrouch=Math.random()<0.4; return true;
+    }
+    if(this.weapon && this.weapon.id==='dmr' && dl>22 && Math.random()<huP(tl,0,0.8)){   // scope on where he will show up
+      this.hu_ambUntil=now+rand(5,9); this.hu_ambCrouch=true; return true;
+    }
+    if(dl>16 && Math.random()<huP(tl,0.03,0.55)){                                // go round and come from the side
+      const a=Math.atan2(this.pos.x-lk.x,this.pos.z-lk.z)+(Math.random()<0.5?1:-1)*rand(1.0,1.5), r=clamp(dl*0.7,10,20);
+      const fx=lk.x+Math.sin(a)*r, fz=lk.z+Math.cos(a)*r;
+      if(brInland(fx,fz,4)) this.hu_flank={p:new V3(fx,terrainH(fx,fz),fz),t:now+12};
+    }
+  }
+  if(this.hu_flank){
+    const f=this.hu_flank;
+    if(now>f.t || Math.hypot(f.p.x-this.pos.x,f.p.z-this.pos.z)<3 || this.seenT>12) this.hu_flank=null;
+    else { this.brGo(f.p,wish); return true; }
+  }
+  // a squad moves together: do not walk into the fight alone, let the others catch up
+  if(ROY.tsize>1 && tl>0.25 && dl<40 && (this.hu_waitT||0)<huP(tl,0,3)){
+    const T=ROY.teams[this.brT]; let near=1e9, md=0;
+    if(T) for(const m of T.members){ if(m===this||!m.alive||m.brGlide) continue; const dm=this.pos.distanceTo(m.pos); if(dm<near){ near=dm; md=Math.hypot(lk.x-m.pos.x,lk.z-m.pos.z); } }
+    if(near<60 && near>16 && md>dl+8){ this.hu_waitT=(this.hu_waitT||0)+dt; wish.set(0,0,0); return true; }
+  }
+  return false;
+};
+// a peek / a corner hold is not abandoned for loot that happens to lie nearby
+{ const _t=BRBot.prototype.brThink; BRBot.prototype.brThink=function(){
+    const r=_t.call(this);
+    const keep=(this.hu_ph && GAME.time-(this.hu_seen||-9)<3.5) || (this.hu_ambUntil||0)>GAME.time;
+    if(keep && this.hasInfo && this.armedNow && (this.state==='loot'||this.state==='roam'||this.state==='hunt'||this.state==='mate')) this.state='hunt';
+    return r; }; }
+// walking about: glance at the doors and corners ahead (pre-aim), like a player checking angles
+{ const _u=BRBot.prototype.update; BRBot.prototype.update=function(dt){
+    if(!this.remote && this.alive && !this.brGlide && !this.visible && this.armedNow &&
+       ((this.hasInfo && this.seenT<12) || this.pos.distanceToSquared(player.pos)<4900)) this.ai_scan(dt);
+    return _u.call(this,dt); }; }
 
 /** the room's battle royale: seats grouped by team number; anyone not in a numbered team is placed automatically */
 function netRenderBR(mem,r,host){
