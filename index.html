@@ -27819,6 +27819,163 @@ Actor.prototype.hitboxes=function(){
   return hb;
 };
 
+/* ===================== battle royale on phones / tablets =====================
+   The touch layer (TOUCH CONTROLS, further down the page) was made for the team modes. For the island:
+   - the opening counts as an intro: no buttons at all, a tap anywhere skips it
+   - gliding keeps only the stick (and the small corner buttons); unarmed hides aim / reload
+   - the island HUD is laid out around the thumbs, and its weapon slots, items, minimap and the
+     "pick up" card answer taps
+   Everything is scoped to TOUCHDEV.on / body.touch, so the desktop is untouched. TCTL / TOUCH are declared
+   later in the same script: they are only read inside functions that run after start-up. */
+const BRT={css:`
+body.touch #stageTitle .stskip{display:none}
+body.brmode #tcTip{display:none!important}
+body.touch #brIntro{right:calc(var(--sr,0px) + 14px);width:300px;transform:translate(24px,-50%) scale(var(--biz,.7));transform-origin:100% 50%}
+body.touch #brIntro.on{transform:translate(0,-50%) scale(var(--biz,.7))}
+body.touch #brIntro .bi-vs{font-size:26px;margin:8px 0 4px}
+body.touch #brIntro .bi-skip{font-size:14px;margin-top:10px;opacity:1;color:#fff;background:rgba(0,0,0,.45);padding:6px}
+body.touch #brIntro .bi-field b{font-size:16px}
+body.touch #brIntro .bi-head{margin-bottom:8px}
+body.touch #brIntro .bi-team{gap:4px}
+body.touch #brIntro .bi-m{padding:5px 10px 5px 7px}
+body.touch.brmode #hud.intro #introCap{left:calc(var(--sl,0px) + 14px);right:auto;top:13vh;bottom:auto;border-right:0;border-left:3px solid var(--signal);padding:6px 14px 6px 11px}
+body.touch.brmode #stageTitle{max-width:calc(100% - 300px * var(--biz,.7) - 60px)}
+body.touch.brmode #ammo,body.touch.brmode #magdots{display:none!important}
+body.touch.brmode #brmm{left:var(--brmx,12px);top:var(--brmy,12px);width:auto;padding:2px}
+body.touch.brmode #brmmc{width:var(--brmw,110px)!important;height:var(--brmw,110px)!important}
+body.touch.brmode #brStorm{font-size:10px;padding:3px 5px 1px;gap:5px;max-width:var(--brmw,110px);box-sizing:border-box}
+body.touch.brmode #brStorm b{font-size:11px}
+body.touch.brmode #brPhase{font-size:8.5px;padding:0 5px 3px;max-width:var(--brmw,110px);box-sizing:border-box;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+body.touch.brmode #brmates{left:var(--brqx,140px);top:var(--brqy,12px);bottom:auto;width:150px;gap:3px}
+body.touch.brmode #brmates .bm{padding:2px 6px 4px}
+body.touch.brmode #brmates .bmn{font-size:10.5px;margin-bottom:2px}
+body.touch.brmode #brtop{right:var(--brtr,150px);top:calc(var(--st,0px) + 6px);transform:scale(var(--brz,.75));transform-origin:100% 0}
+body.touch.brmode #feed{top:calc(var(--st,0px) + 14px + 44px * var(--brz,.75))}
+body.touch.brmode #brinv{left:0;top:0;right:0;bottom:0;display:block;pointer-events:none}
+body.touch.brmode #brconsRow{position:absolute;left:var(--brcx,12px);top:var(--brcy,160px);flex-direction:column;gap:4px}
+body.touch.brmode .brcons{width:var(--brcs,40px);height:var(--brcs,40px);border-radius:6px}
+body.touch.brmode .brcons img{width:74%;height:74%}
+body.touch.brmode .brcons b,body.touch.brmode .brslot b{display:none}
+body.touch.brmode .brcons .bcn{font-size:12px;right:3px;bottom:0}
+body.touch.brmode .brcons.tap,body.touch.brmode .brslot.tap{background:rgba(255,122,26,.45)}
+body.touch.brmode #brarmRow{position:absolute;left:50%;top:calc(var(--st,0px) + 6px);transform:translateX(-50%) scale(calc(var(--brz,.75) * .78));transform-origin:50% 0}
+body.touch.brmode #brvit{bottom:calc(var(--sb,0px) + 6px);width:330px;transform:translateX(-50%) scale(var(--brz,.75));transform-origin:50% 100%}
+body.touch.brmode #brslots{bottom:calc(var(--sb,0px) + 14px + 34px * var(--brz,.75));transform:translateX(-50%) scale(var(--brz,.75));transform-origin:50% 100%}
+body.touch.brmode .brslot{border-radius:6px}
+body.touch.brmode .brslot.cur{transform:translateY(-4px)}
+body.touch.brmode .brslot .bsn{font-size:10px}
+body.touch.brmode .brslot .bsa{font-size:14px}
+body.touch.brmode #brpick{top:auto;bottom:calc(var(--sb,0px) + 26px + 100px * var(--brz,.75));transform:translateX(-50%) scale(var(--brz,.75));transform-origin:50% 100%;min-width:250px}
+body.touch.brmode #bruse{top:auto;bottom:calc(var(--sb,0px) + 26px + 100px * var(--brz,.75));transform:translateX(-50%) scale(var(--brz,.75));transform-origin:50% 100%}
+body.touch.brmode #brglide{bottom:calc(var(--sb,0px) + 16px);transform:translateX(-50%) scale(var(--brz,.75));transform-origin:50% 100%}
+body.touch.brmode #brspec{top:calc(var(--st,0px) + 10px + 44px * var(--brz,.75));transform:translateX(-50%) scale(var(--brz,.75));transform-origin:50% 0}
+body.touch #brmap .brmapk{display:none}
+body.touch #brmapc{width:min(80vh,600px);height:min(80vh,600px)}
+body.touch #brend .card{min-width:0;max-width:calc(100vw - 40px)}
+body.touch #brend{background:rgba(6,8,10,.9)}
+`};
+function brTouchCss(){ if(BRT.st || !document.head) return; const s=document.createElement('style'); s.id='brTouchCss'; s.textContent=BRT.css; document.head.appendChild(s); BRT.st=s; }
+try{ brTouchCss(); }catch(e){}
+/** one-time changes to the control list (it is declared further down) */
+function brTouchInit(){
+  if(BRT.init) return; BRT.init=true;
+  try{ TCTL_BY.pause.ctx='play watch'; }catch(e){}            // intros show no buttons at all: a tap anywhere skips
+}
+/** place the island HUD around the thumbs: called with the touch HUD variables (twice a second) and at the start */
+function brTouchLayout(){
+  if(!TOUCHDEV.on || GAME.mode!=='br') return;
+  brTouchCss();
+  const g=TOUCH.g||tGeom(), P=TOUCH.P, bs=document.body.style, px=v=>Math.round(v)+'px';
+  const vc=BRT.vc||(BRT.vc={}), set=(k,v)=>{ if(vc[k]!==v){ vc[k]=v; bs.setProperty(k,v); } };
+  const sl=Math.max(g.L,g.nl||0);
+  set('--brz',clamp(g.hs*1.45,0.62,1).toFixed(3));
+  { const o=$('brIntro'), h=(o&&o.offsetHeight)||440;            /* the team card fits between the letterbox bars */
+    set('--biz',clamp(Math.min(g.H*0.74/h,g.W*0.34/300,1),0.4,1).toFixed(3)); }
+  set('--bez',clamp(g.H/560,0.55,1).toFixed(3));
+  // minimap: where the team modes put theirs, a little larger (the island is big)
+  const m=P&&P.map, mx=m?m.x-m.w/2:sl+6, my=m?m.y-m.h/2:g.T+6;
+  set('--brmx',px(Math.max(mx,sl+4))); set('--brmy',px(Math.max(my,g.T+4)));
+  set('--brmw',px(clamp((m?m.w:80)*1.35,96,170)));
+  // the corner buttons at the top right: the counters stop left of them
+  let tx=g.R;
+  if(P) for(const id of ['pause','score','ping']){ const p=P[id]; if(p && p.v && tCtxOk(TCTL_BY[id],'play') && p.y<g.H*0.3) tx=Math.min(tx,p.x-p.w/2); }
+  set('--brtr',px(g.W-tx+8));
+  // mates right of the minimap, items in a column under it (clear of the stick's resting place)
+  const mm=$('brmm'), r=mm&&mm.getBoundingClientRect();
+  if(r && r.width>0){
+    set('--brqx',px(r.right+6)); set('--brqy',px(r.top));
+    const top=r.bottom+6, room=g.D-6-top;
+    set('--brcx',px(r.left)); set('--brcy',px(top)); set('--brcs',px(clamp((room-12)/4,30,46)));
+  }
+}
+{ const _v=tHudVars; tHudVars=function(){ const r=_v.apply(this,arguments); try{ brTouchLayout(); }catch(e){} return r; }; }
+{ const _c=touchCtxNow; touchCtxNow=function(){ brTouchInit(); const c=_c(); if(c && GAME.mode==='br' && ROY.intro) return 'intro';
+    /* knocked out but the match goes on (watching a mate / the end card put away with 観戦): keep the pause button, the map and the scores */
+    if(!c && GAME.mode==='br' && GAME.phase==='over' && !player.alive && pointerLocked && !ROY.intro && !$('brend').classList.contains('on')) return 'watch';
+    return c; }; }
+{ const _o=tCtxOk; tCtxOk=function(c,ctx){
+    if(!_o(c,ctx)) return false;
+    if(GAME.mode==='br' && ctx==='watch') return /^(pause|map|score)$/.test(c.id);          /* the island has no free camera / player switching */
+    if(GAME.mode==='br' && ctx==='play'){
+      if(c.id==='slots') return false;                                                    // the island's own weapon bar answers taps instead
+      if(player.brGlide) return /^(stick|pause|map|score|ping)$/.test(c.id);              // gliding: steer with the stick, look with the right thumb
+      if(!ROY.armed && /^(ads|fire|reload)$/.test(c.id)) return false;
+    }
+    return true; }; }
+/** taps on the island HUD: weapon slots, items, the minimap and the "pick up" card */
+function brTouchHit(x,y){
+  if(GAME.mode!=='br' || !TOUCH.ctx) return null;
+  if(TOUCH.ctx==='watch'){ const mm=$('brmm'), r=mm&&mm.getBoundingClientRect(); return (r && r.width>0 && x>=r.left && x<=r.right && y>=r.top && y<=r.bottom)?{id:'map'}:null; }
+  if(TOUCH.ctx!=='play' || !player.alive) return null;
+  const inR=(e,pad)=>{ if(!e) return false; const r=e.getBoundingClientRect(); pad=pad||0; return r.width>0 && x>=r.left-pad && x<=r.right+pad && y>=r.top-pad && y<=r.bottom+pad; };
+  if(!player.brGlide){
+    for(const s of document.querySelectorAll('#brslots .brslot')) if(inR(s,3)) return {id:'brSlot',w:s.dataset.w,el:s};
+    for(const s of document.querySelectorAll('#brconsRow .brcons')) if(inR(s,2)) return {id:'brCons',w:s.dataset.k,el:s};
+    const pk=$('brpick'); if(pk.classList.contains('on') && inR(pk,4)) return {id:'brPick'};
+  }
+  if(inR($('brmm'),2)) return {id:'map'};
+  return null;
+}
+{ const _h=tHit; tHit=function(x,y){ const b=brTouchHit(x,y); if(b) return {id:b.id,w:b.w}; return _h(x,y); }; }
+{ const _s=tStart; tStart=function(id,x,y){
+    if(GAME.mode==='br' && TOUCH.ctx){
+      if(ROY.intro){ TOUCH.contacts.set(id,{k:'none'}); try{ Audio3D.init(); }catch(e){} brIntroSkip(); return; }
+      if(TOUCH.fullMap){ TOUCH.fullMap=false; try{ brShowMap(false); }catch(e){} TOUCH.contacts.set(id,{k:'none'}); return; }     // a tap anywhere puts the big map away
+    }
+    return _s(id,x,y); }; }
+{ const _p=tPress; tPress=function(id,down,w){
+    if(id==='brSlot' || id==='brCons'){
+      const e=document.querySelector(id==='brSlot'?'#brslots .brslot[data-w="'+w+'"]':'#brconsRow .brcons[data-k="'+w+'"]');
+      if(e) e.classList.toggle('tap',!!down);
+      if(down){ if(id==='brSlot') brSlotKey(w); else brStartUse(w); try{ tVibe(8); }catch(err){} }
+      return;
+    }
+    return _p(id,down,w); }; }
+/* the result card is taller than a phone held sideways: shrink it to fit (zoom, the card animates its transform) */
+function brTouchFitEnd(){ if(!TOUCHDEV.on) return; const c=document.querySelector('#brend .card'); if(!c) return; c.style.zoom='1'; const h=c.getBoundingClientRect().height||1, H=VH();
+  c.style.zoom=String(clamp((H-24)/h,0.45,1).toFixed(3)); }
+{ const _e=brShowEnd; brShowEnd=function(){ const r=_e.apply(this,arguments); if(TOUCHDEV.on){ try{ brTouchFitEnd(); }catch(e){} for(const t of [400,1200,2400]) setTimeout(()=>{ try{ brTouchFitEnd(); }catch(e){} },t); } return r; }; }
+/* the opening: touch wording, sizes set before the first frame */
+{ const _i=brIntroStart; brIntroStart=function(){ const r=_i.apply(this,arguments);
+    if(TOUCHDEV.on){ try{ brTouchLayout(); }catch(e){} const k=document.querySelector('#brIntro .bi-skip'); if(k) k.textContent='タップでスキップ'; }
+    return r; }; }
+{ const _f=brIntroFrame; brIntroFrame=function(dt){ const r=_f.apply(this,arguments);
+    if(TOUCHDEV.on && ROY.intro){ const k=document.querySelector('#brIntro .bi-skip'); if(k && k.textContent.indexOf('クリック')>=0) k.textContent=k.textContent.replace('クリックして','タップして').replace('クリック / SPACE で','タップで'); }
+    return r; }; }
+{ const _b=brHudBuild; brHudBuild=function(){ const r=_b.apply(this,arguments);
+    if(TOUCHDEV.on){ const k=document.querySelector('#brglide .bgk'); if(k) k.textContent='スティック ↑急降下 ↓減速 ←→旋回'; try{ brTouchLayout(); }catch(e){} }
+    return r; }; }
+/* knocked out, watching the rest of the match: the game counted as "over", so letting go of the mouse (Esc / the
+   touch pause button) showed nothing and there was no way back to the menu. The pause card now comes up there too,
+   and 観戦 on the result card captures the mouse again (on a phone: brings back the pause / map buttons). */
+{ const _l=syncLockUi; syncLockUi=function(want){
+    if(!want && GAME.mode==='br' && GAME.phase==='over' && !player.alive && !pointerLocked && GAME.lockedOnce && !ROY.intro && !$('brend').classList.contains('on')){
+      if(!BRT.ulT) BRT.ulT=performance.now();
+      if(performance.now()-BRT.ulT>350) want=true;
+    } else if(pointerLocked || GAME.mode!=='br') BRT.ulT=0;
+    return _l(want); }; }
+{ const b=$('breSpec'); if(b) b.addEventListener('click',()=>{ try{ lockPointer(); grabKeyboard(); }catch(e){} }); }
+
 /** the room's battle royale: seats grouped by team number; anyone not in a numbered team is placed automatically */
 function netRenderBR(mem,r,host){
   const ts=r.brts, n=Math.max(r.brn,mem.filter(m=>m.t!=='S').length), nT=Math.ceil(n/ts);
