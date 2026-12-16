@@ -27081,7 +27081,7 @@ function brStart(online){
   const spot=()=>{ for(let k=0;k<80;k++){ const a=RS()*TAU, d=Math.sqrt(RS())*300, x=Math.cos(a)*d, z=Math.sin(a)*d;
       if(!brInland(x,z,26)) continue; if(pts.every(p=>Math.hypot(p.x-x,p.z-z)>(k<40?72:k<65?46:14))){ const p=new V3(x,0,z); pts.push(p); return p; } }
     const p=new V3((RS()-0.5)*250,0,(RS()-0.5)*250); pts.push(p); return p; };
-  const startY=p=>Math.max(terrainH(p.x,p.z),0)+88+RS()*6;
+  const startY=p=>Math.max(terrainH(p.x,p.z),0)+68+RS()*4;      // about 7 s of gliding to the ground without diving
   const pool=OPS.filter(o=>!o.isPlayer), used={};
   TEAMS.A.length=0; TEAMS.B.length=0;
   let slot=0;
@@ -27253,7 +27253,7 @@ function brKill(target,attacker,part){
     const nm=a=>'<span class="n '+(a.team===player.team?'ally':'hostile')+'">'+(a===player?'あなた':a.name)+'</span>';
     d.innerHTML = part==='storm' ? nm(target)+'<span class="w">ストームに飲まれた</span>' :
       (attacker? nm(attacker)+'<span class="w">'+(part==='head'?'◉':'▸')+'</span>'+nm(target) : nm(target)+'<span class="w">脱落</span>');
-    el.feed.appendChild(d); while(el.feed.children.length>6) el.feed.firstChild.remove();
+    if(attacker===player||target===player) d.classList.add('me'); el.feed.appendChild(d); while(el.feed.children.length>4) el.feed.firstChild.remove();
     setTimeout(()=>{d.style.transition='opacity .5s';d.style.opacity='0';},5200); setTimeout(()=>d.remove(),5800); }
   brDropAll(target);
   if(target===player){
@@ -27896,6 +27896,16 @@ body.touch.brmode #brconsRow{display:none!important}
 #brwheel .bw.none{opacity:.35}
 #brwheel .bw.sel{background:rgba(255,122,26,.9);border-color:#fff;transform:scale(1.18)}
 #brwheel .bw.sel em{display:block}
+/* v6.5 kill feed (battle royale): small, see-through, under the counters, a few lines only */
+body.brmode #feed{top:64px;right:22px;gap:2px}
+body.brmode #feed .fk{background:rgba(0,0,0,.34);border:0;clip-path:none;padding:2px 8px;font-size:11.5px;gap:5px;opacity:.8;border-radius:3px}
+body.brmode #feed .fk .w{font-size:10.5px}
+body.brmode #feed .fk.me{opacity:1;background:rgba(0,0,0,.5);box-shadow:inset 2px 0 0 var(--signal)}
+body.brmode #feed .fk:nth-last-child(n+5){display:none}
+body.touch.brmode #feed{right:var(--brtr,150px);top:calc(var(--st,0px) + 10px + 44px * var(--brz,.75));transform:none}
+body.touch.brmode #feed .fk{font-size:10.5px;padding:1px 6px}
+body.touch.brmode #feed .fk .w{font-size:9.5px}
+body.touch.brmode #feed .fk:nth-last-child(n+4){display:none}
 `};
 function brTouchCss(){ if(BRT.st || !document.head) return; const s=document.createElement('style'); s.id='brTouchCss'; s.textContent=BRT.css; document.head.appendChild(s); BRT.st=s; }
 try{ brTouchCss(); }catch(e){}
