@@ -27873,6 +27873,26 @@ body.touch #brmap .brmapk{display:none}
 body.touch #brmapc{width:min(80vh,600px);height:min(80vh,600px)}
 body.touch #brend .card{min-width:0;max-width:calc(100vw - 40px)}
 body.touch #brend{background:rgba(6,8,10,.9)}
+/* v6.3 less clutter (PC and phone): no compass strip, no phase line, no key numbers, no weapon names, no empty armour boxes */
+body.brmode #compass,body.brmode #cneedle,body.brmode #brPhase{display:none!important}
+body.brmode #agun,body.brmode #firemode{display:none!important}
+.brcons b,.brslot b,.brslot .bsn,.brslot .bsa,.brarm span,.brbar.sh span,.brcons.none .bcn{display:none!important}
+.brarm.none{display:none!important}
+.brslot{width:78px;height:46px}
+body.touch.brmode .brslot.own .bsa{display:block!important;font-size:13px}
+body.touch.brmode .brslot{height:52px}
+body.touch #tcl .tcc.tbtn>b{display:none}
+body.touch.brmode #brconsRow{display:none!important}
+#brwheel{position:fixed;left:0;top:0;width:0;height:0;z-index:31;pointer-events:none;display:none}
+#brwheel.on{display:block}
+#brwheel .bwc{position:absolute;width:150px;height:150px;margin:-75px 0 0 -75px;border-radius:50%;background:radial-gradient(circle,rgba(0,0,0,.05) 30%,rgba(0,0,0,.42) 31%,rgba(0,0,0,.42) 69%,transparent 70%)}
+#brwheel .bw{position:absolute;width:56px;height:56px;margin:-28px 0 0 -28px;border-radius:50%;background:rgba(12,16,18,.85);border:2px solid rgba(255,255,255,.22);display:grid;place-items:center;transition:transform .08s,background .08s}
+#brwheel .bw img{width:38px;height:38px}
+#brwheel .bw i{position:absolute;right:0;bottom:-3px;font-style:normal;font-size:14px;font-weight:800;color:#fff;text-shadow:0 1px 3px #000}
+#brwheel .bw em{position:absolute;bottom:60px;left:50%;transform:translateX(-50%);font-style:normal;font-size:12px;font-weight:800;white-space:nowrap;color:#fff;text-shadow:0 1px 3px #000;display:none}
+#brwheel .bw.none{opacity:.35}
+#brwheel .bw.sel{background:rgba(255,122,26,.9);border-color:#fff;transform:scale(1.18)}
+#brwheel .bw.sel em{display:block}
 `};
 function brTouchCss(){ if(BRT.st || !document.head) return; const s=document.createElement('style'); s.id='brTouchCss'; s.textContent=BRT.css; document.head.appendChild(s); BRT.st=s; }
 try{ brTouchCss(); }catch(e){}
@@ -27975,6 +27995,42 @@ function brTouchFitEnd(){ if(!TOUCHDEV.on) return; const c=document.querySelecto
     } else if(pointerLocked || GAME.mode!=='br') BRT.ulT=0;
     return _l(want); }; }
 { const b=$('breSpec'); if(b) b.addEventListener('click',()=>{ try{ lockPointer(); grabKeyboard(); }catch(e){} }); }
+/* v6.3 the heal button (phone): hold it and slide up / right / down / left to pick one of the four items, let go to use it.
+   A plain tap still picks the best one by itself (brAutoHeal). */
+const BRW_DIR={up:'med_s',left:'med_l',right:'sh_s',down:'sh_l'};
+function brWheelEl(){ let w=$('brwheel'); if(w) return w;
+  w=document.createElement('div'); w.id='brwheel'; let h='<div class="bwc"></div>';
+  for(const d in BRW_DIR){ const k=BRW_DIR[d]; h+='<div class="bw" data-d="'+d+'" data-k="'+k+'"><img src="'+brIconUrl(k,0,BR_CONS[k].col)+'"><i></i><em>'+BR_CONS[k].n+'</em></div>'; }
+  w.innerHTML=h; document.body.appendChild(w); return w; }
+function brWheelOpen(){
+  const w=brWheelEl(), R=64, g=TOUCH.g||tGeom(), p=TOUCH.P&&TOUCH.P.brHeal; if(!p) return false;
+  const cx=clamp(p.x,R+34,g.W-R-34), cy=clamp(p.y,R+40,g.H-R-32);
+  w.style.left=cx+'px'; w.style.top=cy+'px';
+  const off={up:[0,-R],right:[R,0],down:[0,R],left:[-R,0]};
+  w.querySelectorAll('.bw').forEach(b=>{ const o=off[b.dataset.d]; b.style.left=o[0]+'px'; b.style.top=o[1]+'px';
+    const n=(player.bi&&player.bi.cons[b.dataset.k])|0; b.querySelector('i').textContent=n||''; b.classList.toggle('none',!n); b.classList.remove('sel'); });
+  w.classList.add('on'); BRT.wsel=null; return true; }
+function brWheelMove(dx,dy){
+  let s=null; if(Math.hypot(dx,dy)>22) s=Math.abs(dx)>Math.abs(dy)?(dx>0?'right':'left'):(dy>0?'down':'up');
+  if(s===BRT.wsel) return; BRT.wsel=s;
+  $('brwheel').querySelectorAll('.bw').forEach(b=>b.classList.toggle('sel',b.dataset.d===s));
+  if(s) try{ tVibe(6); }catch(e){} }
+function brWheelClose(){ const w=$('brwheel'), on=!!(w&&w.classList.contains('on')); if(w) w.classList.remove('on'); const s=BRT.wsel; BRT.wsel=null; return on?(s?BRW_DIR[s]:'auto'):null; }
+{ const _p=tPress; tPress=function(id,down,w){
+    if(id==='brHeal' && GAME.mode==='br'){
+      if(down){ if(ROY.use){ brCancelUse(); BRT.wskip=true; return; } BRT.wskip=false; brWheelOpen(); try{ tVibe(8); }catch(e){} return; }
+      const k=brWheelClose(); if(BRT.wskip||!k) return;
+      if(k==='auto') brAutoHeal(); else brStartUse(k);
+      return;
+    }
+    return _p(id,down,w); }; }
+{ const _m=tMove; tMove=function(id,x,y){
+    const c=TOUCH.contacts.get(id);
+    if(c && c.k==='btn' && c.c==='brHeal'){ const w=$('brwheel'); if(w && w.classList.contains('on')) brWheelMove(x-c.lx,y-c.ly); return; }
+    return _m(id,x,y); }; }
+{ const _l=brTouchLayout; brTouchLayout=function(){ const r=_l.apply(this,arguments);
+    if(BRT.wsel!==undefined && TOUCH.ctx!=='play'){ const w=$('brwheel'); if(w && w.classList.contains('on')){ let held=false; for(const c of TOUCH.contacts.values()) if(c.k==='btn'&&c.c==='brHeal') held=true; if(!held) brWheelClose(); } }
+    return r; }; }
 
 /** the room's battle royale: seats grouped by team number; anyone not in a numbered team is placed automatically */
 function netRenderBR(mem,r,host){
