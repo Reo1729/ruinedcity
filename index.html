@@ -24465,6 +24465,10 @@ function bk_ustair0(G,y0,H,o){
 }
 /* ---- roofs ---- */
 /** pitched roof over the local rectangle w x d centred on (ox,oz), eave height yE. o: {roof:[mat,col,S], wall:[mat,col,S], pitch, hip, ov, alongZ} */
+/** colliders that follow a pitched roof: steps of about 0.25 m centred on the slope, plus the overhang. col(x,yBase,z,w,h,d); rl = half length of the ridge of a hip roof, null for a gable */
+function bk_roofSteps(col,hw,hd,yE,hr,ov,p,rl){ const N=Math.max(4,Math.ceil(hr/0.25));
+  for(let i=0;i<N;i++){ const f=(i+0.5)/N; col(0,yE+hr*i/N,0,2*(rl===null?hw+0.15:rl+(hw-rl)*(1-f)+0.02),hr/N+0.02,2*(hd*(1-f)+0.02)); }
+  const yo=yE-ov*p-0.04, ho=ov*p/2+0.06; for(const e of [-1,1]){ col(0,yo,e*(hd+ov/2),2*(hw+(rl===null?0.15:ov)),ho,ov); if(rl!==null) col(e*(hw+ov/2),yo,0,ov,ho,2*hd); } }
 function bk_roof(F0,ox,oz,w,d,yE,o){
   const F=o.alongZ?F0.sub(ox,oz,Math.PI/2):F0.sub(ox,oz,0); if(o.alongZ){ const t=w; w=d; d=t; }
   const M=BK.m, R=o.roof||[M.shingle,0x55555a,1.6], Wm=o.wall||[M.siding,0xe8e4da,1.4], p=o.pitch||0.62, ov=o.ov===undefined?0.45:o.ov;
@@ -24481,7 +24485,7 @@ function bk_roof(F0,ox,oz,w,d,yE,o){
   if(o.open && !o.hip){ const Im=o.inWall||Wm; bk_tri(Im[0],Im[1],P(hw-0.02,yE,-hd),P(hw-0.02,yE,hd),P(hw-0.02,yR,0),Im[2]); bk_tri(Im[0],Im[1],P(-hw+0.02,yE,hd),P(-hw+0.02,yE,-hd),P(-hw+0.02,yR,0),Im[2]); }
   F.v(M.flat,dk,0,yR+0.03,0,2*rx+0.1,0.1,0.34,63,1);                                                              // ridge cap
   // the attic is closed: one collider wedge approximated by stacked boxes (bullets and bodies stop on the roof)
-  const N=4; BK.noNav=1; for(let i=0;i<N;i++){ const y=yE+hr*i/N, zz=hd*(1-i/N)+ (i===0?ov:0.12); F.col(0,y,0,(o.hip?2*(rx+ (hw-rx)*(1-i/N)):2*hw)+0.3,hr/N+0.02,2*zz); } BK.noNav=0;
+  BK.noNav=1; bk_roofSteps((a,y,b,ww,h,dd)=>F.col(a,y,b,ww,h,dd),hw,hd,yE,hr,ov,p,o.hip?rx:null); BK.noNav=0;
 }
 /** flat roof: slab with holes, a parapet with coping. returns nothing */
 function bk_flatRoof(F,w,d,yTop,o){
@@ -24851,7 +24855,7 @@ function bk_mall(x,z,rot,st,o){
   for(const b of [-2.2,0,2.2]) F.v(M.metal,0x3a3d40,0,y2+0.3,b,4.0,0.08,0.08,63,1);
   for(const e of [1,-1]){ F.v(M.flat,parseInt(S[2].slice(1),16)||0x7a2f2a,0,y1+1.0,e*(D/2+0.03),9.0,1.6,0.06,63,1);
     dt_wallBoard(dt_board(S[0],S[1],S[2],S[3],640,160),F.X(0,e*(D/2+0.08)),y1+1.0,F.Z(0,e*(D/2+0.08)),7.6,1.3,rot+(e<0?Math.PI:0));
-    F.v(M.metal,0x2f3a44,0,y0+3.25,e*(D/2+0.95),5.6,0.18,1.9,63,1); F.v(M.flat,AC,0,y0+3.25,e*(D/2+1.91),5.6,0.3,0.04,63,1);
+    F.s(M.metal,0x2f3a44,0,y0+3.16,e*(D/2+0.95),5.6,0.18,1.9,63,1); F.v(M.flat,AC,0,y0+3.25,e*(D/2+1.91),5.6,0.3,0.04,63,1);
     for(const a of [-2.5,2.5]){ F.s(M.conc,PL,a,y0-0.14,e*(D/2+1.5),0.45,3.3,0.45,63,2); F.v(M.flat,AC,a*0.82,y0+1.55,e*(D/2+0.04),0.36,3.1,0.08,63,1); }
     F.v(M.flat,AC,0,y0+3.08,e*(D/2+0.04),4.5,0.16,0.08,63,1);
     for(const a of [-sx,sx]){ F.v(M.flat,AC,a,y0+3.22,e*(D/2+0.58),fw+0.5,0.06,1.25,63,1,0,e*0.34); F.v(M.flat,bk_shade(AC,0.8),a,y0+2.98,e*(D/2+1.16),fw+0.5,0.16,0.04,63,1); }
@@ -25015,6 +25019,10 @@ function brPlan(x,z,r,fn,pad){
   brClaim(x,z,r);
   BRM.plan.push({x,z,r,fn,pad:pad===undefined?r:pad});
 }
+/** a watchtower with room for its staircase. The stairs are 9.6 m long, but the tower used to be planned as a 2.6 m circle: they could run into the next hut (blocking its door) or hang over a slope. Now tower + stairs stand on one flat pad */
+function brTowerAt(cx,cz,spread,rot,loot){ const R=6.7, ox=lx_(0,4.85,rot), oz=lz_(0,4.85,rot), p=brTry(cx+ox,cz+oz,spread,R,24); if(!p) return false;
+  const x=p.x-ox, z=p.z-oz; brPlan(p.x,p.z,R,()=>{ watchTower(x,z,rot,5.2); GY=0; brSpot(x,z,terrainH(x,z)+6.4,loot); },R+0.4); return true; }
+function brDoorNear(x,z,r){ const D=BRM.doors; if(!D) return false; for(const d of D) if(Math.abs(d.x-x)<r && Math.abs(d.z-z)<r && Math.hypot(d.x-x,d.z-z)<r) return true; return false; }
 function brTry(x,z,spread,r,tries){
   for(let i=0;i<(tries||16);i++){
     const a=Math.random()*TAU, d=i===0?0:Math.random()*spread, px=x+Math.cos(a)*d, pz=z+Math.sin(a)*d;
@@ -25135,11 +25143,13 @@ function brClutter(cx,cz,spread,n,kind){
     brPlan(x,z,1.6,()=>{ onGround(x,z,fn); if(loot) brSpot(x+1.4,z+1.2,null,1); },0);
   }
 }
+/** autumn foliage: the same colour as MAT.autumn but named as leaves, so bullets pass and nobody stands on it (hay bales keep the solid one) */
+function brLeafA(){ if(!MAT.leafAutumn){ MAT.leafAutumn=MAT.autumn.clone(); MAT.leafAutumn.name='leafAutumn'; } return MAT.leafAutumn; }
 function brHay(x,z){ onGround(x,z,()=>{ pushShape(MAT.autumn,G_CYL,x,0.7,z,0.75,1.4,0.75,rand(0,TAU),Math.PI/2); addCollider(x,0,z,1.4,1.5,1.4); }); }
 function brTree(x,z,b){
   if(b==='snow') pine(x,z,rand(7,12),true,true);
   else if(b==='desert') onGround(x,z,()=>palm(x,z,rand(6,8.5)));
-  else if(b==='farm') broadleaf(x,z,rand(6,9),true,MAT.autumn);
+  else if(b==='farm') broadleaf(x,z,rand(6,9),true,brLeafA());
   else if(b==='forest'){ if(Math.random()<0.75) broadleaf(x,z,rand(7,11),true); else pine(x,z,rand(8,12),true,false); }
   else if(b==='city') broadleaf(x,z,rand(5.5,8),true);
   else if(b==='harbor') pine(x,z,rand(6,9),true,false);
@@ -25174,7 +25184,7 @@ function brCityLot(x,z,type,H){
     const w=rand(18.5,21), d=rand(18.5,21), h=rand(24,54), k=pick([0,1,3,4,1,3]), hw=w/2, hd=d/2, G=4.6, S0=pick(BR_SHOPN), S1=pick(BR_SHOPN), B0=pick(BR_BLADEN), n=BR_NEXT[face];
     const wp=(f,along)=>{ const p=sideP(f,ew(f)?hw:hd); return ew(f)?{x:p.x,z:p.z+(along||0)}:{x:p.x+(along||0),z:p.z}; };
     return ()=>{ slab(); withGY(LH,()=>{
-      dt_tower(x,z,w,d,h,k,{base:G,solid:false}); addCollider(x,0,z,w,h,d,0);
+      dt_tower(x,z,w,d,h,k,{base:G,solid:false,plain:true}); addCollider(x,0,z,w,h,d,0); brTowerRoof(x,z,w,d,h);
       // the ground floor: shop windows all round, a fascia band over them
       const fr=dt_shopfront(S0[4]), fr2=dt_shopfront(S1[4]);
       for(const [x0,z0,x1,z1,nx,nz,L,m] of [[x-hw,z+hd,x+hw,z+hd,0,1,w,fr],[x+hw,z-hd,x-hw,z-hd,0,-1,w,fr2],[x+hw,z+hd,x+hw,z-hd,1,0,d,fr2],[x-hw,z-hd,x-hw,z+hd,-1,0,d,fr]]){
@@ -25272,10 +25282,15 @@ function brCityLot(x,z,type,H){
 /* ---------- the sewers under the city streets: three tunnels that cross, a stair down from the street at each of the six ends ----------
    The ground is cut down under the road (brSewerCarve, after the pads are final); the tunnel walls are solid out to past the cut,
    so the only ground anybody stands on down there is flat. */
-const BR_SEW=[{ax:17,az:-68,bx:17,bz:68,x:[51,119]},{ax:-68,az:-17,bx:68,bz:-17,x:[85]},{ax:-51,az:51,bx:51,bz:51,x:[68]}], BR_SEW_D=3.2, BR_SEW_W=1.9, BR_SEW_ST=4.8;
+const BR_SEW=[{ax:17,az:-68,bx:17,bz:68,x:[51,119]},{ax:-68,az:-17,bx:68,bz:-17,x:[85]},{ax:-38,az:51,bx:38,bz:51,x:[55]}], BR_SEW_D=3.2, BR_SEW_W=1.9, BR_SEW_ST=4.8;
 function brSewerT(S,x,z){ const vx=S.bx-S.ax, vz=S.bz-S.az, L=Math.hypot(vx,vz), ux=vx/L, uz=vz/L; return [(x-S.ax)*ux+(z-S.az)*uz, Math.abs(-(x-S.ax)*uz+(z-S.az)*ux), L]; }
 /** true over a stair slot (plus pad): nothing may be parked there */
 function brSewerSlot(x,z,pad){ for(const S of BR_SEW){ const [t,lat,L]=brSewerT(S,x,z); if(lat<BR_SEW_W+pad && ((t<1+pad && t>-BR_SEW_ST-3-pad) || (t>L-1-pad && t<L+BR_SEW_ST+3+pad))) return true; } return false; }
+/** the open stair wells, as world rectangles [x0,x1,z0,z1]: the street surface is cut away over them */
+function brSewerHoles(){ const R=[]; for(const S of BR_SEW){ const L=Math.hypot(S.bx-S.ax,S.bz-S.az), ux=(S.bx-S.ax)/L, uz=(S.bz-S.az)/L; for(const [ta,tb] of [[-4.5,0.02],[L-0.02,L+4.5]]){ const xa=S.ax+ux*ta, xb=S.ax+ux*tb, za=S.az+uz*ta, zb=S.az+uz*tb, px=Math.abs(uz)*BR_SEW_W, pz=Math.abs(ux)*BR_SEW_W; R.push([Math.min(xa,xb)-px,Math.max(xa,xb)+px,Math.min(za,zb)-pz,Math.max(za,zb)+pz]); } } return R; }
+/** rectangle [x0,x1,z0,z1] minus the holes, as a list of rectangles */
+function brRectCut(rect,holes){ let r=[rect]; for(const h of holes){ const n=[]; for(const q of r){ if(h[0]>=q[1]||h[1]<=q[0]||h[2]>=q[3]||h[3]<=q[2]){ n.push(q); continue; }
+      if(h[0]>q[0]) n.push([q[0],h[0],q[2],q[3]]); if(h[1]<q[1]) n.push([h[1],q[1],q[2],q[3]]); const a=Math.max(q[0],h[0]), b=Math.min(q[1],h[1]); if(h[2]>q[2]) n.push([a,b,q[2],h[2]]); if(h[3]<q[3]) n.push([a,b,h[3],q[3]]); } r=n; } return r; }
 function brSewerCarve(){ const T=TERRAIN, W=T.w, c=T.cell, d=T.d, fy=BRM.cityH-BR_SEW_D;
   const i0=Math.max(0,Math.floor((-90-T.x0)/c)), i1=Math.min(W-1,Math.ceil((90-T.x0)/c)), j0=Math.max(0,Math.floor((-90-T.z0)/c)), j1=Math.min(T.h-1,Math.ceil((90-T.z0)/c));
   for(let iz=j0;iz<=j1;iz++) for(let ix=i0;ix<=i1;ix++){ const x=T.x0+ix*c, z=T.z0+iz*c;
@@ -25329,10 +25344,11 @@ function brCity(){
     brSpot(5,0,H+1.4,1); brSpot(-5,2,null,1); brSpot(0,-5.5,null,2); brSpot(2,8,null,1); }});
   // streets: asphalt, centre dashes, crossings, lamps and traffic lights
   BRM.plan.push({x:0,z:0,r:0,pad:0,fn:()=>withGY(H,()=>{
-    const RD=96, inter=v=>BR_CITY_ROADS.some(c=>Math.abs(c-v)<6);
+    const RD=96, inter=v=>BR_CITY_ROADS.some(c=>Math.abs(c-v)<6), holes=brSewerHoles(), inHole=(x,z,p)=>holes.some(h=>x>h[0]-p&&x<h[1]+p&&z>h[2]-p&&z<h[3]+p);
     for(const c of BR_CITY_ROADS){ const a=Math.sqrt(Math.max(0,RD*RD-c*c)); if(a<10) continue;
-      pushBox(MAT.asphalt,c,0.03,0,9,0.06,2*a,0,0,0,false); pushBox(MAT.asphalt,0,0.031,c,2*a,0.06,9,0,0,0,false);
-      for(let t=-a+3;t<a-3;t+=6){ if(inter(t)) continue; pushBox(MAT.dt_white,c,0.07,t,0.16,0.02,2.6,0,0,0,false); pushBox(MAT.dt_white,t,0.07,c,2.6,0.02,0.16,0,0,0,false); }
+      for(const q of brRectCut([c-4.5,c+4.5,-a,a],holes)) pushBox(MAT.asphalt,(q[0]+q[1])/2,0.03,(q[2]+q[3])/2,q[1]-q[0],0.06,q[3]-q[2],0,0,0,false);
+      for(const q of brRectCut([-a,a,c-4.5,c+4.5],holes)) pushBox(MAT.asphalt,(q[0]+q[1])/2,0.031,(q[2]+q[3])/2,q[1]-q[0],0.06,q[3]-q[2],0,0,0,false);
+      for(let t=-a+3;t<a-3;t+=6){ if(inter(t)) continue; if(!inHole(c,t,1.5)) pushBox(MAT.dt_white,c,0.07,t,0.16,0.02,2.6,0,0,0,false); if(!inHole(t,c,1.5)) pushBox(MAT.dt_white,t,0.07,c,2.6,0.02,0.16,0,0,0,false); }
       let side=1; for(let t=-a+8;t<a-6;t+=17){ if(inter(t)) continue; side=-side;
         if(Math.hypot(c+side*5.1,t)<93) streetLamp(c+side*5.1,t,side>0?-Math.PI/2:Math.PI/2);
         if(Math.hypot(t,c+side*5.1)<93) streetLamp(t,c+side*5.1,side>0?Math.PI:0); }
@@ -25362,7 +25378,7 @@ function brCity(){
         for(const vert of [true,false]){ const r=Math.random(), side=Math.random()<0.5?-1:1;
           const x=vert?c+side*3.3:t, z=vert?t:c+side*3.3, rot=(vert?Math.PI/2:0)+(Math.random()<0.5?Math.PI:0)+rand(-0.06,0.06);
           if(brSewerSlot(x,z,3.5)) continue;
-          if(r<0.17) car(x,z,rot,pick([MAT.carA,MAT.carB,MAT.carC,MAT.taxi]));
+          if(r<0.17){ if(brDoorNear(x,z,4.4)) BRM.carSkip=(BRM.carSkip||0)+1; else car(x,z,rot,pick([MAT.carA,MAT.carB,MAT.carC,MAT.taxi])); }       /* never park across a doorway: the pavement is only 1 m wide */
           else if(r<0.24){ rubblePile(vert?c+rand(-2,2):t,vert?t:c+rand(-2,2),rand(1.2,2.0),rand(0.9,1.5)); }
           else if(r<0.29) barrier(vert?c+rand(-2.5,2.5):t,vert?t:c+rand(-2.5,2.5),rot+rand(-0.4,0.4));
           else if(r<0.45) trash(x,z,2.5,3);
@@ -25559,7 +25575,7 @@ function brForest(R){
   for(let i=0;i<2;i++){ const p=brTry(c.x+rand(-40,40),c.z+rand(-40,40),10,4.2); if(p){ const rot=rand(0,TAU); brPlan(p.x,p.z,4.2,()=>{ bunker(p.x,p.z,rot); GY=0; brSpot(p.x,p.z,null,2); },4.6); } }
   for(let i=0;i<5;i++){ const p=brTry(c.x+rand(-50,50),c.z+rand(-50,50),10,7); if(p){ const rot=brFace(p.x,p.z,c.x,c.z)+Math.PI/2; if(i===0) brKit('house',p.x,p.z,rot,{style:'cabin'}); else brKit('cabin',p.x,p.z,rot); } }
   for(let i=0;i<2;i++){ const p=brTry(c.x+rand(-45,45),c.z+rand(-45,45),10,2.4); if(p){ const rot=rand(0,TAU); brPlan(p.x,p.z,2.4,()=>{ wood_highSeat(p.x,p.z,rot); GY=0; brSpot(p.x+1.8,p.z,null,1); },0); } }
-  { const p=brTry(c.x+12,c.z+16,6,2.6); if(p) brPlan(p.x,p.z,2.6,()=>{ watchTower(p.x,p.z,rand(0,TAU),5.2); GY=0; brSpot(p.x,p.z,terrainH(p.x,p.z)+6.4,2); },3); }
+  brTowerAt(c.x+12,c.z+16,8,rand(0,TAU),2);
   brClutter(c.x,c.z,50,22,'wood');
   for(let i=0;i<130;i++){ const a=rand(0,TAU), d=Math.sqrt(Math.random())*68, x=c.x+Math.cos(a)*d, z=c.z+Math.sin(a)*d; if(brFree(x,z,1.4)) brPlan(x,z,1.4,()=>brTree(x,z,'forest'),0); }
   for(let i=0;i<50;i++){ const x=c.x+rand(-60,60), z=c.z+rand(-60,60); if(brFree(x,z,0.8)) brPlan(x,z,0.8,()=>{ bush(x,z); GY=0; },0); }
@@ -25588,7 +25604,7 @@ function brFarm(R){
   for(let i=0;i<5;i++){ const a=(i+0.5)/5*TAU+1.1, p=brTry(c.x+Math.cos(a)*31,c.z+Math.sin(a)*31,3,7.4); if(p) brKit(i%2?'cottage':'house',p.x,p.z,Math.atan2(c.x-p.x,c.z-p.z)); }
   for(let i=0;i<9;i++){ const a=i/9*TAU+0.2, d=rand(26,31), x=c.x+Math.cos(a)*d, z=c.z+Math.sin(a)*d; if(!brFree(x,z,2.2)) continue; const k=i%4, ry=rand(0,TAU);
     brPlan(x,z,2.2,()=>{ onGround(x,z,()=>{ const F=edo_F(x,z,ry,1); if(k===0) edo_drying(F,0,0,0,[MAT.canvasB,MAT.cloth2,MAT.canvasR]); else if(k===1) edo_cart(F,0,0,0,'taru'); else if(k===2){ edo_bales(F,0,0,0,true); edo_bales(F,1.6,0.4,0.3,false); } else edo_stack(F,0,0,0,'bale'); }); if(k!==0) brSpot(x+1.8,z+1.2,null,1); },0); }
-  { const p=brTry(c.x-6,c.z+27,6,2.6); if(p) brPlan(p.x,p.z,2.6,()=>{ watchTower(p.x,p.z,0,5.2); GY=0; brSpot(p.x,p.z,terrainH(p.x,p.z)+6.4,2); },3); }
+  brTowerAt(c.x-6,c.z+27,8,0,2);
   for(let k=0;k<2;k++){ const a=rand(0,TAU), p=brTry(c.x+Math.cos(a)*42,c.z+Math.sin(a)*42,6,3.2); if(p) brPlan(p.x,p.z,3.2,()=>{ brTank(p.x,p.z,2.6,10,MAT.metal); brSpot(p.x+3.4,p.z,null,1); },3.6); }
   for(let i=0;i<2;i++){ const p=brTry(c.x+rand(-34,34),c.z+rand(-34,34),6,3.4); if(p) brPlan(p.x,p.z,3.4,()=>{ wood_truck(p.x,p.z,rand(0,TAU)); GY=0; brSpot(p.x+2.5,p.z+2.5,null,1); },0); }
   brClutter(c.x,c.z,40,16,'farm');
@@ -25597,7 +25613,7 @@ function brFarm(R){
     if(!brFree(fx,fz,13)) continue; brClaim(fx,fz,13);
     BRM.plan.push({x:fx,z:fz,r:13,pad:0,fn:()=>{
       fenceRun(fx-12,fz-9,fx+12,fz-9); fenceRun(fx+12,fz-9,fx+12,fz+9); fenceRun(fx+12,fz+9,fx-4,fz+9);
-      const crop=f%2?MAT.autumn:MAT.leaf2;
+      const crop=f%2?brLeafA():MAT.leaf2;
       for(let k=0;k<8;k++){ const zz=fz-7+k*2; for(let s=0;s<5;s++){ const xx=fx-9.6+s*4.8; onGround(xx,zz,()=>pushBox(crop,xx,0.4,zz,4.4,0.8,0.7,0)); } }
       brHay(fx+rand(-8,8),fz+rand(-6,6)); brSpot(fx,fz,null,1); }}); }
   for(let i=0;i<40;i++){ const a=rand(0,TAU), d=rand(20,75), x=c.x+Math.cos(a)*d, z=c.z+Math.sin(a)*d; if(brFree(x,z,1.4)) brPlan(x,z,1.4,()=>brTree(x,z,'farm'),0); }
@@ -25616,7 +25632,7 @@ function brSnow(R){
   for(let k=0;k<2;k++){ const p=brTry(c.x+rand(-26,26),c.z+rand(-26,26),8,3.6); if(p){ const rot=rand(0,TAU); brPlan(p.x,p.z,3.6,()=>{ snow_cat(p.x,p.z,rot,k===0); GY=0; brSpot(p.x+lx_(0,2.8,rot),p.z+lz_(0,2.8,rot),null,1); },4); } }
   for(let i=0;i<5;i++){ const p=brTry(c.x+rand(-34,34),c.z+rand(-34,34),6,1.2); if(p) brPlan(p.x,p.z,1.2,()=>{ snow_stake(p.x,p.z); GY=0; },0); }
   { const p=brTry(c.x+24,c.z+18,8,6.2); if(p){ const rot=rand(0,TAU); brPlan(p.x,p.z,6.2,()=>{ wood_station(p.x,p.z,rot); GY=0; brSpot(p.x,p.z,null,3); },6.8); } }
-  for(let k=0;k<2;k++){ const p=brTry(c.x+rand(-36,36),c.z+rand(-36,36),8,2.6); if(p) brPlan(p.x,p.z,2.6,()=>{ watchTower(p.x,p.z,rand(0,TAU),5.2); GY=0; brSpot(p.x,p.z,terrainH(p.x,p.z)+6.4,2); },3); }
+  for(let k=0;k<2;k++) brTowerAt(c.x+rand(-36,36),c.z+rand(-36,36),10,rand(0,TAU),2);
   { const p=brTry(c.x-28,c.z-12,8,4.2); if(p){ const rot=rand(0,TAU); brPlan(p.x,p.z,4.2,()=>{ bunker(p.x,p.z,rot); GY=0; brSpot(p.x,p.z,null,2); },4.6); } }
   for(let i=0;i<7;i++){ const p=brTry(c.x+rand(-30,30),c.z+rand(-30,30),6,2.4); if(p){ const rot=rand(0,TAU); brPlan(p.x,p.z,2.4,()=>{ logWall(p.x,p.z,rot,4,3); GY=0; brSpot(p.x+1.6,p.z+1.6,null,1); },0); } }
   for(let i=0;i<3;i++){ const p=brTry(c.x+rand(-16,16),c.z+rand(-16,16),5,1.2); if(p) brPlan(p.x,p.z,1.2,()=>{ campfire(p.x,p.z); brSpot(p.x+1.4,p.z,null,1); },0); }
@@ -25701,7 +25717,7 @@ function brArmyBase(x0,z0){
   BRM.pois.push({n:'軍事基地',x:x0,z:z0}); brShelf(x0,z0,34,16);
   const rot0=brFace(x0,z0,0,0);
   for(let k=0;k<3;k++){ const p=brTry(x0+rand(-14,14),z0+rand(-14,14),6,4.2); if(p){ const rot=rot0+k*2.1; brPlan(p.x,p.z,4.2,()=>{ bunker(p.x,p.z,rot); GY=0; brSpot(p.x,p.z,null,3); },4.6); } }
-  for(const s of [-1,1]){ const p=brTry(x0+Math.cos(rot0+s*1.2)*20,z0-Math.sin(rot0+s*1.2)*20,5,2.6); if(p) brPlan(p.x,p.z,2.6,()=>{ watchTower(p.x,p.z,rot0,5.2); GY=0; brSpot(p.x,p.z,terrainH(p.x,p.z)+6.4,3); },3); }
+  for(const s of [-1,1]) brTowerAt(x0+Math.cos(rot0+s*1.2)*20,z0-Math.sin(rot0+s*1.2)*20,9,rot0,3);
   for(let k=0;k<5;k++){ const p=brTry(x0+rand(-20,20),z0+rand(-20,20),6,3.4); if(p){ const rot=rand(0,TAU); brPlan(p.x,p.z,3.4,()=>{ onGround(p.x,p.z,()=>container(p.x,p.z,rot,MAT.cargoD||pick(CARGO))); brSpot(p.x+lx_(0,2,rot),p.z+lz_(0,2,rot),null,2); },3.8); } }
   for(let k=0;k<4;k++){ const p=brTry(x0+rand(-20,20),z0+rand(-20,20),6,2.4); if(p){ const rot=rand(0,TAU); brPlan(p.x,p.z,2.4,()=>{ campTent(p.x,p.z,rot); brSpot(p.x+lx_(0,2.2,rot),p.z+lz_(0,2.2,rot),null,2); },0); } }
   for(let k=0;k<2;k++){ const p=brTry(x0+rand(-18,18),z0+rand(-18,18),6,3.6); if(p){ const rot=rand(0,TAU); brPlan(p.x,p.z,3.6,()=>{ onGround(p.x,p.z,()=>truck(p.x,p.z,rot)); brSpot(p.x+2.6,p.z,null,1); },0); } }
@@ -25786,7 +25802,7 @@ function brGrove(x0,z0,rad,n){
   const b=brBiomeAt(x0,z0);
   for(let i=0;i<n;i++){ const a=rand(0,TAU), d=Math.sqrt(Math.random())*rad, x=x0+Math.cos(a)*d, z=z0+Math.sin(a)*d;
     if(brFree(x,z,1.25)) brPlan(x,z,1.25,()=>{ if(b==='desert' && Math.random()<0.4) onGround(x,z,()=>cactus(x,z,rand(1.6,2.8))); else brTree(x,z,b); },0); }
-  for(let i=0;i<n*0.45;i++){ const x=x0+rand(-rad,rad), z=z0+rand(-rad,rad); if(brFree(x,z,0.8)) brPlan(x,z,0.8,()=>{ bush(x,z,undefined,b==='farm'?MAT.autumn:undefined); GY=0; },0); }
+  for(let i=0;i<n*0.45;i++){ const x=x0+rand(-rad,rad), z=z0+rand(-rad,rad); if(brFree(x,z,0.8)) brPlan(x,z,0.8,()=>{ bush(x,z,undefined,b==='farm'?brLeafA():undefined); GY=0; },0); }
   for(let i=0;i<2;i++){ const p=brTry(x0+rand(-rad,rad),z0+rand(-rad,rad),3,1.8,4); if(p) brPlan(p.x,p.z,1.8,()=>rock(p.x,p.z,rand(1.2,2.6),b==='desert'?MAT.rockSand:undefined),0); }
   if(b!=='desert' && Math.random()<0.55){ const p=brTry(x0,z0,rad*0.6,1.9,4); if(p){ const rot=rand(0,TAU); brPlan(p.x,p.z,1.9,()=>{ if(Math.random()<0.6) fallenLog(p.x,p.z,rot); else stump(p.x,p.z); GY=0; },0); } }
   if(Math.random()<0.3) brSpot(x0+rand(-3,3),z0+rand(-3,3),null,1);
@@ -25918,7 +25934,7 @@ function brScatter(){
     else if(roll<0.11){ if(brFree(x,z,4.4) && brSiteOK(x,z,4.4)){ const rot=rand(0,TAU); brPlan(x,z,4.4,()=>{ ruin(x,z,rot,rand(6,8),rand(5,7),MAT.stoneLt); GY=0; brSpot(x,z,null,1); },4.8); } }
     else if(roll<0.13){ if(brFree(x,z,7)){ const px=Math.cos(a+1.57)*7, pz=Math.sin(a+1.57)*7; brClaim(x,z,7); BRM.plan.push({x,z,r:0,pad:0,fn:()=>fenceRun(x-px,z-pz,x+px,z+pz)}); } }
     else if(roll<0.66){ if(brFree(x,z,1.4)) brPlan(x,z,1.4,()=>brTree(x,z,b),0); }
-    else if(roll<0.8){ if(brFree(x,z,0.9)) brPlan(x,z,0.9,()=>{ bush(x,z,undefined,b==='farm'?MAT.autumn:undefined); GY=0; },0); }
+    else if(roll<0.8){ if(brFree(x,z,0.9)) brPlan(x,z,0.9,()=>{ bush(x,z,undefined,b==='farm'?brLeafA():undefined); GY=0; },0); }
     else if(brFree(x,z,1.8)) brPlan(x,z,1.8,()=>rock(x,z,rand(0.9,2.6),b==='desert'?MAT.rockSand:undefined),0);
   }
   // utility poles along the spokes out of town
@@ -26025,6 +26041,59 @@ function brCull(force){
   for(const m of BRM.chunks){ const s=m.geometry.boundingSphere; if(!s) continue; const dx=s.center.x-cam.x, dz=s.center.z-cam.z, lim=(m.userData.cullD||F)+s.radius; m.visible=dx*dx+dz*dz<lim*lim; }
 }
 
+/** in the battle royale you can land on any roof: old-town roofs get colliders that follow the slope (the stage version has one small box under the ridge) */
+{ const _or=oldtown_roof; oldtown_roof=function(F,w,d,yE,o){ _or(F,w,d,yE,o); if(!BRM.roofFit) return; const sl=o.pitch||0.55, hw=w/2, hd=d/2;
+    bk_roofSteps((a,y,b,ww,h,dd)=>{ const c=addCollider(F.X(a,b),y,F.Z(a,b),ww,h,dd,F.rot); if(c) c.noNav=1; },hw,hd,yE,hd*sl,0.42,sl,(o.roof||'gable')==='gable'?null:Math.max(0,hw-hd)); }; }
+/** farm houses (edo_roof): the stage version is one flat box 70% of the roof height over the whole house, so you float above the eaves and sink at the ridge. Steps along the slope instead */
+{ const _er=edo_roof; edo_roof=function(F,lx0,lx1,lz0,lz1,E,rise,o){ if(!BRM.roofFit) return _er(F,lx0,lx1,lz0,lz1,E,rise,o);
+    _er(F,lx0,lx1,lz0,lz1,E,rise,Object.assign({},o||{},{col:false}));
+    const ov=o&&o.ov!==undefined?o.ov:0.75, sd=o&&o.side!==undefined?o.side:0.35, hd=(lz1-lz0)/2, xm=(lx0+lx1)/2, zm=(lz0+lz1)/2;
+    bk_roofSteps((a,y,b,ww,h,dd)=>{ const c=F.col(xm+a,y,zm+b,ww,h,dd); if(c) c.noNav=1; },(lx1-lx0)/2+sd-0.15,hd,E,rise,ov,rise/hd,null); }; }
+/* the shut town house (edo_closed) lays its own flat 1.2 m box over the roof: drop it, the steps above replace it */
+{ const _ec=edo_closed; edo_closed=function(F,w,D,o){ if(!BRM.roofFit) return _ec(F,w,D,o); const E=(o&&o.E)||4.9, c0=F.col;
+    F.col=function(ox,y0,oz,ww,h,d,ry){ if(y0===E&&h===1.2) return null; return c0(ox,y0,oz,ww,h,d,ry); }; try{ return _ec(F,w,D,o); } finally { F.col=c0; } }; }
+/** rocks on the island: the stage version has one box clearly smaller than the boulder (you could walk a metre into the big ones). Same shape, same random draws, but two boxes crossed at 45 degrees that follow the outline */
+{ const _rk=rock; rock=function(x,z,s,mat){ if(!BRM.roofFit) return _rk(x,z,s,mat);
+    s=s||rr(0.8,2.0); GY=terrainH(x,z); const sy=s*rr(0.55,0.85), ry=RNG()*TAU, k=rr(0.7,1), tilt=rr(-0.2,0.2);
+    pushShape(mat||MAT.rock,G_DODE,x,sy*0.45,z,s,sy,s*k,ry,tilt);
+    /* the boulder is a 12-sided ball (radius s, s*k, height sy around 0.45*sy): a wide belt up to its shoulder and a smaller cap */
+    const z1=s*k, h1=sy*0.95+0.5;
+    if(s>1.3){ addCollider(x,-0.5,z,s*1.76,h1,z1*0.9,ry); addCollider(x,-0.5,z,s*0.9,h1,z1*1.76,ry); addCollider(x,-0.5,z,s*1.36,h1,z1*1.36,ry); }
+    else addCollider(x,-0.5,z,s*1.56,h1,z1*1.56,ry);
+    addCollider(x,sy*0.95,z,s*1.06,sy*0.3,z1*1.06,ry);
+    GY=0; }; }
+/** what stands on a tower roof, drawn AND solid: the parapet, the plant room, the tank, the mast */
+function brTowerRoof(x,z,w,d,h){ const hw=w/2, hd=d/2, sz=Math.min(w,d), r=Math.random();
+  for(const e of [-1,1]){ addCollider(x,h,z+e*hd,w+0.3,1.0,0.3,0); addCollider(x+e*hw,h,z,0.3,1.0,d-0.3,0); }
+  dt_box(MAT.metal,x,h+1.3,z,sz*0.45,2.6,sz*0.35,0,false); addCollider(x,h,z,sz*0.45,2.6,sz*0.35,0);
+  if(r<0.6){ pushShape(MAT.concrete,G_CYL,x+sz*0.28,h+1.5,z-sz*0.2,1.3,3.0,1.3,0,0,false); addCollider(x+sz*0.28,h,z-sz*0.2,2.3,3.0,2.3,0); }
+  if(r>0.3){ dt_box(MAT.metal,x-sz*0.25,h+5,z+sz*0.15,0.18,10,0.18,0,false); dt_box(MAT.dt_sigR,x-sz*0.25,h+10.1,z+sz*0.15,0.35,0.35,0.35,0,false); addCollider(x-sz*0.25,h,z+sz*0.15,0.2,10,0.2,0); }
+  else dt_box(MAT.dt_sigR,x,h+2.75,z,0.35,0.3,0.35,0,false); }
+/** WHAT YOU SEE IS WHAT YOU STAND ON.  Every drawn surface that faces up, is at least 1.9 m above the ground and has nothing solid under the feet (a roof, a canopy, a deck borrowed from a stage where nobody could get up there)
+    gets a thin solid skin.  Works on the bullet world (VR) so it follows the real triangles; runs before the path grid is made. */
+function brRoofFit(){
+  if(!VR.on) return 0; const P=VR.P, C=VR.C, n=VR.n, S=0.5, cell=new Map(), K=(i,j)=>(i+4096)*8192+(j+4096);
+  for(let t=0;t<n;t++){ if(C[t]!==1) continue; const b=t*9, ax=P[b],ay=P[b+1],az=P[b+2], bx=P[b+3],by=P[b+4],bz=P[b+5], cx=P[b+6],cy=P[b+7],cz=P[b+8];
+    const nx=(by-ay)*(cz-az)-(bz-az)*(cy-ay), ny=(bz-az)*(cx-ax)-(bx-ax)*(cz-az), nz=(bx-ax)*(cy-ay)-(by-ay)*(cx-ax); if(ny<=0 || ny*ny<0.3*(nx*nx+ny*ny+nz*nz)) continue;      /* faces up */
+    if((ay+by+cy)/3-terrainH((ax+bx+cx)/3,(az+bz+cz)/3)<1.9) continue;
+    const i0=Math.ceil(Math.min(ax,bx,cx)/S), i1=Math.floor(Math.max(ax,bx,cx)/S), j0=Math.ceil(Math.min(az,bz,cz)/S), j1=Math.floor(Math.max(az,bz,cz)/S); if(i0>i1||j0>j1) continue;
+    const dd=(bz-cz)*(ax-cx)+(cx-bx)*(az-cz); if(dd>-1e-9&&dd<1e-9) continue;
+    for(let i=i0;i<=i1;i++) for(let j=j0;j<=j1;j++){ const x=i*S, z=j*S, u=((bz-cz)*(x-cx)+(cx-bx)*(z-cz))/dd, v=((cz-az)*(x-cx)+(ax-cx)*(z-cz))/dd, w=1-u-v; if(u<-1e-6||v<-1e-6||w<-1e-6) continue;
+      const y=u*ay+v*by+w*cy; let p=terrainH(x,z), ok=false; const L=colsAt(x,z);
+      for(let q=0;q<L.length;q++){ const k=L[q]; if(k.water||!colOverlapsXZ(k,x,z,0)) continue; if((k.maxy>y-0.3&&k.maxy<y+0.3) || (y>k.miny-0.05&&y<k.maxy)){ ok=true; break; } if(k.maxy<y&&k.maxy>p) p=k.maxy; }
+      if(ok||y-p<0.35) continue;
+      const key=K(i,j); let a=cell.get(key); if(!a) cell.set(key,a=[]); let dup=false; for(let q=0;q<a.length;q++) if(Math.abs(a[q]-y)<0.08){ dup=true; break; } if(!dup) a.push(y); } }
+  const has=(i,j,y)=>{ const a=cell.get(K(i,j)); if(!a) return false; for(let q=0;q<a.length;q++) if(Math.abs(a[q]-y)<0.7) return true; return false; };
+  const keep=[]; for(const [key,a] of cell){ const i=Math.floor(key/8192)-4096, j=key%8192-4096; for(const y of a){ if(!((has(i-1,j,y)||has(i+1,j,y))&&(has(i,j-1,y)||has(i,j+1,y)))) continue;          /* thin strips (sills, beams, rails) stay as they are */
+      keep.push([i,j,Math.round(y/0.2),y]); } }
+  /* join the cells into as few boxes as possible: runs along x at one height band, then equal runs side by side along z */
+  keep.sort((a,b)=>a[1]-b[1]||a[2]-b[2]||a[0]-b[0]); const runs=[];
+  for(let q=0;q<keep.length;){ let e=q, top=keep[q][3]; while(e+1<keep.length&&keep[e+1][1]===keep[q][1]&&keep[e+1][2]===keep[q][2]&&keep[e+1][0]===keep[e][0]+1){ e++; if(keep[e][3]>top) top=keep[e][3]; } runs.push([keep[q][0],keep[e][0],keep[q][2],keep[q][1],keep[q][1],top]); q=e+1; }
+  runs.sort((a,b)=>a[0]-b[0]||a[1]-b[1]||a[2]-b[2]||a[3]-b[3]); let made=0; const g=GY; GY=0;
+  for(let q=0;q<runs.length;){ const r=runs[q]; let e=q; while(e+1<runs.length&&runs[e+1][0]===r[0]&&runs[e+1][1]===r[1]&&runs[e+1][2]===r[2]&&runs[e+1][3]===runs[e][4]+1){ e++; r[4]=runs[e][4]; if(runs[e][5]>r[5]) r[5]=runs[e][5]; }
+    const c=addCollider((r[0]+r[1])/2*S,r[5]-0.14,(r[3]+r[4])/2*S,(r[1]-r[0]+1)*S,0.14,(r[4]-r[3]+1)*S,0); if(c){ c.noNav=1; c.skin=1; } made++; q=e+1; }
+  GY=g; return made;
+}
 function brBuildIsland(seed){
   BUILT_STAGE=-7; _msGen++;
   if(typeof DEMO!=='undefined' && DEMO.active) DEMO.stop(true);
@@ -26032,7 +26101,7 @@ function brBuildIsland(seed){
   MAPVIEWS=null; MAPZONES=[];
   MAP.minx=-BRM.half; MAP.maxx=BRM.half; MAP.minz=-BRM.half; MAP.maxz=BRM.half;
   const R0=Math.random, G0=RNG, rng=mulberry(seed>>>0); Math.random=rng; RNG=rng;
-  BRM.chunks=[]; BRM.cullP=null; BRM.quarry=null; BRM.radio=null;
+  BRM.roofFit=1; BRM.carSkip=0; BRM.chunks=[]; BRM.cullP=null; BRM.quarry=null; BRM.radio=null;
   const T0=performance.now();
   try{
     BRM.placed=[]; BRM.plan=[]; BRM.spots=[]; BRM.pois=[]; BRM.river=[]; BRM.shelves=[]; BRM.doors=[]; BRM.ways=[];
@@ -26120,11 +26189,16 @@ function brBuildIsland(seed){
   brFlushUV(OLDTOWN.B,128); bk_flushAll(); if(typeof DTQ!=='undefined') brFlushUV(DTQ,128); brFlushUV(SIGNB,128,true);
   if(typeof flushSigns==='function') flushSigns();
   BRM.tFlush=performance.now()-T0;
+  /* the bullet / sight world must hold EVERY chunk: build it with all of them shown, and stop the watcher that drops whatever the distance cull hides in the first 25 s */
+  for(const m of BRM.chunks) m.visible=true; BRM.cullP=null;
+  if(typeof vrBuild==='function'){ vrBuild(); VR.watch.length=0; }
+  BRM.roofFit=0;
+  BRM.tVr=performance.now()-T0;
+  buildColliderGrid(); BRM.skins=brRoofFit();
+  BRM.tFit=performance.now()-T0;
   NAV.step=2.4;
   buildNav();
   BRM.tNav=performance.now()-T0;
-  if(typeof vrBuild==='function') vrBuild();
-  BRM.tVr=performance.now()-T0;
   SPAWN.A=[new V3(0,terrainH(0,0),0)]; SPAWN.B=[new V3(20,terrainH(20,0),0)];
   SPAWNSET.A=[]; SPAWNSET.B=[];
   scene.background.setHex(0x9ec6de);
