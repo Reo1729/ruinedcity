@@ -5695,7 +5695,7 @@ function oldtown_inBooks(I){
 function oldtown_inBar(I){
   const M=OLDTOWN.m, F=I.F, y=I.yFl, w=I.w, d=I.d;
   F.solid(-0.4,y,-d/2+0.55,w-2.0,1.1,0.6,M.wood); F.vis(-0.4,y+1.13,-d/2+0.55,w-1.9,0.06,0.75,MAT.woodDark);
-  F.tex(-0.4,y+1.7,-d/2+0.15,w-1.4,1.6,0.2,M.wine,16,1.6); F.vis(-0.4,y+0.8,-d/2+0.15,w-1.4,1.6,0.2,M.wood);
+  F.tex(-0.4,y+1.7,-d/2+0.15,w-1.4,1.6,0.2,M.wine,16,1.6); F.vis(-0.4,y+0.8,-d/2+0.17,w-1.4,1.6,0.24,M.wood);
   for(let k=0;k<3;k++){ F.vis(-1.2+k*0.3,y+1.35,-d/2+0.5,0.05,0.4,0.05,M.brass); }
   for(let k=0;k<4;k++){ const ox=-w/2+1.4+k*0.9; F.shape(G_CYL,M.iron,ox,y+0.38,-d/2+1.3,0.03,0.76,0.03,0); F.shape(G_CYL,M.clothR,ox,y+0.78,-d/2+1.3,0.2,0.06,0.2,0); F.col(ox,y,-d/2+1.3,0.4,0.8,0.4); }
   oldtown_table(F.X(w/2-1.4,d/2-1.3),F.Z(w/2-1.4,d/2-1.3),F.rot,3,y); oldtown_table(F.X(-w/2+1.4,d/2-1.2),F.Z(-w/2+1.4,d/2-1.2),F.rot+0.8,2,y);
@@ -24385,7 +24385,7 @@ function bk_winTrim(F,alongX,c,out,o,yb,t,st){
 function bk_doorTrim(F,alongX,c,out,o,yb,t,st){
   const M=BK.m, tc=st.trim===undefined?0xf0ede6:st.trim, w=o.w, h=o.y1, dp=t+0.1, hg=st.hinge||1;
   const B=(col,a,y,b,L,hh,d,m)=>bk_wbox(F,alongX,c,out,m||M.flat,col,a,y,b,L,hh,d,63,1.4);
-  B(tc,o.at,yb+h+0.045,0,w+0.2,0.09,dp); for(const e of [-1,1]) B(tc,o.at+e*(w/2+0.045),yb+h/2,0,0.09,h,dp);
+  B(tc,o.at,yb+h+0.042,0,w+0.2,0.09,dp); for(const e of [-1,1]) B(tc,o.at+e*(w/2+0.042),yb+h/2,0,0.09,h,dp);   // v6.8: 3 mm proud of the wall ends (in the same plane they flickered)
   if(!st.plain && w<=1.5){ const lc=st.leaf===undefined?pick([0x7a4a2c,0x3f5f7a,0x8c3a30,0x3f6a4c,0x2f3a44,0xe6e2d8]):st.leaf, a=o.at+hg*(w/2+0.1+w/2);
     B(lc,a,yb+h/2,t/2+0.045,w-0.06,h-0.04,0.05); B(0x2a2a2a,a-hg*(w/2-0.14),yb+1.02,t/2+0.085,0.05,0.14,0.04,M.metal);
     B(Math.max(0,lc-0x101010),a,yb+h*0.72,t/2+0.074,w-0.34,h*0.3,0.012); B(Math.max(0,lc-0x101010),a,yb+h*0.28,t/2+0.074,w-0.34,h*0.34,0.012); }
@@ -25546,7 +25546,7 @@ function brForest(R){
   brPlan(c.x,c.z,13.5,()=>{ const g=terrainH(c.x,c.z), TT=[[20,0,1.8],[15,1.8,3.6],[10,3.6,5.4]], S1=MAT.ruin_stone||MAT.stoneLt, S2=MAT.ruin_stoneLt||MAT.stoneLt, SD=MAT.ruin_stoneDk||MAT.stone||MAT.stoneLt, MOSS=MAT.sweep_wood_moss||MAT.leaf2;
     withGY(g,()=>{
       TT.forEach(([w,y0,y1],k)=>{ box(c.x,y0,c.z,w,y1-y0,w,k%2?S1:S2,true,0);
-        pushBox(SD,c.x,y1-0.1,c.z,w+0.16,0.2,w+0.16,0,0,0,false); pushBox(SD,c.x,y0+0.25,c.z,w+0.1,0.5,w+0.1,0,0,0,false);
+        pushBox(SD,c.x,y1-0.11,c.z,w+0.16,0.19,w+0.16,0,0,0,false);   /* v6.8: top 1 cm under the step top (same height made it flicker in stripes) */ pushBox(SD,c.x,y0+0.25,c.z,w+0.1,0.5,w+0.1,0,0,0,false);
         for(let i=0;i<6;i++){ const d=w/2-0.8, sx=Math.random()<0.5?-1:1, t=rand(-d,d); if(Math.random()<0.5) pushBox(MOSS,c.x+sx*d,y1+0.03,c.z+t,rand(0.8,1.5),0.05,rand(1,2.6),0,0,0,false); else pushBox(MOSS,c.x+t,y1+0.03,c.z+sx*d,rand(1,2.6),0.05,rand(0.8,1.5),0,0,0,false); } });
       ruin_mass(c.x-4.6,c.z-2.7,c.x-1.6,c.z+2.7,8.9,7,['n','s','w','e'],5.4); ruin_mass(c.x+1.6,c.z-2.7,c.x+4.6,c.z+2.7,8.9,11,['n','s','w','e'],5.4);
       box(c.x,7.9,c.z,3.4,0.7,5.0,SD,true,0);
@@ -25674,7 +25674,7 @@ function brOldTown(R){
   brPlan(c.x,c.z,4,()=>{ onGround(c.x,c.z,()=>paving(c.x,c.z,30,30,MAT.tile)); oldtown_fountain(c.x,c.z); brSpot(c.x+3.6,c.z,null,1); GY=0;
     for(let i=0;i<4;i++){ const a=i/4*TAU+0.4, x=c.x+Math.cos(a)*10.5, z=c.z+Math.sin(a)*10.5; oldtown_lampPost(x,z); }
     for(let i=0;i<3;i++){ const a=i/3*TAU+1.2, x=c.x+Math.cos(a)*7.2, z=c.z+Math.sin(a)*7.2; oldtown_table(x,z,a,2); oldtown_parasol(x,z,cloth()); }
-    for(let i=0;i<2;i++){ const a=i*Math.PI+2.4, x=c.x+Math.cos(a)*12.5, z=c.z+Math.sin(a)*12.5; oldtown_stall(x,z,brTan(a),cloth(),M.cloth,pick([[M.flowerR,MAT.hazard,M.leaf],[M.bread,M.flowerP,MAT.cloth2]])); oldtown_bench(c.x+Math.cos(a+0.6)*9,c.z+Math.sin(a+0.6)*9,a); }
+    for(let i=0;i<2;i++){ const a=i?0.9:2.4, x=c.x+Math.cos(a)*12.5, z=c.z+Math.sin(a)*12.5; oldtown_stall(x,z,brTan(a),cloth(),M.cloth,pick([[M.flowerR,MAT.hazard,M.leaf],[M.bread,M.flowerP,MAT.cloth2]])); oldtown_bench(c.x+Math.cos(a+0.6)*9,c.z+Math.sin(a+0.6)*9,a); }
     for(let i=0;i<3;i++){ const a=i/3*TAU, b=a+Math.PI*0.66; oldtown_bunting(c.x+Math.cos(a)*15,c.z+Math.sin(a)*15,c.x+Math.cos(b)*15,c.z+Math.sin(b)*15,terrainH(c.x,c.z)+5.2); }
     GY=0; },0);
   // the bell tower
@@ -25737,7 +25737,7 @@ function brLighthouse(a){
 function brQuarry(x0,z0){
   BRM.pois.push({n:'石切り場',x:x0,z:z0});
   brClaim(x0,z0,20); BRM.quarry={x:x0,z:z0}; brShelf(x0,z0,16,10,undefined,{lift:-5.5});
-  for(let k=0;k<3;k++){ const a=k/3*TAU+0.4, x=x0+Math.cos(a)*11, z=z0+Math.sin(a)*11; BRM.plan.push({x,z,r:0,pad:0,fn:()=>{ onGround(x,z,()=>rubblePile(x,z,3,2.4)); }}); }
+  for(let k=0;k<3;k++){ const a=k/3*TAU+2.8, x=x0+Math.cos(a)*13.5, z=z0+Math.sin(a)*13.5; BRM.plan.push({x,z,r:0,pad:0,fn:()=>{ onGround(x,z,()=>rubblePile(x,z,3,2.4)); }}); }   // v6.7: clear of the two containers (one pile cut into a container)
   for(let k=0;k<2;k++){ const a=k*Math.PI+1.2, x=x0+Math.cos(a)*6.5, z=z0+Math.sin(a)*6.5, rot=-a; BRM.plan.push({x,z,r:0,pad:0,fn:()=>{ onGround(x,z,()=>container(x,z,rot,pick(CARGO))); brSpot(x+lx_(0,2,rot),z+lz_(0,2,rot),null,2); }}); }
   BRM.plan.push({x:x0,z:z0,r:0,pad:0,fn:()=>{ onGround(x0+3,z0-3,()=>truck(x0+3,z0-3,0.6)); brSpot(x0-2,z0+1,null,1); for(let k=0;k<8;k++){ const a=rand(0,TAU), d=rand(15,20); rock(x0+Math.cos(a)*d,z0+Math.sin(a)*d,rand(1.4,3)); } }});
   { const p=brTry(x0+28,z0,8,4.6); if(p){ const rot=rand(0,TAU); brPlan(p.x,p.z,4.6,()=>{ wood_shed(p.x,p.z,rot); GY=0; brSpot(p.x,p.z,null,2); },5); } }
@@ -26178,7 +26178,7 @@ function brBuildIsland(seed){
     brTerrainFinish();
     BRM.tTerrain=performance.now()-T0;
     // 3) build the structures on the finished ground
-    for(const P of BRM.plan){ GY=0; P.fn(); GY=0; }
+    for(const P of BRM.plan){ GY=0; BRM.curP=P; P.fn(); GY=0; } BRM.curP=null;   // curP: which planned piece is being built (the overlap check in the tests)
     brBridgeBuild(); GY=0;
     BRM.tBuild=performance.now()-T0;
   } finally { Math.random=R0; RNG=G0; GY=0; }
@@ -28837,6 +28837,10 @@ function v67Keep(bot,prev,memory){
     try{ return _f.call(this,dt,ey,ep); }
     finally{ this.ai.range=ar; if(this.hu_inUntil===0 && hu>now) this.hu_inUntil=hu;
       if(this.rest>0 && !(r0>0) && w.auto) this.rest*=d<28?0.35:0.7; } }; }
+
+/* v6.8 — faces that lie in the same plane as another face flicker ("z-fighting").
+   The Edo side walls (boards) overlap the ends of the front and back walls at every house corner: the boards always give way. */
+if(typeof MAT!=='undefined' && MAT.edo_boards){ MAT.edo_boards.polygonOffset=true; MAT.edo_boards.polygonOffsetFactor=1; MAT.edo_boards.polygonOffsetUnits=2; }
 
 /** the room's battle royale: seats grouped by team number; anyone not in a numbered team is placed automatically */
 function netRenderBR(mem,r,host){
