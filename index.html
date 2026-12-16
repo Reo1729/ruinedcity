@@ -26051,7 +26051,11 @@ function brCull(force){
     bk_roofSteps((a,y,b,ww,h,dd)=>{ const c=F.col(xm+a,y,zm+b,ww,h,dd); if(c) c.noNav=1; },(lx1-lx0)/2+sd-0.15,hd,E,rise,ov,rise/hd,null); }; }
 /* the shut town house (edo_closed) lays its own flat 1.2 m box over the roof: drop it, the steps above replace it */
 { const _ec=edo_closed; edo_closed=function(F,w,D,o){ if(!BRM.roofFit) return _ec(F,w,D,o); const E=(o&&o.E)||4.9, c0=F.col;
-    F.col=function(ox,y0,oz,ww,h,d,ry){ if(y0===E&&h===1.2) return null; return c0(ox,y0,oz,ww,h,d,ry); }; try{ return _ec(F,w,D,o); } finally { F.col=c0; } }; }
+    F.col=function(ox,y0,oz,ww,h,d,ry){ if(y0===E&&h===1.2) return null; return c0(ox,y0,oz,ww,h,d,ry); }; let r; try{ r=_ec(F,w,D,o); } finally { F.col=c0; }
+    // v6.7: on the island it stands free, so both side faces are dressed (the stage version only dresses the face on a street: you saw into the solid block)
+    const hw=w/2, H1=3.2; for(const s of [-1,1]){ if(o&&o.side===s) continue; const x=s*hw; F.uv(MAT.edo_boards,x+s*0.05,E/2,D/2,0.1,E,D-0.1,[s>0?0:1],2.0); F.vis(x+s*0.11,H1+0.04,D/2,0.08,0.14,D,MAT.edo_beam);
+      for(const z of [0.12,D-0.12]) F.vis(x+s*0.08,E/2,z,0.12,E,0.18,MAT.edo_beam); }
+    return r; }; }
 /** rocks on the island: the stage version has one box clearly smaller than the boulder (you could walk a metre into the big ones). Same shape, same random draws, but two boxes crossed at 45 degrees that follow the outline */
 { const _rk=rock; rock=function(x,z,s,mat){ if(!BRM.roofFit) return _rk(x,z,s,mat);
     s=s||rr(0.8,2.0); GY=terrainH(x,z); const sy=s*rr(0.55,0.85), ry=RNG()*TAU, k=rr(0.7,1), tilt=rr(-0.2,0.2);
@@ -26401,7 +26405,8 @@ function brScatterTick(force){
     const ti=izT*TERRAIN.w+ixT; if(TERRAIN.tint && TERRAIN.tint[ti]>0.2) continue;                 // dirt paths stay bare
     const sl=Math.abs(terrainH(x+0.6,z)-h)+Math.abs(terrainH(x,z+0.6)-h); if(sl>0.5) continue;
     if(brCoast(Math.atan2(z,x))-Math.hypot(x,z)<16 && h<2.8 && rr()<0.85) continue;               // the beach: only a few dune tufts
-    if(ai_rayLen(x,h+1.5,z,0,-1,0,1.6)<1.47) continue;                                              // something is drawn over the ground here: a road, a floor, a slab
+    if(ai_rayLen(x,h+1.5,z,0,-1,0,1.6)<1.47) continue;
+    if(ai_rayLen(x,h+0.25,z,0,1,0,9)<8.9) continue;                                                  // v6.7: under a roof (an earthen floor indoors, a shed): no grass                                              // something is drawn over the ground here: a road, a floor, a slab
     const kind=rr();
     if(kind<0.13 && np<1400){ const s=0.1+rr()*0.22; E.set(0,rr()*6.28,0); Q.setFromEuler(E); S.set(s*(0.8+rr()*0.5),s,s*(0.8+rr()*0.5)); T.set(x,h-0.03,z); M4.compose(T,Q,S); BRG.peb.setMatrixAt(np,M4);
       C.setHex(K.p).multiplyScalar(0.8+rr()*0.35); BRG.peb.setColorAt(np,C); np++; continue; }
@@ -28746,6 +28751,92 @@ function kbPaint(){ document.querySelectorAll('#keyCfg button').forEach(b=>{ b.t
   for(const p of ['head','chest','legs','feet']) add(p,3,BR_GRADE_COL[3],BR_PARTS[p],p==='feet'?'移動が速くなる':BR_PART_HIT[p]+'へのダメージを軽減');
   list.innerHTML=h;
 })();
+
+/* ===== v6.7: Edo village fixes (battle royale) + CPUs that fire at what they see ===== */
+/* Edo signs and noren: the stage's F.quad put the top edge's z on the wrong side (z-rz / z+rz swapped). On the stage every
+   frame is square to the axes, so rz is 0 and nothing showed; on the island the shops face the green at any angle and every
+   board, noren and strip sign lay tilted like a ramp. Same quad, corners fixed. */
+{ const _F=edo_F; edo_F=function(cx,cz,rot,s){ const F=_F(cx,cz,rot,s);
+    F.quad=function(mat,ox,y,oz,w,h,ry,r){ const R=F.R(ry), rx=Math.cos(R)*w/2, rz=-Math.sin(R)*w/2, x=F.X(ox,oz), z=F.Z(ox,oz);
+      edo_poly(mat,[[x-rx,y-h/2,z-rz],[x+rx,y-h/2,z+rz],[x+rx,y+h/2,z+rz],[x-rx,y+h/2,z-rz]],[[r[0],r[1]],[r[2],r[1]],[r[2],r[3]],[r[0],r[3]]]); };
+    return F; }; }
+/* Edo through-houses with a court (inn, cloth shop): on the stage the side walls are party walls shared with the next house,
+   so they run the whole depth at the front house's full height. Standing alone on the island they rose as two 7 m fins on
+   both sides of the low back house. In the battle royale: full height over the front house, a 2.6 m garden wall with a
+   coping along the court, the back house's eave height over the back house. */
+{ const _eh=edo_house; edo_house=function(F,w,D,o){ if(!BRM.roofFit||!o||!o.court||(o.sideDoor&&o.sideDoor.length)) return _eh(F,w,D,o);
+    const hw=w/2, fz1=o.court[0], bz0=o.court[1], EB=o.EB||4.1, wr=edo_wallRun, sideM=o.sideM||MAT.edo_boards;
+    edo_wallRun=function(F2,ax,az,bx,bz,h,t,mat,ops,tile,y0,cm){
+      if(F2===F&&ax===bx&&Math.abs(Math.abs(ax)-(hw-0.1))<1e-6&&Math.abs(az-0.02)<1e-6&&Math.abs(bz-(D-0.02))<1e-6&&!(ops&&ops.length)&&!y0){
+        wr(F2,ax,0.02,ax,fz1,h,t,mat,[],tile);
+        wr(F2,ax,fz1,ax,bz0,2.6,t,mat,[],tile); F.vis(ax,2.66,(fz1+bz0)/2,t+0.16,0.12,bz0-fz1,MAT.edo_beam);
+        wr(F2,ax,bz0,ax,D-0.02,EB-0.012,t,mat,[],tile); return; }
+      return wr(F2,ax,az,bx,bz,h,t,mat,ops,tile,y0,cm); };
+    try{ return _eh(F,w,D,o); } finally { edo_wallRun=wr; } }; }
+
+/* ---------- CPUs fire at what they can see ----------
+   Measured before the fix (open meadow, LV10 神, enemy standing in plain view): an AR at 12 m fired 4 rounds in 4 s, an SMG
+   at 50 m never fired and walked off to loot. The causes:
+   1. sight was two points stacked on one vertical line (chest, head): a tree trunk or a post 15 cm wide between them hid the
+      whole man, the CPU dropped the target, turned to its loot and lost the fight for seconds
+   2. the battle royale only started a fight inside a "pick fights" distance (SMG ~34 m, AR ~60 m) even with the enemy in view
+   3. a strong CPU refused to shoot past 1.35x the gun's effective range, and bursts were short with rests between them
+   4. it kept healing with an enemy in front of it, and the hide half of a peek blocked fire even when it failed to hide */
+const _v67a=new THREE.Vector3(), _v67b=new THREE.Vector3();
+/** shoulders and hips: a body half behind a post or a trunk is still a body */
+function v67See(bot,e){
+  const eye=bot.eyePos(_v67a); e.chestPos(_v67b);
+  const dx=_v67b.x-eye.x, dz=_v67b.z-eye.z, L=Math.hypot(dx,dz)||1, px=-dz/L*0.3, pz=dx/L*0.3, cx=_v67b.x, cy=_v67b.y, cz=_v67b.z;
+  for(const [ox,oy,oz] of [[px,0.05,pz],[-px,0.05,pz*-1],[0,-0.42,0]]){ _v67b.set(cx+ox,cy+oy,cz+oz); if(eyeSees(eye,_v67b)) return true; }
+  return false;
+}
+function v67Keep(bot,prev,memory){
+  if(bot.target||!prev||!prev.alive||prev.spectator||prev.team===bot.team) return false;
+  const d=bot.pos.distanceTo(prev.pos);
+  if(d<bot.skill.viewRange*1.6 && v67See(bot,prev)){ bot.target=prev; bot.visible=true; bot.seenT=0; bot.hasInfo=true; bot.lastKnown.copy(prev.pos); bot.v67blind=false; return true; }
+  // a moment out of sight behind something thin: keep the crosshair on him (no shots till he shows again)
+  if(memory && bot.seenT<0.7 && d<70){ bot.target=prev; bot.visible=false; bot.v67blind=true; return true; }
+  return false;
+}
+{ const _s=Bot.prototype.sense; Bot.prototype.sense=function(dt){ const prev=this.target; const r=_s.call(this,dt); this.v67blind=false; if(!this.target) v67Keep(this,prev,false); return r; }; }
+{ const _s=BRBot.prototype.brSense; BRBot.prototype.brSense=function(){ const prev=this.target; const r=_s.apply(this,arguments); this.v67blind=false; if(!this.target) v67Keep(this,prev,true); return r; }; }
+
+/* the battle royale: an armed CPU with an enemy in view inside its gun's range fights (all strengths; the weak ones are
+   simply slower and less accurate), and stops healing to do it unless the heal is nearly done */
+{ const _t=BRBot.prototype.brThink; BRBot.prototype.brThink=function(){
+    const vb=this.visible; if(this.v67blind && this.state==='fight') this.visible=true;
+    let r; try{ r=_t.apply(this,arguments); } finally{ this.visible=vb; }
+    const t=this.target;
+    if(t && t.alive && (this.visible||this.v67blind) && this.armedNow && this.state!=='flee'){
+      const d=this.pos.distanceTo(t.pos), st=ROY.st, burning=Math.hypot(this.pos.x-st.cx,this.pos.z-st.cz)>st.r;
+      if(this.state!=='fight' && d<Math.min(this.weapon.range*0.8,this.skill.viewRange*1.15) && !(burning && this.hp<45)){
+        const want=this.brBestWeapon(d); if(want && want!==this.weapon.id && this.swapT<=0 && this.mag<=0){ this.brSyncAmmo(); this.brEquip(want); }
+        this.state='fight'; }
+      if(this.state==='fight' && this.brUse){ const C=BR_CONS[this.brUse.k]; if(!(C && this.brUse.t>=C.t*0.75 && d>22)) this.brUse=null; }
+    }
+    // he just ducked out of sight: keep after him (peek, push), do not wander off to loot that is not at our feet
+    if(this.state==='loot' && this.armedNow && this.hasInfo && this.seenT<3.5 && this.lootIt && Math.hypot(this.lootIt.pos.x-this.pos.x,this.lootIt.pos.z-this.pos.z)>4) this.state='hunt';
+    return r; }; }
+{ const _f=BRBot.prototype.tryFire; BRBot.prototype.tryFire=function(dt,ey,ep){ if(this.v67blind) return; return _f.call(this,dt,ey,ep); }; }
+
+/* firing (every mode): hold the trigger. A whole magazine up close, long bursts at mid range, short ones far out; the
+   crosshair only has to be on the body (not on one point of it); no refusing to shoot past the effective range;
+   the hide half of a peek only holds fire for its first moment (if he is still in view he did not get behind anything) */
+{ const _f=Bot.prototype.tryFire; Bot.prototype.tryFire=function(dt,ey,ep){
+    const t=this.target, w=this.weapon;
+    if(!t||!t.alive||!w||!this.ai) return _f.call(this,dt,ey,ep);
+    const d=this.pos.distanceTo(t.pos), now=GAME.time;
+    const tol=(0.008+d*0.0003+this.skill.errBase*0.3)*ai_k(this.tl,1.5,1,0.9), body=0.24/Math.max(d,1);
+    if(body>tol){ const k=tol/body; ey*=k; ep*=k; }
+    if(this.burst<=0 && w.auto && this.reactT<=0 && this.rest<=0){
+      this.burst = d<28 ? w.mag : d<50 ? randi(8,14) : randi(3,5)+Math.round(3*this.tl); this.ai_burstN=0; }
+    const hu=this.hu_inUntil||0, early=this.hu_ph==='hide' ? (this.hu_phT>this.hu_hideLen-0.45) : (this.hu_back||0)-now>0.4;
+    if(hu>now && !early && this.visible) this.hu_inUntil=0;
+    const ar=this.ai.range; if(ar>0.5) this.ai.range=0.5;
+    const r0=this.rest;
+    try{ return _f.call(this,dt,ey,ep); }
+    finally{ this.ai.range=ar; if(this.hu_inUntil===0 && hu>now) this.hu_inUntil=hu;
+      if(this.rest>0 && !(r0>0) && w.auto) this.rest*=d<28?0.35:0.7; } }; }
 
 /** the room's battle royale: seats grouped by team number; anyone not in a numbered team is placed automatically */
 function netRenderBR(mem,r,host){
