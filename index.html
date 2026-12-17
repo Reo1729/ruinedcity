@@ -2272,7 +2272,58 @@ const Audio3D = (()=>{
     else if(s%2===1) bPluck(t,N(ch[[0,1,2,1][(s>>1)&3]]+36),0.026,{pump:true});
   });
 
-  const BGM={ match, tournament, final, br, brfinal };
+  // ===== v7.2 裏バトル: secret boss. E phrygian dominant, 176 BPM, distorted gallop riff, choir, double kick.
+  //       4-bar intro, then a 32-bar loop: A (riff) 16 / breakdown 4 / build 4 / drop 8 =====
+  const URA_R=[0,0,12,0, 0,1,0,0, 0,0,12,0, 3,0,6,5];                                                 // 16th gallop over E
+  const URA_P=[[0,4,7],[1,4,8],[0,3,6],[1,5,8],[0,4,7],[-2,1,5],[1,4,8],[-1,3,6]];                        // E F Edim Fm E D F D#dim
+  const URA_H=mel([[0,12,2],[2,13,2],[4,16,2],[6,13,2],[8,12,4],[12,19,2],[14,20,2],[16,19,3],[19,16,3],[22,13,2],[24,12,4],[28,10,2],[30,13,2],
+    [32,24,2],[34,25,2],[36,24,2],[38,22,2],[40,20,2],[42,19,2],[44,16,4],[48,17,2],[50,16,2],[52,13,2],[54,12,2],[56,13,4],[60,7,4]]);
+  function bDist(t,f,dur,gain){ bVoice(t,[f,f*1.01,f*0.5],{type:'square',g:gain*0.5,hold:dur*0.6,rel:dur*0.4+0.02,cut:2600,cutEnd:500,cutT:dur,q:6,pump:true});
+    bVoice(t,[f*0.5],{type:'sawtooth',g:gain*0.6,hold:dur*0.6,rel:dur*0.4+0.02,cut:700,q:2,pump:true}); }
+  const ura=track(176,0.165,(i,t,spb)=>{
+    const root=41.2, bb=i>>4, s=i&15, bl=spb*16, N=n=>ft(root,n);
+    if(bb<4){                                                                                          // intro: hits, choir, bells, a riser into the riff
+      const ch=URA_P[bb];
+      if(s===0){ bImpact(t,N(12),0.95); bCrash(t,0.13); bChoir(t,ch.map(n=>N(n+24)),bl,0.09); bPad(t,ch.map(n=>N(n+12)),bl,0.04,800); }
+      if(s===8&&bb<3) bImpact(t,N(13),0.5);
+      if(s%4===2) bBell(t,N(48+[0,6,1,7][bb]+(s>8?12:0)),0.05);
+      if(bb>=2&&s%2===0) bDist(t,N(12+(s%8===6?1:0)),spb*0.9,0.16);
+      if(bb===3&&s>=4) bSnare(t,0.05+(s-4)*0.022,0.35);
+      if(bb===2&&s===0) bRiser(t,bl*2,0.15);
+      return;
+    }
+    const bar=(bb-4)%32, ch=URA_P[bar%8], sec=bar<16?'A':bar<20?'brk':bar<24?'build':'drop';
+    if(s===0&&(bar===0||bar===24||(sec!=='brk'&&bar%8===0))){ bCrash(t,0.15); bImpact(t,N(12),bar===24?0.95:0.6); }
+    if(sec==='brk'){                                                                                     // half time: heartbeat kick, choir, bells - the calm before it
+      if(s===0){ bChoir(t,ch.map(n=>N(n+24)),bl,0.1); bPad(t,ch.map(n=>N(n+12)),bl,0.05,900); bBass(t,N(ch[0]+12),bl*0.9,0.16,280,false); }
+      if(s===0||s===3) bKick(t,s?0.55:0.8);
+      if(s===8) bSnare(t,0.2,0.9);
+      if(s%4===2) bBell(t,N(36+ch[(s>>2)%3]+12),0.04);
+      return;
+    }
+    if(sec==='build'){
+      const k=bar-20;
+      if(s===0&&k===0) bRiser(t,bl*4,0.16);
+      if(s%(k<2?4:2)===0) bKick(t,0.85);
+      bSnare(t,(k<2?(s%4===0?0.12:0):(k<3?(s%2===0?0.1:0):0.06+s*0.008))+0.0001,0.4);
+      if(s%2===0) bDist(t,N(12+ch[0]),spb*0.9,0.13+k*0.02);
+      if(s===0) bChoir(t,ch.map(n=>N(n+24)),bl,0.08);
+      return;
+    }
+    // A and drop: double kick on every 8th (16ths in the drop), snare on 2 and 4, gallop riff, stabs; lead melody in the drop
+    const drop=sec==='drop';
+    if(s%2===0 || (drop && s%4!==0 && Math.random()<0.6)) bKick(t,s%4===0?0.95:0.6);
+    if(s===4||s===12){ bSnare(t,0.26,0.5); bClap(t,0.12); }
+    bHat(t,s%2?0.03:0.055,s%8===6);
+    const r=URA_R[s]; bDist(t,N(12+ch[0]+r),spb*0.85,r===0?0.2:0.16);
+    if(s===0||s===6||s===10) bStab(t,ch.map(n=>N(n+24)),0.03,0.12);
+    if(s===0&&bar%2===0) bChoir(t,ch.map(n=>N(n+24)),bl*2,drop?0.075:0.055);
+    if(drop){ const h=URA_H.get((bar%4)*16+s); if(h) bLead(t,N(h[0]+36),h[1]*spb,0.06,{cut:5200,cutEnd:2200}); if(s%4===3) bPluck(t,N(ch[(s>>2)%3]+48),0.025,{pump:true}); }
+    else if(s%4===2) bBell(t,N(48+ch[(s>>2)%3]),0.03);
+    if(bar%8===7&&s>=12) bTom(t,[170,140,115,92][s-12],0.42);
+  });
+
+  const BGM={ match, tournament, final, br, brfinal, ura };
   /** test only: render a track offline and measure it ({rms, peak} in dBFS after the mix bus) */
   async function bgmRenderTest(name,secs){
     const OAC=window.OfflineAudioContext||window.webkitOfflineAudioContext, sr=44100; const keep=[ctx,bgmGain,bgmVerb,bgmDly,bgmPump,bgmDry,bgmSpb,bgmPumpT];
@@ -29405,6 +29456,433 @@ function v71Spiral(G,y0,H,o){
     out.push(W(1.82,0.3,y0+H),W(1.82,-0.75,y0+H)); BRM.ways.push(out); }
   (BK.spirals||(BK.spirals=[])).push({G,y0,H,n,cx,cz,R});
 }
+
+/* ===== v7.2: 裏バトル (secret battle) =====
+   (tools/v72.js, appended by br_apply.js after v71.js)
+   Press SPACE 15 times fast on the title menu -> a glitch / cinematic "超裏ステージ" intro -> 1 vs 1 quick match on a random
+   stage against Ω-NULL, a strength-100 CPU that plays by perfect information instead of like a human:
+   it always knows where you are, appears behind you, shoots you from places you cannot see, decoys you with fake footsteps,
+   dodges the instant you aim at it - and toys with you before it finishes you. */
+
+const URA={n:0,last:0,busy:false,ac:null,bot:null,roundT:0,exec:false,hbT:0,cine:null,arming:false};
+const URA_NAME='Ω-NULL';
+const _ua=new THREE.Vector3(), _ub=new THREE.Vector3(), _uc=new THREE.Vector3(), _ud=new THREE.Vector3(), _ue=new THREE.Vector3();
+
+/* ---------------- sound effects (own little synth, so they play over a stopped BGM) ---------------- */
+const URA_SFX={
+  ctx(){ if(!URA.ac){ try{ URA.ac=new (window.AudioContext||window.webkitAudioContext)(); URA.out=URA.ac.createGain(); URA.out.gain.value=0.9;
+      const comp=URA.ac.createDynamicsCompressor(); comp.threshold.value=-14; comp.ratio.value=4; URA.out.connect(comp); comp.connect(URA.ac.destination);
+      const n=URA.ac.sampleRate*2, b=URA.ac.createBuffer(1,n,URA.ac.sampleRate), d=b.getChannelData(0); for(let i=0;i<n;i++) d[i]=Math.random()*2-1; URA.nb=b; }catch(e){ return null; } }
+    if(URA.ac.state==='suspended') URA.ac.resume(); return URA.ac; },
+  vol(){ try{ return (typeof SET!=='undefined'&&SET.vol!==undefined)?SET.vol:1; }catch(e){ return 1; } },
+  pan(node,p){ const ac=URA.ac; if(!p||!ac.createStereoPanner) return node; const s=ac.createStereoPanner(); s.pan.value=clamp(p,-1,1); node.connect(s); return s; },
+  osc(type,f0,f1,dur,g,t,pan){ const ac=this.ctx(); if(!ac) return; t=t||ac.currentTime; const o=ac.createOscillator(), G=ac.createGain(); o.type=type; o.frequency.setValueAtTime(f0,t); if(f1) o.frequency.exponentialRampToValueAtTime(Math.max(20,f1),t+dur);
+    G.gain.setValueAtTime(0.0001,t); G.gain.linearRampToValueAtTime(g,t+0.01); G.gain.exponentialRampToValueAtTime(0.0005,t+dur); o.connect(G); this.pan(G,pan).connect(URA.out); o.start(t); o.stop(t+dur+0.05); },
+  noise(dur,g,f0,f1,type,t,pan,q){ const ac=this.ctx(); if(!ac) return; t=t||ac.currentTime; const s=ac.createBufferSource(); s.buffer=URA.nb; s.loop=true; const f=ac.createBiquadFilter(); f.type=type||'bandpass'; f.Q.value=q||0.8;
+    f.frequency.setValueAtTime(f0,t); if(f1) f.frequency.exponentialRampToValueAtTime(Math.max(40,f1),t+dur); const G=ac.createGain(); G.gain.setValueAtTime(g,t); G.gain.exponentialRampToValueAtTime(0.0005,t+dur);
+    s.connect(f); f.connect(G); this.pan(G,pan).connect(URA.out); s.start(t,Math.random()); s.stop(t+dur+0.05); },
+  tick(k){ const g=0.05+k*0.012; this.osc('square',900-k*40,300-k*12,0.06,g*this.vol()); if(k>8) this.noise(0.08,g*0.8,3000-k*120,800,'bandpass'); },
+  boom(g){ g=(g||1)*this.vol(); this.osc('sine',120,28,1.8,0.9*g); this.osc('sawtooth',60,24,1.2,0.25*g); this.noise(1.6,0.5*g,2400,90,'lowpass'); },
+  glitch(){ const v=this.vol(); for(let i=0;i<4;i++){ const t=URA.ac?URA.ac.currentTime+i*0.035:0; this.osc('square',rand(80,2400),rand(60,3000),0.04,0.07*v,t); this.noise(0.03,0.12*v,rand(500,6000),null,'bandpass',t,rand(-0.8,0.8),4); } },
+  beat(g){ g=(g||1)*this.vol(); const ac=this.ctx(); if(!ac) return; const t=ac.currentTime; this.osc('sine',70,38,0.28,0.75*g,t); this.osc('sine',62,34,0.3,0.6*g,t+0.24); },
+  blip(){ this.osc('square',1600+rand(-200,200),null,0.025,0.03*this.vol()); },
+  riser(dur){ const ac=this.ctx(); if(!ac) return; const t=ac.currentTime, v=this.vol(); const s=ac.createBufferSource(); s.buffer=URA.nb; s.loop=true; const f=ac.createBiquadFilter(); f.type='bandpass'; f.Q.value=3; f.frequency.setValueAtTime(300,t); f.frequency.exponentialRampToValueAtTime(9000,t+dur);
+    const G=ac.createGain(); G.gain.setValueAtTime(0.0001,t); G.gain.exponentialRampToValueAtTime(0.35*v,t+dur); G.gain.linearRampToValueAtTime(0.0001,t+dur+0.05); s.connect(f); f.connect(G); G.connect(URA.out); s.start(t); s.stop(t+dur+0.1);
+    this.osc('sawtooth',55,440,dur,0.12*v,t); },
+  stab(){ const v=this.vol(); for(const f of [82.4,87.3,116.5,174.6]) this.osc('sawtooth',f,f*0.97,1.4,0.11*v); this.noise(0.8,0.25*v,6000,1500,'highpass'); this.boom(0.7); },
+  whoosh(pan,g){ g=(g||0.5)*this.vol(); this.noise(0.55,0.22*g,180,2600,'bandpass',0,pan,2.5); this.osc('sine',220,55,0.5,0.08*g,0,pan); },
+  thump(g){ g=g*this.vol(); this.osc('sine',58,34,0.22,0.55*g); this.osc('sine',52,30,0.24,0.42*g,URA.ac?URA.ac.currentTime+0.2:0); }
+};
+
+/* ---------------- the trigger: 15 fast presses of SPACE on the title menu ---------------- */
+function uraMenuOpen(){ return GAME.phase==='menu' && !$('menu').classList.contains('hide') && !URA.busy && !$('brief').classList.contains('on') && !(typeof NET!=='undefined'&&NET.match); }
+function uraBuild(k){
+  let v=document.getElementById('uraBuild'); if(!v){ v=document.createElement('div'); v.id='uraBuild'; document.body.appendChild(v); }
+  const a=clamp((k-5)/10,0,1); v.style.opacity=a; document.body.style.setProperty('--uraK',a);
+  document.body.classList.toggle('uraShake',k>=8);
+  clearTimeout(URA.fadeTO); URA.fadeTO=setTimeout(()=>{ v.style.opacity=0; document.body.classList.remove('uraShake'); },600);
+}
+addEventListener('keydown',e=>{
+  if(!(e.code==='Space'||e.key===' ') || e.repeat) return;
+  if(e.target && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
+  if(!uraMenuOpen()) { URA.n=0; return; }
+  e.preventDefault();
+  const now=performance.now(); URA.n=(now-URA.last<340)?URA.n+1:1; URA.last=now;
+  if(URA.n>=5) URA_SFX.tick(URA.n-5);
+  uraBuild(URA.n);
+  if(URA.n>=15){ URA.n=0; uraBegin(); }
+},true);
+
+/* ---------------- the cinematic ---------------- */
+const URA_CSS=`
+#uraBuild{position:fixed;inset:0;pointer-events:none;z-index:9000;opacity:0;transition:opacity .25s;background:radial-gradient(ellipse at center,transparent 35%,rgba(160,0,10,.55) 100%);mix-blend-mode:multiply}
+body.uraShake #menu{animation:uraShk .09s infinite}
+@keyframes uraShk{0%{transform:translate(calc(var(--uraK)*3px),0)}50%{transform:translate(calc(var(--uraK)*-4px),calc(var(--uraK)*2px))}100%{transform:translate(0,calc(var(--uraK)*-3px))}}
+#uraCine{position:fixed;inset:0;z-index:9500;background:#000;overflow:hidden;font-family:"Noto Sans JP","Hiragino Sans","Yu Gothic",sans-serif;color:#fff;cursor:default;user-select:none}
+#uraCine canvas{position:absolute;inset:0;width:100%;height:100%}
+#uraCine .flash{position:absolute;inset:0;background:#ff1030;opacity:0;pointer-events:none;mix-blend-mode:screen}
+#uraCine .flash.w{background:#fff}
+#uraCine .slices{position:absolute;inset:0;pointer-events:none}
+#uraCine .slices div{position:absolute;left:0;right:0;background:rgba(255,20,40,.75);mix-blend-mode:screen}
+#uraCine .err{position:absolute;font:700 clamp(14px,2vw,26px)/1.1 ui-monospace,Consolas,monospace;color:#ff2a3c;letter-spacing:.12em;text-shadow:2px 0 #00f0ff,-2px 0 #ff0040;white-space:nowrap}
+#uraCine .say{position:absolute;left:0;right:0;top:44%;text-align:center;font:500 clamp(20px,3.2vw,44px)/1.3 "Noto Serif JP","Yu Mincho",serif;color:#ff3346;letter-spacing:.35em;text-shadow:0 0 18px rgba(255,0,40,.8);opacity:0}
+#uraCine .big{position:absolute;left:50%;top:44%;transform:translate(-50%,-50%) scale(3);font:900 clamp(140px,26vw,360px)/1 "Noto Serif JP","Yu Mincho",serif;color:#fff;opacity:0;
+  text-shadow:6px 0 rgba(0,240,255,.85),-6px 0 rgba(255,0,60,.9),0 0 60px rgba(255,0,40,.9)}
+#uraCine .big.in{animation:uraSlam .42s cubic-bezier(.2,1.6,.4,1) forwards,uraJit .08s .42s infinite}
+@keyframes uraSlam{0%{opacity:0;transform:translate(-50%,-50%) scale(3.2)}100%{opacity:1;transform:translate(-50%,-50%) scale(1)}}
+@keyframes uraJit{0%{transform:translate(-50%,-50%) translate(1px,0)}33%{transform:translate(-50%,-50%) translate(-2px,1px)}66%{transform:translate(-50%,-50%) translate(2px,-1px)}}
+#uraCine .ring{position:absolute;left:50%;top:44%;width:40px;height:40px;margin:-20px 0 0 -20px;border:3px solid #ff2040;border-radius:50%;opacity:0}
+#uraCine .ring.go{animation:uraRing .9s ease-out forwards}
+@keyframes uraRing{0%{opacity:1;transform:scale(1)}100%{opacity:0;transform:scale(60)}}
+#uraCine .sub{position:absolute;left:0;right:0;top:66%;text-align:center;font:800 clamp(18px,3vw,40px)/1 sans-serif;letter-spacing:.55em;color:#fff;opacity:0;text-shadow:3px 0 #00f0ff,-3px 0 #ff0040}
+#uraCine .sub small{display:block;margin-top:.6em;font-size:.45em;letter-spacing:.8em;color:#ff5060;text-shadow:none}
+#uraCine .card{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(760px,88vw);opacity:0;padding:28px 34px;border:1px solid rgba(255,40,60,.7);
+  background:linear-gradient(180deg,rgba(40,0,6,.92),rgba(8,0,2,.95));box-shadow:0 0 80px rgba(255,0,40,.35),inset 0 0 40px rgba(255,0,40,.15)}
+#uraCine .card .h{font:700 13px/1 ui-monospace,monospace;letter-spacing:.5em;color:#ff4a5a}
+#uraCine .card .nm{margin:14px 0 6px;font:900 clamp(40px,7vw,84px)/1 sans-serif;letter-spacing:.08em;text-shadow:4px 0 rgba(0,240,255,.7),-4px 0 rgba(255,0,60,.8)}
+#uraCine .card .row{display:flex;gap:26px;align-items:flex-end;margin-top:16px;flex-wrap:wrap}
+#uraCine .card .lv{font:900 clamp(56px,9vw,110px)/1 ui-monospace,monospace;color:#ff2238;text-shadow:0 0 30px rgba(255,0,40,.9)}
+#uraCine .card .lv small{font-size:.32em;color:#fff;letter-spacing:.2em;margin-right:.3em}
+#uraCine .card .meta{font:600 15px/1.8 sans-serif;color:#ffc9ce;letter-spacing:.12em}
+#uraCine .card .bar{height:8px;margin-top:16px;background:rgba(255,255,255,.08);position:relative;overflow:hidden}
+#uraCine .card .bar i{position:absolute;left:0;top:0;bottom:0;width:0;background:linear-gradient(90deg,#ff1030,#ff6070,#fff);box-shadow:0 0 18px #ff1030}
+#uraCine .card .note{margin-top:14px;font:500 13px/1.6 sans-serif;color:#ff8a94;letter-spacing:.1em}
+#uraCine .go{position:absolute;left:0;right:0;bottom:9%;text-align:center;font:800 clamp(16px,2.2vw,26px)/1 sans-serif;letter-spacing:.6em;color:#fff;opacity:0}
+#uraCine .go.on{animation:uraBlink 1s steps(2) infinite}
+@keyframes uraBlink{0%{opacity:1}100%{opacity:.25}}
+#uraCine.shake{animation:uraBig .07s infinite}
+@keyframes uraBig{0%{transform:translate(6px,-4px)}50%{transform:translate(-7px,5px)}100%{transform:translate(4px,6px)}}
+body.uramode #hud .vlabel{color:#ff3346}
+#uraVig{position:fixed;inset:0;pointer-events:none;z-index:40;opacity:0;background:radial-gradient(ellipse at center,transparent 55%,rgba(120,0,8,.55) 100%);transition:opacity .4s}
+body.uramode #uraVig{opacity:1}
+`;
+{ const s=document.createElement('style'); s.id='uraCss'; s.textContent=URA_CSS; document.head.appendChild(s);
+  const v=document.createElement('div'); v.id='uraVig'; document.body.appendChild(v); }
+
+function uraBegin(){
+  if(URA.busy) return; URA.busy=true;
+  URA_SFX.ctx(); try{ Audio3D.bgmStop(); }catch(e){}
+  document.body.classList.remove('uraShake'); const bv=document.getElementById('uraBuild'); if(bv) bv.style.opacity=0;
+  // pick the stage now, so the card can name it
+  const ns=(typeof MAPS!=='undefined')?Math.min(MAPS.length,12):12; URA.stage=(Math.random()*ns)|0;
+  const C=document.createElement('div'); C.id='uraCine';
+  C.innerHTML='<canvas></canvas><div class="slices"></div><div class="say"></div><div class="ring"></div><div class="big">裏</div>'+
+    '<div class="sub">バ ト ル<small>SECRET STAGE ── 超裏ステージ</small></div>'+
+    '<div class="card"><div class="h">// UNREGISTERED OPPONENT</div><div class="nm">'+URA_NAME+'</div>'+
+    '<div class="row"><div class="lv"><small>強さ</small><span>1</span></div><div class="meta">1 VS 1 ・ 3本先取<br>STAGE: '+(MAPS[URA.stage]?MAPS[URA.stage].name:'???')+'</div></div>'+
+    '<div class="bar"><i></i></div><div class="note">人間の動きではない。理論値で動く。</div></div>'+
+    '<div class="flash"></div><div class="go">CLICK TO ENTER</div>';
+  document.body.appendChild(C); URA.cine=C;
+  const cv=C.querySelector('canvas'), g=cv.getContext('2d'); cv.width=320; cv.height=180;
+  const Q=s=>C.querySelector(s), T=[]; const at=(ms,fn)=>T.push(setTimeout(fn,ms)); URA.cineT=T;
+  let noiseA=1, glitchOn=true;
+  const tick=()=>{ if(!URA.cine) return;                                     // static, scan lines, red tears
+    const im=g.createImageData(320,180), d=im.data;
+    for(let i=0;i<d.length;i+=4){ const v=Math.random()*255*noiseA; d[i]=v*(glitchOn?1:0.6)+(glitchOn&&Math.random()<0.02?120:0); d[i+1]=v*0.25; d[i+2]=v*0.3; d[i+3]=255*Math.min(1,noiseA*0.9); }
+    g.putImageData(im,0,0);
+    if(glitchOn){ for(let k=0;k<3;k++){ g.fillStyle=Math.random()<0.5?'rgba(255,0,40,.6)':'rgba(0,240,255,.35)'; g.fillRect(0,Math.random()*180,320,Math.random()*6); } }
+    requestAnimationFrame(tick); };
+  requestAnimationFrame(tick);
+  const flash=(w,ms)=>{ const f=Q('.flash'); f.classList.toggle('w',!!w); f.style.transition='none'; f.style.opacity=1; requestAnimationFrame(()=>{ f.style.transition='opacity '+(ms||400)+'ms'; f.style.opacity=0; }); };
+  const slices=()=>{ const S=Q('.slices'); S.innerHTML=''; for(let i=0;i<7;i++){ const d=document.createElement('div'); d.style.top=(Math.random()*100)+'%'; d.style.height=(Math.random()*7+1)+'%'; d.style.transform='translateX('+rand(-30,30)+'%)'; d.style.opacity=Math.random(); S.appendChild(d); } setTimeout(()=>S.innerHTML='',90); };
+  const errs=['SYSTEM BREACH','未登録の入力を検出','0xDEAD  0xBEEF  0x0000','ERROR: LV_LIMIT EXCEEDED','裏','ACCESS ▓▓▓▓▓','OPPONENT // NULL','█▓▒░ 理論値 ░▒▓█'];
+  const err=()=>{ const e=document.createElement('div'); e.className='err'; e.textContent=errs[(Math.random()*errs.length)|0]; e.style.left=rand(2,70)+'%'; e.style.top=rand(4,92)+'%'; C.appendChild(e); setTimeout(()=>e.remove(),rand(120,420)); };
+  // 0.0s: the menu shatters
+  flash(false,600); URA_SFX.boom(1.1); URA_SFX.glitch(); C.classList.add('shake');
+  for(let i=0;i<14;i++) at(i*80,()=>{ slices(); err(); if(i%2===0) URA_SFX.glitch(); });
+  at(1150,()=>{ C.classList.remove('shake'); glitchOn=false; noiseA=0.18; C.querySelectorAll('.err').forEach(e=>e.remove()); });
+  // build the arena behind the black screen while it is quiet
+  at(1250,()=>{ try{ uraSetup(); }catch(e){ console.error(e); } });
+  // 1.5s: heartbeat and a voice
+  at(1500,()=>URA_SFX.beat(1)); at(2350,()=>URA_SFX.beat(1.2));
+  at(1700,()=>{ const s=Q('.say'), txt='……やっと、来たか。'; s.style.opacity=1; let k=0; const ty=()=>{ if(!URA.cine) return; s.textContent=txt.slice(0,++k); URA_SFX.blip(); if(k<txt.length) setTimeout(ty,85); }; ty(); });
+  at(3200,()=>{ const s=Q('.say'); s.style.transition='opacity .25s'; s.style.opacity=0; });
+  // 3.5s: 裏 slams in
+  at(3500,()=>{ Q('.big').classList.add('in'); Q('.ring').classList.add('go'); flash(false,500); URA_SFX.stab(); glitchOn=true; noiseA=0.35; for(let i=0;i<5;i++) setTimeout(()=>{ slices(); err(); },i*60); });
+  at(3950,()=>{ const s=Q('.sub'); s.style.transition='opacity .2s, letter-spacing .6s'; s.style.opacity=1; s.style.letterSpacing='.9em'; URA_SFX.boom(0.6); glitchOn=false; noiseA=0.22; });
+  // 5.2s: the opponent card, strength counter overflowing to 100
+  at(5200,()=>{ Q('.big').style.transition='opacity .25s'; Q('.big').style.opacity=0; Q('.sub').style.opacity=0; Q('.ring').classList.remove('go');
+    const c=Q('.card'); c.style.transition='opacity .2s'; c.style.opacity=1; URA_SFX.riser(1.9); try{ Audio3D.bgmPlay('ura'); }catch(e){}
+    const sp=Q('.lv span'), bar=Q('.bar i'); let v=1; const t0=performance.now();
+    const up=()=>{ if(!URA.cine) return; const k=Math.min(1,(performance.now()-t0)/1700); v=Math.max(1,Math.round(Math.pow(k,2.2)*100)); sp.textContent=v; bar.style.width=(k*100)+'%'; if(Math.random()<0.25) URA_SFX.blip();
+      if(k<1) requestAnimationFrame(up); else { sp.textContent='100'; flash(false,700); URA_SFX.stab(); C.classList.add('shake'); setTimeout(()=>C.classList.remove('shake'),260); } };
+    up(); });
+  // 7.4s: ready - wait for a click (the click locks the mouse)
+  at(7400,()=>{ Q('.go').classList.add('on'); URA.ready=true; });
+  const enter=ev=>{ if(!URA.ready) return; if(ev && ev.type==='keydown' && !(ev.code==='Space'||ev.code==='Enter')) return; if(ev) ev.preventDefault();
+    removeEventListener('keydown',enter,true); C.removeEventListener('pointerdown',enter); URA.ready=false; uraEnter(); };
+  C.addEventListener('pointerdown',enter); addEventListener('keydown',enter,true);
+}
+function uraCineEnd(){ const C=URA.cine; if(!C) return; URA.cine=null; (URA.cineT||[]).forEach(clearTimeout);
+  C.style.transition='opacity .5s'; C.style.opacity=0; setTimeout(()=>C.remove(),550); }
+
+/** build the 1 vs 1 match on the chosen stage, with Ω-NULL as the only opponent (done during the black part of the intro) */
+function uraSetup(){
+  URA.arming=true;
+  try{
+    GAME.mode='quick'; GAME.allies=0; GAME.enemies=1; GAME.diff=9; GAME.stage=URA.stage;
+    $('menu').classList.add('hide');
+    prepareMatch();
+  } finally { URA.arming=false; }
+  GAME.ura=true; GAME.nameB=URA_NAME; GAME.target=3;
+  $('brief').classList.remove('on');
+  const b=ROSTER.B[0]; if(!b) return;
+  b.ura=true; b.name=URA_NAME; b.U=null; URA.bot=b;
+  try{ b.op=Object.assign({},b.op,{n:URA_NAME,tag:'LV100'}); }catch(e){}
+  b.weapon=WEAPONS.ar; b.mag=b.weapon.mag; b.reserve=999;
+  uraSkin(b);
+  try{ el.tmode.textContent='裏バトル · '+MAPS[GAME.stage].name; }catch(e){}
+}
+/** Ω-NULL: a black body with red glowing lenses */
+function uraSkin(b){
+  let head=null, hr=1e9;
+  b.model.root.traverse(o=>{ if(!o.isMesh||!o.material||o.userData.uraVisor) return; const m=o.material.clone(); o.material=m;
+    if(m.color) m.color.setRGB(0.11,0.1,0.115); if(m.emissive){ m.emissive.setRGB(0.035,0,0.006); m.emissiveIntensity=1; } if(m.roughness!==undefined){ m.roughness=0.35; m.metalness=0.6; }
+    const g=o.geometry; if(!g.boundingSphere) g.computeBoundingSphere(); const r=g.boundingSphere.radius; if(r<hr){ hr=r; head=o; } });
+  if(head && !head.userData.uraV){ head.userData.uraV=1; const c=head.geometry.boundingSphere.center;
+    const vm=new THREE.MeshBasicMaterial({color:0xff1030}); const v=new THREE.Mesh(new THREE.BoxGeometry(0.2,0.045,0.03),vm); v.userData.uraVisor=1;
+    v.position.set(c.x,c.y+0.02,c.z+hr*0.62); head.add(v); URA.visor=v; }
+}
+function uraEnter(){
+  uraCineEnd();
+  document.body.classList.add('uramode');
+  URA.busy=false;
+  try{ Audio3D.ui&&Audio3D.ui(220); }catch(e){}
+  startMatch();
+  if(GAME.phase==='intro'){ try{ endIntro(); }catch(e){} }
+  try{ grabKeyboard(); }catch(e){} lockPointer();
+}
+function uraOff(){ if(!GAME.ura && !document.body.classList.contains('uramode')) return; GAME.ura=false; URA.bot=null; URA.exec=false; document.body.classList.remove('uramode'); }
+{ const f=prepareMatch; prepareMatch=function(){ if(!URA.arming) uraOff(); return f.apply(this,arguments); }; }
+{ const f=toMenu; toMenu=function(){ uraOff(); return f.apply(this,arguments); }; }
+{ const f=currentBgmTrack; currentBgmTrack=function(){ if(GAME.ura) return 'ura'; return f.apply(this,arguments); }; }
+{ const f=startRound; startRound=function(){ const r=f.apply(this,arguments); if(GAME.ura){ URA.roundT=0; URA.hitCd=3; URA.exec=false; const b=URA.bot; if(b){ b.U=null; b.weapon=WEAPONS.ar; b.mag=b.weapon.mag; } } return r; }; }
+
+/* ---------------- Ω-NULL ---------------- */
+function uraChest(a,out){ a.eyePos(out); out.y-=0.42; return out; }
+/** how the player's view meets a point: cosine of the angle off the crosshair */
+function uraViewCos(p){ camera.getWorldDirection(_ue); const e=camera.position, dx=p.x-e.x, dy=p.y-e.y, dz=p.z-e.z, L=Math.hypot(dx,dy,dz)||1; return (dx*_ue.x+dy*_ue.y+dz*_ue.z)/L; }
+function uraPlayerSeesPt(p){ return uraViewCos(p)>0.4 && eyeSees(camera.position,p); }
+/** 0 = the player cannot see Ω-NULL, 1 = in view, 2 = the crosshair is on it */
+function uraSeen(b){
+  if(!player.alive||player.spectator) return 0;
+  b.eyePos(_ua); uraChest(b,_ub); _uc.set(b.pos.x,b.pos.y+0.5,b.pos.z);
+  let v=0; for(const p of [_ub,_ua,_uc]){ if(uraPlayerSeesPt(p)){ v=1; break; } }
+  if(v && Math.max(uraViewCos(_ub),uraViewCos(_ua))>0.9972) v=2;
+  return v;
+}
+/** a few random walkable points in a ring around c */
+function uraNodes(c,r0,r1,max){
+  const all=[]; navNear(c,r1,n=>{ const d=Math.hypot(n.p.x-c.x,n.p.z-c.z); if(d>=r0&&d<=r1&&Math.abs(n.p.y-c.y)<9) all.push(n.p); });
+  const out=[]; for(let i=0;i<max&&all.length;i++){ const k=(Math.random()*all.length)|0; out.push(all[k]); all[k]=all[all.length-1]; all.pop(); } return out;
+}
+const _uNodeEye=new THREE.Vector3(), _uNodeChest=new THREE.Vector3();
+function uraShotFrom(p,aim){ _uNodeEye.set(p.x,p.y+1.62,p.z); return shotClear(_uNodeEye,aim); }
+/** is a spot hidden from the player (body not visible from the player's eye, or outside the view) */
+function uraHidden(p){ _uNodeChest.set(p.x,p.y+1.2,p.z); _ud.set(p.x,p.y+1.62,p.z); return !uraPlayerSeesPt(_uNodeChest) && !uraPlayerSeesPt(_ud); }
+function uraPick(kind,b){
+  const P=player, pc=uraChest(P,new THREE.Vector3());
+  camera.getWorldDirection(_ue); const fx=_ue.x, fz=_ue.z, fl=Math.hypot(fx,fz)||1;
+  let best=null, bs=-1e9;
+  const R=kind==='snipe'?[22,52,40]:kind==='vanish'?[4,15,30]:kind==='ambush'?[6,16,30]:kind==='side'?[6,16,30]:[6,20,40];
+  const C=kind==='vanish'?b.pos:P.pos;
+  for(const p of uraNodes(C,R[0],R[1],R[2])){
+    const dx=p.x-P.pos.x, dz=p.z-P.pos.z, d=Math.hypot(dx,dz)||1, cosF=(dx*fx+dz*fz)/(d*fl);       // 1 = in front of the player, -1 = behind
+    const hid=uraHidden(p); let s=Math.random()*0.6;
+    if(kind==='behind'){ if(!hid && cosF>-0.2) continue; s+=-cosF*2+(hid?1.5:0)+(uraShotFrom(p,pc)?1.4:0)-Math.abs(d-11)*0.05; }
+    else if(kind==='side'){ const side=(dx*(-fz)+dz*fx)/(d*fl)*(URA.side||1); s+=side*2+(hid?1.5:0)-cosF+(uraShotFrom(p,pc)?1:0); }
+    else if(kind==='snipe'){ if(!uraShotFrom(p,pc)) continue; s+=(hid?2.5:0)+(p.y-P.pos.y)*0.25+Math.random(); }        // a hidden spot that still has a bullet line: "where did that come from?"
+    else if(kind==='vanish'){ if(!hid) continue; s+=-Math.hypot(p.x-b.pos.x,p.z-b.pos.z)*0.08-cosF*0.8; }
+    else if(kind==='ambush'){ const vx=P.vel.x, vz=P.vel.z, vl=Math.hypot(vx,vz); const ahead=vl>0.5?(dx*vx+dz*vz)/(d*vl):cosF; if(!hid) continue; s+=ahead*2+(uraShotFrom(p,pc)?0.5:0); }
+    if(s>bs){ bs=s; best=p; } }
+  return best?best.clone():null;
+}
+function uraWarp(b,p){
+  if(!p) return false; b.pos.set(p.x,p.y+0.02,p.z); b.vel.set(0,0,0); b.path.length=0; b.pathI=0; b._px=p.x; b._pz=p.z;
+  const sp=Audio3D.spat(b.pos,camera.position,camDirFlat,30); if(sp.g>0.05) URA_SFX.whoosh(sp.pan,sp.g);
+  b.U.warpCd=rand(2.2,4.8); return true;
+}
+function uraWeapon(b,dist){
+  const U=b.U, cur=b.weapon.id;
+  let id = U.mode==='snipe' ? 'dmr' : dist<11 ? 'smg' : dist>36 ? 'dmr' : (cur==='smg'&&dist<15)||(cur==='dmr'&&dist>28) ? cur : 'ar';
+  if(id!==cur){ b.weapon=WEAPONS[id]; b.mag=b.weapon.mag; b.fireCd=Math.max(b.fireCd||0,0.12); }
+}
+/** fire one round at a point (aims exactly; spread is almost nothing) */
+function uraShoot(b,pt,spread){
+  b.eyePos(_ua); _ud.copy(pt).sub(_ua); const L=_ud.length()||1; _ud.multiplyScalar(1/L);
+  b.aimYaw=Math.atan2(_ud.x,_ud.z); b.aimPitch=Math.asin(clamp(_ud.y,-1,1));
+  b.mag--; fireBullet(b,_ud,spread||0.0015); b.muzzleFx(); notifyGunshot(b);
+  b.fireCd=60/b.weapon.rpm*(b.weapon.id==='dmr'?1:rand(1,1.15));
+  if(b.mag<=0){ if(uraSeen(b)) uraWeapon(b,b.weapon.id==='smg'?20:8); else b.mag=b.weapon.mag; }
+}
+/** where to put the next round: a hit while the budget allows and it would not kill; otherwise a crack past the head */
+function uraAimPt(b,out,lethalOK){
+  const P=player, dist=b.pos.distanceTo(P.pos);
+  const head=Math.random()<(lethalOK?0.55:0.25);
+  P.eyePos(out); if(!head) out.y-=rand(0.5,0.75);
+  const dmg=dmgAt(b.weapon,dist,head?'head':'body');
+  if(!lethalOK && (URA.hitCd>0 || P.hp-dmg<12)){                                                              // not yet: make it whistle past the ear
+    uraMiss(out); return false; }
+  if(!lethalOK) URA.hitCd=rand(2.6,4.6);
+  return true;
+}
+/** a round that cracks just past the player's ear */
+function uraMiss(out){ const P=player, b=URA.bot; P.eyePos(out); let dx=out.x-b.pos.x, dz=out.z-b.pos.z; const L=Math.hypot(dx,dz)||1; dx/=L; dz/=L;   // sideways from the bullet's path, not from the view
+  const k=Math.random()<0.5?1:-1, r=rand(0.55,0.9); out.x+=-dz*k*r; out.z+=dx*k*r; out.y+=rand(0.1,0.4); return out; }
+function uraInit(b){ return {mode:'hunt',modeT:rand(2,4),goal:null,goalT:0,warpCd:rand(1,2.5),dodgeCd:0,dodge:0,dodgeDir:1,jump:false,crouchT:0,
+  shots:0,hits:0,react:0,pf:player.shotsFired,hurtT:9,silent:true,execAt:rand(38,62),decoy:null,decoyT:0,stepT:0,waitT:0,seenT:0,unseenT:0,strafeT:0,strafe:1,stare:0}; }
+function uraNext(b,why){
+  const U=b.U; let m;
+  if(URA.exec) m='exec';
+  else { const r=Math.random(); m = r<0.34?'hunt' : r<0.56?'snipe' : r<0.76?'feint' : r<0.9?'ambush' : 'hunt'; }
+  U.mode=m; U.goal=null; U.shots=0; U.waitT=0; U.decoy=null;
+  U.modeT = m==='hunt'?rand(5,9) : m==='snipe'?rand(5,8) : m==='feint'?rand(4,6) : m==='ambush'?rand(5,8) : 99;
+  if(m==='feint'){ URA.side=Math.random()<0.5?1:-1; }
+}
+function uraStrike(b,n,hits){ const U=b.U; U.mode='strike'; U.shots=n; U.hits=hits; U.react=rand(0.06,0.16); U.modeT=3; }
+function uraVanish(b){ const U=b.U; U.mode='vanish'; U.goal=uraPick('vanish',b); U.modeT=3.2; U.unseenT=0; if(U.goal) b.setDest(U.goal,true); }
+
+function uraUpdate(dt){
+  if(!this.alive){ this.updateDead(dt); return; }
+  const b=this, P=player, U=b.U||(b.U=uraInit(b));
+  if(b.fireCd>0) b.fireCd-=dt;
+  U.modeT-=dt; U.warpCd-=dt; U.dodgeCd-=dt; U.react-=dt; U.hurtT+=dt; U.crouchT-=dt;
+  if(U.hurtT>5 && b.hp<b.skill.hp) b.hp=Math.min(b.skill.hp,b.hp+30*dt);
+  const live=GAME.phase==='live'; if(live){ URA.roundT+=dt; URA.hitCd=(URA.hitCd||0)-dt; }
+  if(!live && P.alive){ b.updateModel(dt); return; }
+  const alive=P.alive && !P.spectator;
+  const seen=alive?uraSeen(b):0; if(seen){ U.seenT+=dt; U.unseenT=0; } else { U.unseenT+=dt; U.seenT=0; }
+  b.visible=!!seen; b.target=alive?P:null;
+  const dist=b.pos.distanceTo(P.pos);
+  if(!URA.exec && alive && (URA.roundT>U.execAt || b.hp<45 || (P.hp<=25 && URA.roundT>32))){ URA.exec=true; if(U.mode!=='strike'&&U.mode!=='duel') uraNext(b); }
+  const pShot=P.shotsFired!==U.pf; U.pf=P.shotsFired;
+  uraWeapon(b,dist);
+  const wish=_uc.set(0,0,0); let sprint=true, aimAt=null, wantFire=false, lethal=URA.exec;
+  b.speedMul=URA.exec?1.35:1.28; b.wantJump=false;
+  const pc=uraChest(P,_ub.clone());
+  b.eyePos(_ua); const clear=alive && shotClear(_ua,pc);
+
+  // the instant the crosshair lands on it (or it is shot at in view): a dodge you cannot read
+  if(seen===2 && U.dodgeCd<=0 && (pShot || (P.ads||0)>0.3 || Math.random()<dt*3)){
+    U.dodgeCd=rand(0.22,0.65); U.dodge=rand(0.16,0.42); U.dodgeDir=Math.random()<0.5?1:-1;
+    const r=Math.random(); if(r<0.35 && b.grounded) b.wantJump=true; else if(r<0.6) U.crouchT=rand(0.2,0.45);
+    if(U.mode!=='duel' && U.mode!=='strike' && U.mode!=='exec'){ if(Math.random()<0.55) { U.mode='duel'; U.modeT=rand(0.8,1.8); } else uraVanish(b); }
+  }
+  // being looked at from far away without being aimed at: stand still and stare back
+  if(seen===1 && dist>16 && !URA.exec && (U.mode==='hunt'||U.mode==='ambush') && Math.random()<dt*0.6){ U.mode='stare'; U.modeT=rand(0.9,2.2); }
+
+  if(!alive){ U.mode='idle'; }
+  switch(U.mode){
+    case 'idle': sprint=false; break;
+    case 'hunt': case 'exec': {
+      U.silent=true;
+      if(!U.goal || U.goalT<=0 || Math.hypot(U.goal.x-b.pos.x,U.goal.z-b.pos.z)<1.6){
+        U.goal = U.mode==='exec' ? (Math.random()<0.6?uraPick('behind',b):P.pos.clone()) : uraPick('behind',b); U.goalT=rand(2.5,4); if(U.goal) b.setDest(U.goal,true); }
+      U.goalT-=dt;
+      // out of sight on both ends: just be there
+      if(!seen && U.goal && U.warpCd<=0 && Math.hypot(U.goal.x-b.pos.x,U.goal.z-b.pos.z)>7 && uraHidden(U.goal) && Math.random()<0.7) uraWarp(b,U.goal);
+      // the back is turned and a bullet line is open: take it
+      const away=uraViewCos(_ua)<0.25;
+      if(clear && (away || U.mode==='exec') && U.react<=0){
+        if(U.mode==='exec') uraStrike(b,99,99); else uraStrike(b,randi(3,6),randi(1,2));
+      }
+      if(U.mode==='hunt' && U.modeT<=0) uraNext(b);
+      break; }
+    case 'strike': {
+      U.silent=false; sprint=false; aimAt=pc;
+      if(!clear){ U.lostT=(U.lostT||0)+dt; if(U.lostT>0.6){ U.lostT=0; if(URA.exec){ U.mode='exec'; U.goal=null; } else uraNext(b); } break; }
+      U.lostT=0;
+      if(U.react<=0 && b.fireCd<=0 && U.shots>0){
+        let hit=false; if(U.hits>0||lethal) hit=uraAimPt(b,_ud,lethal); else uraMiss(_ud);
+        uraShoot(b,_ud); U.shots--; if(hit) U.hits--;
+        if(U.shots<=0){ if(URA.exec){ U.shots=99; U.hits=99; } else uraVanish(b); }
+      }
+      // strafe a little while firing
+      U.strafeT-=dt; if(U.strafeT<=0){ U.strafeT=rand(0.15,0.45); U.strafe=Math.random()<0.5?1:-1; }
+      _ue.set(P.pos.x-b.pos.x,0,P.pos.z-b.pos.z).normalize(); wish.set(-_ue.z*U.strafe,0,_ue.x*U.strafe).multiplyScalar(0.8);
+      break; }
+    case 'duel': {
+      U.silent=false; aimAt=pc;
+      U.strafeT-=dt; if(U.strafeT<=0){ U.strafeT=rand(0.12,0.4); U.strafe=Math.random()<0.5?1:-1; if(Math.random()<0.25&&b.grounded) b.wantJump=true; if(Math.random()<0.25) U.crouchT=rand(0.15,0.35); }
+      _ue.set(P.pos.x-b.pos.x,0,P.pos.z-b.pos.z).normalize();
+      const fwd=dist>14?0.5:dist<7?-0.4:(Math.random()<0.5?0.3:-0.3);
+      wish.set(-_ue.z*U.strafe+_ue.x*fwd,0,_ue.x*U.strafe+_ue.z*fwd);
+      if(clear && b.fireCd<=0 && U.react<=0){ if(Math.random()<(lethal?0.85:0.45)) uraAimPt(b,_ud,lethal); else uraMiss(_ud); uraShoot(b,_ud); }
+      if(U.modeT<=0){ if(URA.exec){ U.mode='exec'; U.goal=null; } else uraVanish(b); }
+      break; }
+    case 'vanish': {
+      U.silent=true;
+      if(!U.goal){ U.goal=uraPick('vanish',b); if(U.goal) b.setDest(U.goal,true); }
+      if(!seen && U.unseenT>0.25){
+        // gone - sometimes it is already somewhere else entirely
+        if(U.warpCd<=0 && Math.random()<0.6){ const far=uraPick(Math.random()<0.5?'snipe':'behind',b); if(far && uraHidden(far)) uraWarp(b,far); }
+        uraNext(b); }
+      else if(U.modeT<=0) uraNext(b);
+      break; }
+    case 'snipe': {
+      U.silent=true;
+      if(!U.goal){ U.goal=uraPick('snipe',b); if(!U.goal){ uraNext(b); break; } b.setDest(U.goal,true); }
+      const there=Math.hypot(U.goal.x-b.pos.x,U.goal.z-b.pos.z)<1.6;
+      if(!there && !seen && U.warpCd<=0 && uraHidden(U.goal)) uraWarp(b,U.goal);
+      if(there || (clear && dist>20)){
+        sprint=false; U.waitT+=dt; aimAt=pc; U.crouchT=0.2;
+        if(clear && b.fireCd<=0 && (uraViewCos(_ua)<0.3 || U.waitT>1.6) && U.react<=0){ uraStrike(b,Math.random()<0.4?2:1,1); U.react=rand(0.05,0.2); }
+      }
+      if(U.modeT<=0) uraNext(b);
+      break; }
+    case 'feint': {
+      // fake footsteps on one side of the player, while it comes round the other side without a sound
+      U.silent=true;
+      if(!U.decoy){ camera.getWorldDirection(_ue); const s=-(URA.side||1); U.decoy=new THREE.Vector3(P.pos.x+(-_ue.z)*s*rand(6,10)+_ue.x*rand(-2,4),P.pos.y,P.pos.z+(_ue.x)*s*rand(6,10)+_ue.z*rand(-2,4)); U.decoyT=rand(1.8,2.8); }
+      if(U.decoyT>0){ U.decoyT-=dt; U.stepT-=dt; if(U.stepT<=0){ U.stepT=0.3; const sp=Audio3D.spat(U.decoy,camera.position,camDirFlat,44); if(sp.g>0.004) Audio3D.step(sp.g*1.3,sp.pan,true); U.decoy.x+=rand(-0.6,0.6); U.decoy.z+=rand(-0.6,0.6); } }
+      if(!U.goal){ U.goal=uraPick('side',b); if(U.goal) b.setDest(U.goal,true); }
+      if(!seen && U.goal && U.warpCd<=0 && uraHidden(U.goal) && Math.hypot(U.goal.x-b.pos.x,U.goal.z-b.pos.z)>6) uraWarp(b,U.goal);
+      if(clear && U.decoyT<=0.6 && U.react<=0) uraStrike(b,randi(2,5),randi(1,2));
+      if(U.modeT<=0) uraNext(b);
+      break; }
+    case 'ambush': {
+      // wait out of sight where the player is heading, crouched, crosshair on the corner; fire the moment a line opens
+      U.silent=true;
+      if(!U.goal){ U.goal=uraPick('ambush',b); if(!U.goal){ uraNext(b); break; } if(U.warpCd<=0 && !seen && uraHidden(U.goal)) uraWarp(b,U.goal); else b.setDest(U.goal,true); }
+      const there=Math.hypot(U.goal.x-b.pos.x,U.goal.z-b.pos.z)<1.6;
+      if(there){ sprint=false; U.crouchT=0.2; aimAt=pc; }
+      if(clear){ uraStrike(b,randi(3,6),randi(1,3)); U.react=rand(0.04,0.1); }
+      if(U.modeT<=0) uraNext(b);
+      break; }
+    case 'stare': {
+      // stands there, looking at you, not shooting. Aim at it and it is gone.
+      sprint=false; aimAt=pc; U.silent=false;
+      if(seen===2 || U.modeT<=0){ U.dodgeCd=0; uraVanish(b); }
+      break; }
+  }
+  // dodge overrides the feet for a moment
+  if(U.dodge>0){ U.dodge-=dt; _ue.set(P.pos.x-b.pos.x,0,P.pos.z-b.pos.z).normalize(); wish.set(-_ue.z*U.dodgeDir,0,_ue.x*U.dodgeDir); sprint=true; }
+  else if(U.mode!=='strike' && U.mode!=='duel' && U.mode!=='stare' && wish.lengthSq()<0.01 && b.path.length){ b.followPath(wish); }
+  // heartbeat: it is close and you cannot see it
+  if(alive && !seen && dist<13){ URA.hbT-=dt; if(URA.hbT<=0){ URA.hbT=lerp(0.42,1.05,dist/13); URA_SFX.thump(lerp(0.55,0.12,dist/13)); } }
+  // aim: at the player when told to, otherwise along the way it moves (and sometimes straight at you through the wall)
+  if(aimAt){ _ud.copy(aimAt).sub(_ua); b.aimYaw=Math.atan2(_ud.x,_ud.z); b.aimPitch=Math.atan2(_ud.y,Math.hypot(_ud.x,_ud.z)); }
+  else if(wish.lengthSq()>0.01){ b.aimYaw=Math.atan2(wish.x,wish.z); b.aimPitch=0; }
+  if(b.mag<=0 && !seen) b.mag=b.weapon.mag;
+  b.steer(wish,dt);
+  b._px=b.pos.x; b._pz=b.pos.z;
+  b.move(wish,sprint,U.crouchT>0,!!b.wantJump,dt);
+  // stuck: hop to the next path node out of sight
+  const adv=Math.hypot(b.pos.x-b._px,b.pos.z-b._pz)/Math.max(dt,1e-4);
+  if(wish.lengthSq()>0.01 && adv<1.2) b.stuckT=(b.stuckT||0)+dt; else b.stuckT=0;
+  if(b.stuckT>0.6){ b.stuckT=0; if(!seen && b.path.length && b.path[Math.min(b.pathI+1,b.path.length-1)] && uraHidden(b.path[Math.min(b.pathI+1,b.path.length-1)])) uraWarp(b,b.path[Math.min(b.pathI+1,b.path.length-1)]); else { U.goal=null; b.wantJump=true; } }
+  b.updateModel(dt);
+}
+{ const f=Bot.prototype.update; Bot.prototype.update=function(dt){ if(this.ura && GAME.ura) return uraUpdate.call(this,dt); return f.call(this,dt); }; }
+{ const f=Bot.prototype.onStep; Bot.prototype.onStep=function(){ if(this.ura && GAME.ura && this.U && this.U.silent) return; return f.apply(this,arguments); }; }
+{ const f=Bot.prototype.onDamaged; Bot.prototype.onDamaged=function(dmg,part,attacker){ const r=f.apply(this,arguments);
+    if(this.ura && GAME.ura && this.U){ const U=this.U; U.hurtT=0; U.dodgeCd=0; U.dodge=rand(0.25,0.45); U.dodgeDir=Math.random()<0.5?1:-1; if(this.grounded&&Math.random()<0.5) this.wantJump=true;
+      if(!URA.exec && U.mode!=='duel') uraVanish(this); }
+    return r; }; }
+/* before the execution, Ω-NULL only toys with you: its hits never take you below 8 hp (a body shot that clips the head included) */
+{ const f=applyDamage; applyDamage=function(a,dmg,part,src){
+    if(GAME.ura && src && src.ura && a===player && !URA.exec){ dmg=Math.max(0,Math.min(dmg,a.hp-8)); if(dmg<=0) return; }
+    return f.apply(this,[a,dmg,part,src].concat([].slice.call(arguments,4))); }; }
 
 /** the room's battle royale: seats grouped by team number; anyone not in a numbered team is placed automatically */
 function netRenderBR(mem,r,host){
