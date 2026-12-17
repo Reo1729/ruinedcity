@@ -21087,6 +21087,7 @@ function endMatch(){
     : nA+'  '+GAME.roundA+' — '+GAME.roundB+'  '+nB+
       '   ·   '+modeLabel()+'   ·   '+MAPS[GAME.stage].name;
   $('ecBoard').innerHTML = boardTeam('A',nA,!draw&&aWin)+boardTeam('B',nB,!draw&&!aWin);
+  $('again').style.display = (GAME.ura && GAME.mode!=='online') ? 'none' : '';   // the secret battle has no rematch
   $('again').innerHTML = (TOUR.active||(GAME.mode==='online'&&NET.L&&NET.L.T)?'トーナメント表へ':GAME.mode==='online'?'部屋に戻る':'再戦')+'<kbd>ENTER</kbd>';
   $('ecEyebrow').textContent = TOUR.active ? (GAME.bo3?'GRAND FINAL':roundLabel(TOUR.size,TOUR.cur)) : (GAME.tourLabel||'MATCH RESULT');
   $('tomenu').style.display = TOUR.active?'none':'';
@@ -22220,7 +22221,7 @@ document.addEventListener('keydown',e=>{
   const on=id=>$(id).classList.contains('on');
   if(on('settings')){ $('settings').classList.remove('on'); return; }
   if(VS.active){ if(enter){ VS.hide(); } return; }
-  if(on('endcard')){ if(enter) $('again').click(); else if(TOUR.active) $('again').click(); else $('tomenu').click(); return; }
+  if(on('endcard')){ if(enter && $('again').style.display!=='none') $('again').click(); else if(TOUR.active) $('again').click(); else $('tomenu').click(); return; }
   if(on('brief')){ if(enter) $('bfStart').click(); else $('bfBack').click(); return; }
   if(on('bracket')){ if(enter) $('brNext').click(); return; }
   if(on('pausescr')){ if(enter) $('resume').click(); return; }
@@ -23191,7 +23192,7 @@ function netBegin(cfg,slots,mid){
     const human = sl.k==='p';
     const op = human ? netHumanOp(sl.n) : (OPS[sl.op|0]||OPS[0]);
     const w = WEAPONS[sl.w] ? sl.w : (GAME.lockWep||'ar');
-    const md = team==='A' ? cfg.modA : cfg.modB;
+    const md = typeof sl.md==='number' ? sl.md : team==='A' ? cfg.modA : cfg.modB;   // a room's CPU in the secret battle keeps its own side's strength
     const b=new Bot(team,op,typeof md==='number'?clamp(md,-40,60):DIFF_MOD[GAME.diff],w);
     b.netId=i; b.human=human; b.uid=human?sl.u:null; b.remote = NET.role==='guest' || human; b.nShot=-1; b.ns=null; b.nb=[];
     actors.push(b); ROSTER[team].push(b); NET.byId[i]=b;
@@ -28818,7 +28819,7 @@ function revealPulse(){
 
 /* ===== v7.2: 裏バトル (secret battle) =====
    (tools/v72.js, appended by br_apply.js after v71.js)
-   v7.3: SPACE x15 on the title (phones: 15 taps on the empty background) -> glitch cinematic -> face-off -> 1 vs 1, first to 3,
+   v7.3: SPACE x20 on the title (phones: 20 taps on the empty background) -> glitch cinematic -> face-off -> 1 vs 1, first to 3,
    against Ω-NULL. The host of a room doing the same in the lobby starts everybody in the room vs one Ω-NULL (same cinematic,
    one timeline from the host's clock). Ω-NULL has a player's body and rules (speed, jump, magazine, reload, regeneration,
    no shots through walls or glass) and plays them at the theoretical limit; see the Ω-NULL block below. */
@@ -28843,20 +28844,15 @@ const URA_SFX={
   tick(k){ const g=0.05+k*0.012; this.osc('square',900-k*40,300-k*12,0.06,g*this.vol()); if(k>8) this.noise(0.08,g*0.8,3000-k*120,800,'bandpass'); },
   boom(g){ g=(g||1)*this.vol(); this.osc('sine',120,28,1.8,0.9*g); this.osc('sawtooth',60,24,1.2,0.25*g); this.noise(1.6,0.5*g,2400,90,'lowpass'); },
   glitch(){ const v=this.vol(); for(let i=0;i<4;i++){ const t=URA.ac?URA.ac.currentTime+i*0.035:0; this.osc('square',rand(80,2400),rand(60,3000),0.04,0.07*v,t); this.noise(0.03,0.12*v,rand(500,6000),null,'bandpass',t,rand(-0.8,0.8),4); } },
-  beat(g){ g=(g||1)*this.vol(); const ac=this.ctx(); if(!ac) return; const t=ac.currentTime; this.osc('sine',70,38,0.28,0.75*g,t); this.osc('sine',62,34,0.3,0.6*g,t+0.24); },
-  blip(){ this.osc('square',1600+rand(-200,200),null,0.025,0.03*this.vol()); },
-  riser(dur){ const ac=this.ctx(); if(!ac) return; const t=ac.currentTime, v=this.vol(); const s=ac.createBufferSource(); s.buffer=URA.nb; s.loop=true; const f=ac.createBiquadFilter(); f.type='bandpass'; f.Q.value=3; f.frequency.setValueAtTime(300,t); f.frequency.exponentialRampToValueAtTime(9000,t+dur);
-    const G=ac.createGain(); G.gain.setValueAtTime(0.0001,t); G.gain.exponentialRampToValueAtTime(0.35*v,t+dur); G.gain.linearRampToValueAtTime(0.0001,t+dur+0.05); s.connect(f); f.connect(G); G.connect(URA.out); s.start(t); s.stop(t+dur+0.1);
-    this.osc('sawtooth',55,440,dur,0.12*v,t); },
   stab(){ const v=this.vol(); for(const f of [82.4,87.3,116.5,174.6]) this.osc('sawtooth',f,f*0.97,1.4,0.11*v); this.noise(0.8,0.25*v,6000,1500,'highpass'); this.boom(0.7); },
 };
 
-/* ---------------- the trigger: 15 fast presses of SPACE on the title menu ---------------- */
+/* ---------------- the trigger: 20 fast presses of SPACE on the title menu ---------------- */
 function uraMenuOpen(){ return GAME.phase==='menu' && !$('menu').classList.contains('hide') && !URA.busy && !$('brief').classList.contains('on') && !(typeof NET!=='undefined'&&NET.match); }
 function uraBuild(k){
   let v=document.getElementById('uraBuild'); if(!v){ v=document.createElement('div'); v.id='uraBuild'; document.body.appendChild(v); }
-  const a=clamp((k-5)/10,0,1); v.style.opacity=a; document.body.style.setProperty('--uraK',a);
-  document.body.classList.toggle('uraShake',k>=8);
+  const a=clamp((k-5)/15,0,1); v.style.opacity=a; document.body.style.setProperty('--uraK',a);
+  document.body.classList.toggle('uraShake',k>=10);
   clearTimeout(URA.fadeTO); URA.fadeTO=setTimeout(()=>{ v.style.opacity=0; document.body.classList.remove('uraShake'); },600);
 }
 addEventListener('keydown',e=>{
@@ -28873,45 +28869,30 @@ const URA_CSS=`
 #uraBuild{position:fixed;inset:0;pointer-events:none;z-index:9000;opacity:0;transition:opacity .25s;background:radial-gradient(ellipse at center,transparent 35%,rgba(160,0,10,.55) 100%);mix-blend-mode:multiply}
 body.uraShake #menu{animation:uraShk .09s infinite}
 @keyframes uraShk{0%{transform:translate(calc(var(--uraK)*3px),0)}50%{transform:translate(calc(var(--uraK)*-4px),calc(var(--uraK)*2px))}100%{transform:translate(0,calc(var(--uraK)*-3px))}}
-#uraCine{position:fixed;inset:0;z-index:9500;background:#000;overflow:hidden;font-family:"Noto Sans JP","Hiragino Sans","Yu Gothic",sans-serif;color:#fff;cursor:default;user-select:none}
+#uraCine{position:fixed;inset:0;z-index:9500;background:transparent;overflow:hidden;font-family:"Noto Sans JP","Hiragino Sans","Yu Gothic",sans-serif;color:#fff;cursor:default;user-select:none}
+#uraCine .bk{position:absolute;inset:0;background:#000;opacity:1}
 #uraCine canvas{position:absolute;inset:0;width:100%;height:100%}
+#uraCine canvas.nz{image-rendering:pixelated;mix-blend-mode:screen;opacity:0;pointer-events:none}
 #uraCine .flash{position:absolute;inset:0;background:#ff1030;opacity:0;pointer-events:none;mix-blend-mode:screen}
 #uraCine .flash.w{background:#fff}
-#uraCine .slices{position:absolute;inset:0;pointer-events:none}
-#uraCine .slices div{position:absolute;left:0;right:0;background:rgba(255,20,40,.75);mix-blend-mode:screen}
-#uraCine .err{position:absolute;font:700 clamp(14px,2vw,26px)/1.1 ui-monospace,Consolas,monospace;color:#ff2a3c;letter-spacing:.12em;text-shadow:2px 0 #00f0ff,-2px 0 #ff0040;white-space:nowrap}
-#uraCine .say{position:absolute;left:0;right:0;top:44%;text-align:center;font:500 clamp(20px,3.2vw,44px)/1.3 "Noto Serif JP","Yu Mincho",serif;color:#ff3346;letter-spacing:.35em;text-shadow:0 0 18px rgba(255,0,40,.8);opacity:0}
-#uraCine .big{position:absolute;left:50%;top:44%;transform:translate(-50%,-50%) scale(3);font:900 clamp(140px,26vw,360px)/1 "Noto Serif JP","Yu Mincho",serif;color:#fff;opacity:0;
-  text-shadow:6px 0 rgba(0,240,255,.85),-6px 0 rgba(255,0,60,.9),0 0 60px rgba(255,0,40,.9)}
-#uraCine .big.in{animation:uraSlam .42s cubic-bezier(.2,1.6,.4,1) forwards,uraJit .08s .42s infinite}
-@keyframes uraSlam{0%{opacity:0;transform:translate(-50%,-50%) scale(3.2)}100%{opacity:1;transform:translate(-50%,-50%) scale(1)}}
-@keyframes uraJit{0%{transform:translate(-50%,-50%) translate(1px,0)}33%{transform:translate(-50%,-50%) translate(-2px,1px)}66%{transform:translate(-50%,-50%) translate(2px,-1px)}}
-#uraCine .ring{position:absolute;left:50%;top:44%;width:40px;height:40px;margin:-20px 0 0 -20px;border:3px solid #ff2040;border-radius:50%;opacity:0}
-#uraCine .ring.go{animation:uraRing .9s ease-out forwards}
+#uraCine .hz{position:absolute;left:0;right:0;height:7%;opacity:0;background:repeating-linear-gradient(-45deg,#ff1028 0 22px,#000 22px 44px)}
+#uraCine .hz.t{top:0} #uraCine .hz.b{bottom:0}
+#uraCine.alarm .hz{opacity:.85}
+#uraCine.void canvas,#uraCine.void .hz{visibility:hidden}
+#uraCine .ring{position:absolute;left:50%;top:37%;width:40px;height:40px;margin:-20px 0 0 -20px;border:3px solid #ff2040;border-radius:50%;opacity:0}
+#uraCine .ring.on{animation:uraRing .9s ease-out forwards}
 @keyframes uraRing{0%{opacity:1;transform:scale(1)}100%{opacity:0;transform:scale(60)}}
-#uraCine .sub{position:absolute;left:0;right:0;top:66%;text-align:center;font:800 clamp(18px,3vw,40px)/1 sans-serif;letter-spacing:.55em;color:#fff;opacity:0;text-shadow:3px 0 #00f0ff,-3px 0 #ff0040}
-#uraCine .sub small{display:block;margin-top:.6em;font-size:.45em;letter-spacing:.8em;color:#ff5060;text-shadow:none}
-#uraCine .card{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(760px,88vw);opacity:0;padding:28px 34px;border:1px solid rgba(255,40,60,.7);
-  background:linear-gradient(180deg,rgba(40,0,6,.92),rgba(8,0,2,.95));box-shadow:0 0 80px rgba(255,0,40,.35),inset 0 0 40px rgba(255,0,40,.15)}
-#uraCine .card .h{font:700 13px/1 ui-monospace,monospace;letter-spacing:.5em;color:#ff4a5a}
-#uraCine .card .nm{margin:14px 0 6px;font:900 clamp(40px,7vw,84px)/1 sans-serif;letter-spacing:.08em;text-shadow:4px 0 rgba(0,240,255,.7),-4px 0 rgba(255,0,60,.8)}
-#uraCine .card .row{display:flex;gap:26px;align-items:flex-end;margin-top:16px;flex-wrap:wrap}
-#uraCine .card .lv{font:900 clamp(56px,9vw,110px)/1 ui-monospace,monospace;color:#ff2238;text-shadow:0 0 30px rgba(255,0,40,.9)}
-#uraCine .card .lv small{font-size:.32em;color:#fff;letter-spacing:.2em;margin-right:.3em}
-#uraCine .card .meta{font:600 15px/1.8 sans-serif;color:#ffc9ce;letter-spacing:.12em}
-#uraCine .card .bar{height:8px;margin-top:16px;background:rgba(255,255,255,.08);position:relative;overflow:hidden}
-#uraCine .card .bar i{position:absolute;left:0;top:0;bottom:0;width:0;background:linear-gradient(90deg,#ff1030,#ff6070,#fff);box-shadow:0 0 18px #ff1030}
-#uraCine .card .note{margin-top:14px;font:500 13px/1.6 sans-serif;color:#ff8a94;letter-spacing:.1em}
-#uraCine .go{position:absolute;left:0;right:0;bottom:9%;text-align:center;font:800 clamp(16px,2.2vw,26px)/1 sans-serif;letter-spacing:.6em;color:#fff;opacity:0}
+#uraCine .go{position:absolute;left:0;right:0;bottom:7%;text-align:center;font:800 clamp(16px,2.2vw,26px)/1 sans-serif;letter-spacing:.6em;color:#fff;opacity:0}
 #uraCine .go.on{animation:uraBlink 1s steps(2) infinite}
 @keyframes uraBlink{0%{opacity:1}100%{opacity:.25}}
-#uraCine.shake{animation:uraBig .07s infinite}
-@keyframes uraBig{0%{transform:translate(6px,-4px)}50%{transform:translate(-7px,5px)}100%{transform:translate(4px,6px)}}
 body.uramode #hud .vlabel{color:#ff3346}
 #uraVig{position:fixed;inset:0;pointer-events:none;z-index:40;opacity:0;background:radial-gradient(ellipse at center,transparent 55%,rgba(120,0,8,.55) 100%);transition:opacity .4s}
 body.uramode #uraVig{opacity:1}
-#uraCine .nmx{position:absolute;left:0;right:0;top:46%;text-align:center;font:900 clamp(44px,9vw,120px)/1 sans-serif;letter-spacing:.1em;color:#fff;opacity:0;text-shadow:5px 0 rgba(0,240,255,.8),-5px 0 rgba(255,0,60,.9),0 0 50px rgba(255,0,40,.8)}
-#uraCine .nmx.in{animation:uraSlam .35s cubic-bezier(.2,1.6,.4,1) forwards,uraJit .08s .35s infinite;transform-origin:50% 50%}
+#uraCine .nmx{position:absolute;left:0;right:0;top:67%;text-align:center;font:900 clamp(44px,9vw,120px)/1 sans-serif;letter-spacing:.1em;color:#fff;opacity:0;text-shadow:5px 0 rgba(0,240,255,.8),-5px 0 rgba(255,0,60,.9),0 0 50px rgba(255,0,40,.8)}
+#uraCine .nmx.in{animation:uraNm .3s cubic-bezier(.2,1.6,.4,1) forwards}
+@keyframes uraNm{0%{opacity:0;transform:scale(2.6)}100%{opacity:1;transform:scale(1)}}
+#uraCine .lvx{position:absolute;left:0;right:0;top:88%;text-align:center;font:900 clamp(16px,2.6vw,34px)/1 ui-monospace,monospace;letter-spacing:.3em;color:#ff2238;text-shadow:0 0 24px rgba(255,0,40,.9);opacity:0}
+#uraCine .lvx.in{opacity:1}
 #vsplash.ura .eyebrow,#vsplash.ura .vshint,#vsplash.ura ul,#vsplash.ura .flag,#vsplash.ura .vsmid small{display:none}
 #vsplash.ura h3{letter-spacing:.3em}
 #vsplash.ura .vsteam.b h3{color:#ff2a40;text-shadow:3px 0 #00eaff,-3px 0 #ff0040}
@@ -28929,56 +28910,155 @@ body.uramode #lbox{box-shadow:inset 0 0 120px rgba(160,0,10,.45)}
 { const s=document.createElement('style'); s.id='uraCss'; s.textContent=URA_CSS; document.head.appendChild(s);
   const v=document.createElement('div'); v.id='uraVig'; document.body.appendChild(v); const g=document.createElement('div'); g.id='uraGl'; document.body.appendChild(g); }
 
+/* ---------------- the entrance: the end of the world (one score and one picture for both versions) ----------------
+   0.0 the lights die (the screen flickers out, the power winds down) · 0.9 dark: a siren, klaxons, the ground groans, a huge
+   machine spins up, the sky bleeds red-black over a dead city · 4.0 dead silence · 4.5 the blast: the red eye opens, armour
+   slams shut, discharge, steam, a heartbeat · 6.0 the name, broken · 7.6 the last hit - the battle music takes over. */
+const URA_DOOM=7.6;
+/** the entrance score, scheduled on any audio context from t0 (the live one, or an offline one for checks); returns its bus */
+function uraScore(ac,out,t0,v){
+  const M=ac.createGain(); M.gain.value=0.42*v; const L=ac.createDynamicsCompressor(); L.threshold.value=-12; L.knee.value=0; L.ratio.value=20; L.attack.value=0.001; L.release.value=0.2;
+  M.connect(L); L.connect(out);
+  const sr=ac.sampleRate, nb=ac.createBuffer(1,sr*2,sr), nd=nb.getChannelData(0); for(let i=0;i<nd.length;i++) nd[i]=Math.random()*2-1;
+  const tail=(G,g,t,o)=>{ const at=o.at||0.008, end=t+o.d;                                   // attack, then a decay or a hard cut
+    G.gain.setValueAtTime(0.0001,t); if(o.cut){ G.gain.linearRampToValueAtTime(g,t+at); G.gain.setValueAtTime(g,end-0.03); G.gain.linearRampToValueAtTime(0.0001,end); }
+    else { G.gain.exponentialRampToValueAtTime(g,t+at); G.gain.exponentialRampToValueAtTime(0.0003,end); } };
+  const chain=(src,t,g,o)=>{ let n=src; if(o.f){ const f=ac.createBiquadFilter(); f.type=o.ft||'lowpass'; f.Q.value=o.q||0.7; f.frequency.setValueAtTime(o.f,t); if(o.f1) f.frequency.exponentialRampToValueAtTime(o.f1,t+o.d); n.connect(f); n=f; }
+    const G=ac.createGain(); tail(G,g,t,o); n.connect(G); let e=G; if(o.pan && ac.createStereoPanner){ const p=ac.createStereoPanner(); p.pan.value=o.pan; G.connect(p); e=p; } e.connect(M); };
+  const O=(type,f0,f1,t,d,g,o)=>{ o=Object.assign({d},o||{}); const s=ac.createOscillator(); s.type=type; s.frequency.setValueAtTime(f0,t); if(f1) s.frequency.exponentialRampToValueAtTime(f1,t+d); chain(s,t,g,o); s.start(t); s.stop(t+d+0.05); return s; };
+  const N=(t,d,g,ft,f,f1,q,o)=>{ o=Object.assign({d,ft,f,f1,q},o||{}); const s=ac.createBufferSource(); s.buffer=nb; s.loop=true; chain(s,t,g,o); s.start(t,Math.random()); s.stop(t+d+0.05); };
+  const T=t0, E=T+4.0, B=T+4.5, D=T+URA_DOOM;
+  // 0.0 the power dies: a relay, the whine winding down, the mains buzzing as the lights flicker
+  N(T,0.3,0.6,'lowpass',500,70,1); O('sine',95,32,T,0.4,0.7);
+  O('sawtooth',900,36,T+0.02,1.0,0.08,{f:2600,f1:180});
+  for(const [a,d] of [[0.12,0.08],[0.28,0.1],[0.52,0.08],[0.66,0.14]]) O('square',50,null,T+a,d,0.06,{f:420,cut:1,at:0.005});
+  // 0.8-4.0 the dark: the ground, the sub, the machine spinning up, its turbine, the siren, klaxons, metal groaning
+  N(T+0.8,E-T-0.8,0.5,'lowpass',80,150,0.8,{at:2.6,cut:1});
+  O('sine',26,38,T+0.9,E-T-0.9,0.6,{at:2.8,cut:1});
+  O('sawtooth',16,150,T+1.0,E-T-1.0,0.2,{f:160,f1:2400,at:2.4,cut:1});
+  O('square',32,300,T+1.0,E-T-1.0,0.05,{f:280,f1:3200,at:2.6,cut:1});
+  O('sine',180,2600,T+1.4,E-T-1.4,0.035,{at:2.4,cut:1});
+  for(const k of [0,1]){ const s=ac.createOscillator(); s.type='sawtooth'; const t=T+1.2, f=1+k*0.017; s.frequency.setValueAtTime(150*f,t); s.frequency.linearRampToValueAtTime(610*f,t+1.3); s.frequency.setValueAtTime(610*f,t+1.9); s.frequency.linearRampToValueAtTime(330*f,E);
+    chain(s,t,0.07,{d:E-t,f:1500,at:1.0,cut:1,pan:k?0.45:-0.45}); s.start(t); s.stop(E+0.05); }
+  for(const a of [1.9,2.4,2.9,3.4]){ O('square',370,null,T+a,0.3,0.05,{f:1100,ft:'bandpass',q:1.5,cut:1,at:0.01,pan:-0.3}); O('square',392,null,T+a,0.3,0.05,{f:1100,ft:'bandpass',q:1.5,cut:1,at:0.01,pan:0.3}); }
+  for(const a of [1.6,2.3,3.1]){ N(T+a,0.7,0.4,'bandpass',760,360,24); O('sawtooth',96,66,T+a,0.7,0.06,{f:520,ft:'bandpass',q:7}); }
+  for(const a of [2.05,2.95,3.6]) O('sine',58,28,T+a,0.55,0.45);
+  O('sine',6800,null,E+0.05,0.45,0.006,{at:0.3});                                            // 4.0-4.5: nothing but the ears ringing
+  // 4.5 the blast
+  O('sine',120,24,B,3.0,1,{at:0.004}); O('sawtooth',58,26,B,2.2,0.35,{f:900,f1:80}); N(B,2.8,0.9,'lowpass',5200,70,0.7); N(B,0.4,0.5,'highpass',2600,1200,0.7);
+  for(const f of [34.65,36.71,49,69.3]) O('sawtooth',f,f*0.985,B,2.4,0.09,{f:1200,f1:150});
+  // armour slamming shut
+  const clank=t=>{ N(t,0.14,0.7,'bandpass',2600,1700,5); O('square',190,55,t,0.15,0.32,{f:1300}); O('sine',72,38,t,0.32,0.55); for(const f of [523,1187,1873,2659]) O('sine',f,null,t,0.7,0.045,{at:0.002}); };
+  clank(B+0.3); clank(B+0.7);
+  // discharge and steam
+  for(let i=0;i<28;i++){ const t=B+0.1+Math.random()*2.3, p=Math.random()*1.6-0.8; N(t,0.02+Math.random()*0.05,0.3,'highpass',3600,2400,0.7,{pan:p,at:0.002}); O('sawtooth',1200+Math.random()*1800,180+Math.random()*300,t,0.05,0.03,{pan:p,at:0.002}); }
+  N(B+0.35,2.2,0.3,'highpass',5200,1800,0.7,{at:0.04,pan:-0.5}); N(B+0.75,1.7,0.24,'highpass',4400,2000,0.7,{at:0.04,pan:0.5});
+  // a heartbeat, the eye pulsing on it
+  for(const a of [0.8,1.45,2.1,2.75]){ O('sine',62,32,B+a,0.3,0.8); O('sine',55,30,B+a+0.22,0.32,0.6); }
+  // the drone under it: a minor second and a tritone, opening up
+  for(const f of [34.65,36.71,49,51.91]){ const s=ac.createOscillator(); s.type='sawtooth'; s.frequency.value=f; const fl=ac.createBiquadFilter(); fl.type='lowpass'; fl.frequency.setValueAtTime(220,B+0.5); fl.frequency.exponentialRampToValueAtTime(1500,D); fl.frequency.exponentialRampToValueAtTime(200,D+2.6);
+    const G=ac.createGain(); G.gain.setValueAtTime(0.0001,B+0.5); G.gain.exponentialRampToValueAtTime(0.06,B+2.2); G.gain.setValueAtTime(0.06,D); G.gain.exponentialRampToValueAtTime(0.0003,D+2.6); s.connect(fl); fl.connect(G); G.connect(M); s.start(B+0.5); s.stop(D+2.7); }
+  // 6.0 the name
+  for(const f of [82.4,87.3,116.5,174.6]) O('sawtooth',f,f*0.97,T+6.0,1.3,0.09,{f:3000,f1:400}); N(T+6.0,0.7,0.3,'highpass',6000,1500,0.7); O('sine',100,30,T+6.0,0.8,0.6);
+  // 6.6-7.6 the rise, and the last hit
+  N(T+6.6,1.0,0.32,'bandpass',300,8500,3,{at:0.95,cut:1}); O('sawtooth',55,440,T+6.6,1.0,0.12,{at:0.95,cut:1,f:600,f1:5000});
+  O('sine',110,26,D,2.6,1,{at:0.004}); N(D,2.4,0.85,'lowpass',6500,60,0.7); N(D,0.25,0.4,'highpass',3000,1500,0.7);
+  for(const f of [34.65,36.71,49,69.3,73.4]) O('sawtooth',f,f*0.98,D,2.6,0.08,{f:1600,f1:120});
+  return M;
+}
+/** the picture and the sound together; returns the overlay (.at schedules on its clock). The battle music takes over at the last hit. */
+function uraDoom(team){
+  const C=document.createElement('div'); C.id='uraCine'; if(team) C.className='team';
+  C.innerHTML='<div class="bk"></div><canvas class="sky"></canvas><canvas class="nz"></canvas><div class="hz t"></div><div class="hz b"></div><div class="ring"></div><div class="nmx"></div><div class="lvx"></div><div class="flash"></div>'+
+    (team?'':'<div class="go">'+(document.body.classList.contains('touch')?'[ TAP ]':'[ ENTER ]')+'</div>');
+  document.body.appendChild(C); URA.cine=C;
+  const TM=[]; C.at=(ms,fn)=>TM.push(setTimeout(fn,ms)); URA.cineT=TM;
+  const ac=URA_SFX.ctx(); if(ac){ try{ URA.score=uraScore(ac,URA.out,ac.currentTime+0.03,URA_SFX.vol()); }catch(e){} }
+  const Q=s=>C.querySelector(s), bk=Q('.bk');
+  const flash=(w,ms)=>{ const f=Q('.flash'); f.classList.toggle('w',!!w); f.style.transition='none'; f.style.opacity=1; requestAnimationFrame(()=>{ f.style.transition='opacity '+(ms||400)+'ms'; f.style.opacity=0; }); };
+  // 0-0.8 s: the lights flicker out
+  for(const [a,o] of [[0,1],[120,0.2],[200,1],[280,0.3],[380,1],[520,0.15],[600,1],[660,0.4],[800,1]]) C.at(a,()=>{ bk.style.opacity=o; });
+  for(const a of [1900,2400,2900,3400]){ C.at(a,()=>C.classList.add('alarm')); C.at(a+300,()=>C.classList.remove('alarm')); }
+  C.at(4000,()=>C.classList.add('void'));
+  C.at(4500,()=>{ C.classList.remove('void'); flash(true,900); Q('.ring').classList.add('on'); });
+  C.at(4800,()=>flash(false,250)); C.at(5200,()=>flash(false,250));
+  const nm=Q('.nmx'), lv=Q('.lvx');
+  C.at(6000,()=>{ nm.classList.add('in'); flash(false,300); const gl=()=>{ if(URA.cine!==C) return; nm.textContent=Math.random()<0.3?uraZ(URA_MOJI[(Math.random()*URA_MOJI.length)|0],0.4):uraZ(URA_NAME,0.55); setTimeout(gl,70+Math.random()*90); }; gl(); });
+  C.at(6200,()=>{ const t0=performance.now(); const up=()=>{ if(URA.cine!==C) return; const k=Math.min(1,(performance.now()-t0)/1000); lv.textContent='LV '+Math.max(1,Math.round(Math.pow(k,2.2)*100)); if(k<1) requestAnimationFrame(up); }; lv.classList.add('in'); up(); });
+  C.at(URA_DOOM*1000,()=>{ flash(true,1100); const r=Q('.ring'); r.classList.remove('on'); void r.offsetWidth; r.classList.add('on'); uraMusic('intro'); try{ Audio3D.bgmPlay('ura'); }catch(e){} });
+  // the picture: one canvas, drawn small and stretched (light enough for a phone), plus a tiny static layer
+  const cv=Q('.sky'), g=cv.getContext('2d'), W=cv.width=Math.min(800,Math.max(320,innerWidth|0)), H=cv.height=Math.max(180,Math.round(W*innerHeight/Math.max(1,innerWidth)));
+  const nz=Q('.nz'), ng=nz.getContext('2d'); nz.width=160; nz.height=90; const nim=ng.createImageData(160,90);
+  const sky=[]; { let x=0; while(x<W){ const w=W*(0.02+Math.random()*0.06), h=H*(0.06+Math.random()*0.2); sky.push([x,w,h,Math.random()<0.3]); x+=w; } }
+  const S=Math.min(W,H)*0.46, cx=W/2, cy=H*0.38, cracks=[], arcs=[], steam=[], ash=[];
+  for(let i=0;i<40;i++) ash.push([Math.random()*W,Math.random()*H,0.3+Math.random()*0.7]);
+  const beats=[0.8,1.45,2.1,2.75].map(a=>4.5+a), t0=performance.now(); let last=t0;
+  const jag=(x0,y0,x1,y1,n,amp)=>{ const p=[[x0,y0]]; for(let i=1;i<n;i++){ const k=i/n; p.push([x0+(x1-x0)*k+(Math.random()-0.5)*amp,y0+(y1-y0)*k+(Math.random()-0.5)*amp]); } p.push([x1,y1]); return p; };
+  const line=(p,w,col)=>{ g.lineWidth=w; g.strokeStyle=col; g.beginPath(); g.moveTo(p[0][0],p[0][1]); for(let i=1;i<p.length;i++) g.lineTo(p[i][0],p[i][1]); g.stroke(); };
+  const head=[[-0.3,-0.52],[0.3,-0.52],[0.5,-0.16],[0.46,0.3],[0.22,0.52],[-0.22,0.52],[-0.46,0.3],[-0.5,-0.16]];
+  const poly=(P,ox,oy,sc)=>{ g.beginPath(); P.forEach((q,i)=>{ const x=ox+q[0]*sc, y=oy+q[1]*sc; i?g.lineTo(x,y):g.moveTo(x,y); }); g.closePath(); };
+  const plateL=[[-0.62,-0.2],[-0.36,-0.26],[-0.3,0.34],[-0.5,0.46]], crest=[[-0.16,-0.78],[0.16,-0.78],[0.26,-0.5],[-0.26,-0.5]];
+  const ease=k=>k<0?0:k>1?1:k*k*k;
+  const frame=now=>{ if(URA.cine!==C) return; requestAnimationFrame(frame); const dt=Math.min(0.05,(now-last)/1000); last=now; const t=(now-t0)/1000;
+    // static
+    let nk=t<0.9?0.25:t<4?0.12+0.12*(t-0.9)/3.1:t<4.5?0:Math.max(0.1,0.55*Math.exp(-(t-4.5)*2)); if(t>URA_DOOM) nk=0.08;
+    nz.style.opacity=nk; if(nk>0){ const d=nim.data; for(let i=0;i<d.length;i+=4){ const v=Math.random()*255; d[i]=v; d[i+1]=v*0.22; d[i+2]=v*0.26; d[i+3]=255; } ng.putImageData(nim,0,0); }
+    g.setTransform(1,0,0,1,0,0); g.globalCompositeOperation='source-over';
+    if(t<0.9){ g.clearRect(0,0,W,H); return; }
+    g.fillStyle='#000'; g.fillRect(0,0,W,H); if(t>=4.0 && t<4.5) return;
+    let sh=0; if(t<4.0) sh=Math.pow((t-0.9)/3.1,2)*W*0.012; else { const k=t-4.5; sh=W*0.022*Math.exp(-k*3); for(const bt of beats) if(t>bt) sh+=W*0.006*Math.exp(-(t-bt)*12); if(t>6.6&&t<URA_DOOM) sh+=(t-6.6)*W*0.01; if(t>=URA_DOOM) sh+=W*0.02*Math.exp(-(t-URA_DOOM)*3); }
+    g.translate((Math.random()-0.5)*sh,(Math.random()-0.5)*sh);
+    const p=t<4?(t-0.9)/3.1:1, glow=t<4?p:0.75;
+    // the sky bleeding red-black, a dead city against it, ash rising
+    const lg=g.createLinearGradient(0,H,0,0); lg.addColorStop(0,'rgba(170,0,10,'+(0.95*glow)+')'); lg.addColorStop(0.3+0.25*glow,'rgba(60,0,4,'+(0.8*glow)+')'); lg.addColorStop(1,'rgba(0,0,0,0)'); g.fillStyle=lg; g.fillRect(-20,-20,W+40,H+40);
+    g.fillStyle='#000'; for(const b of sky){ g.fillRect(b[0],H-b[2],b[1]+1,b[2]); if(b[3]) g.fillRect(b[0]+b[1]*0.4,H-b[2]-H*0.03,b[1]*0.15,H*0.03); }
+    g.fillStyle='rgba(255,70,40,'+(0.5*glow)+')'; for(const a of ash){ a[1]-=a[2]*H*0.08*dt; a[0]+=Math.sin(t*2+a[2]*9)*0.3; if(a[1]<0){ a[1]=H; a[0]=Math.random()*W; } g.fillRect(a[0],a[1],2,2); }
+    if(t<4){ if(Math.random()<dt*3.2*p){ const x=Math.random()*W, P=jag(x,0,x+(Math.random()-0.5)*W*0.3,H*(0.35+Math.random()*0.3),9,W*0.05); cracks.push([P,0.25]); }
+      g.globalCompositeOperation='lighter'; const a=t*4.2; for(const s of [0,Math.PI]){ g.fillStyle='rgba(255,0,20,'+(0.1*p)+')'; g.beginPath(); g.moveTo(W/2,-10); g.lineTo(W/2+Math.sin(a+s-0.25)*W*2,Math.abs(Math.cos(a+s-0.25))*H*2); g.lineTo(W/2+Math.sin(a+s+0.25)*W*2,Math.abs(Math.cos(a+s+0.25))*H*2); g.fill(); } }
+    g.globalCompositeOperation='lighter';
+    for(let i=cracks.length-1;i>=0;i--){ const c=cracks[i]; c[1]-=dt; if(c[1]<=0){ cracks.splice(i,1); continue; } const a=c[1]/0.25; line(c[0],4,'rgba(255,40,30,'+(0.5*a)+')'); line(c[0],1.5,'rgba(255,220,200,'+a+')'); }
+    if(t>=4.5){ const k=t-4.5, open=1-Math.pow(1-Math.min(1,k/0.35),3); let pulse=0; for(const bt of beats) if(t>bt) pulse+=Math.exp(-(t-bt)*7);
+      const rise=t>6.6?Math.min(1,(t-6.6))*0.8:0, after=t>URA_DOOM?Math.exp(-(t-URA_DOOM)*1.5)*0.6:0;
+      // the eye's light on everything
+      const R=S*(1.1+0.35*pulse+rise+after), rg=g.createRadialGradient(cx,cy,0,cx,cy,R); rg.addColorStop(0,'rgba(255,20,30,'+(0.55*open)+')'); rg.addColorStop(0.4,'rgba(120,0,8,'+(0.35*open)+')'); rg.addColorStop(1,'rgba(0,0,0,0)'); g.fillStyle=rg; g.fillRect(cx-R,cy-R,2*R,2*R);
+      g.globalCompositeOperation='source-over';
+      // the machine: a black skull of armour, edges lit red, plates slamming in
+      const hg=g.createLinearGradient(cx,cy-S*0.5,cx,cy+S*0.5); hg.addColorStop(0,'#050406'); hg.addColorStop(0.5,'#0d0a0d'); hg.addColorStop(1,'#020203'); g.fillStyle=hg; poly(head,cx,cy,S); g.fill();
+      g.strokeStyle='rgba(255,40,50,'+(0.25+0.3*open+0.2*pulse)+')'; g.lineWidth=2; g.stroke();
+      const pl=ease(Math.min(1,(t-4.68)/0.12)), cr=ease(Math.min(1,(t-5.08)/0.12));
+      if(pl>0){ for(const sgn of [-1,1]){ const off=(1-pl)*W*0.7*sgn; g.beginPath(); plateL.forEach((q,i)=>{ const x=cx+off+q[0]*S*sgn, y=cy+q[1]*S; i?g.lineTo(x,y):g.moveTo(x,y); }); g.closePath(); g.fillStyle='#120d10'; g.fill(); g.strokeStyle='rgba(255,60,60,0.45)'; g.stroke(); } }
+      if(cr>0){ poly(crest,cx,cy-(1-cr)*H*0.8,S); g.fillStyle='#100c0f'; g.fill(); g.strokeStyle='rgba(255,60,60,0.45)'; g.stroke(); }
+      g.strokeStyle='rgba(255,50,60,0.18)'; g.lineWidth=1; g.beginPath(); for(const y of [-0.34,0.18,0.34]){ g.moveTo(cx-S*0.4,cy+y*S); g.lineTo(cx+S*0.4,cy+y*S); } g.moveTo(cx,cy+0.08*S); g.lineTo(cx,cy+0.52*S); g.stroke();
+      g.fillStyle='#000'; g.fillRect(cx-S*0.44,cy-S*0.1,S*0.88,S*0.16);                     // the visor slit
+      // the single red eye
+      g.globalCompositeOperation='lighter'; const er=S*0.085, ey=cy-S*0.02;
+      g.save(); g.translate(cx,ey); g.scale(1,Math.max(0.02,open)); const eg=g.createRadialGradient(0,0,0,0,0,er*3.2); eg.addColorStop(0,'rgba(255,240,230,1)'); eg.addColorStop(0.18,'rgba(255,40,40,1)'); eg.addColorStop(0.5,'rgba(200,0,10,0.5)'); eg.addColorStop(1,'rgba(0,0,0,0)');
+      g.fillStyle=eg; g.beginPath(); g.arc(0,0,er*3.2*(1+0.25*pulse),0,7); g.fill(); g.restore();
+      g.strokeStyle='rgba(255,80,80,'+(0.5*open)+')'; g.lineWidth=1.5; for(const r of [1.35,1.9]){ g.beginPath(); g.ellipse(cx,ey,er*r,er*r*open,0,0,7); g.stroke(); }
+      g.fillStyle='rgba(255,30,40,'+(0.35*open)+')'; g.fillRect(cx-S*0.44,ey-1,S*0.88,2);
+      // discharge
+      if(t<7.2 && Math.random()<dt*(k<2?22:8)){ const a=Math.random()*7, r0=S*0.5, x0=cx+Math.cos(a)*r0, y0=cy+Math.sin(a)*r0*0.9; arcs.push([jag(x0,y0,x0+Math.cos(a)*S*(0.3+Math.random()*0.5),y0+Math.sin(a)*S*(0.3+Math.random()*0.5),7,S*0.12),0.08]); }
+      for(let i=arcs.length-1;i>=0;i--){ const c=arcs[i]; c[1]-=dt; if(c[1]<=0){ arcs.splice(i,1); continue; } line(c[0],5,'rgba(120,180,255,0.35)'); line(c[0],1.5,'rgba(235,245,255,0.95)'); }
+      // steam from the vents
+      g.globalCompositeOperation='source-over';
+      if(t>4.85 && t<7.4) for(const sgn of [-1,1]) if(Math.random()<dt*28) steam.push([cx+sgn*S*0.42,cy+S*0.34,sgn*(30+Math.random()*60)*W/800,-(40+Math.random()*50)*H/450,S*0.04,1]);
+      for(let i=steam.length-1;i>=0;i--){ const q=steam[i]; q[5]-=dt*0.7; if(q[5]<=0){ steam.splice(i,1); continue; } q[0]+=q[2]*dt; q[1]+=q[3]*dt; q[4]+=S*0.12*dt; g.fillStyle='rgba(200,200,210,'+(0.18*q[5])+')'; g.beginPath(); g.arc(q[0],q[1],q[4],0,7); g.fill(); }
+    }
+    // the picture tears: strips of it shoved sideways
+    if((t<4 && Math.random()<dt*6*p) || (t>=4.5 && Math.random()<dt*(t-4.5<0.6||t>URA_DOOM-0.4&&t<URA_DOOM+0.5?30:3))){ g.setTransform(1,0,0,1,0,0); g.globalCompositeOperation='source-over'; for(let i=0;i<3;i++){ const y=Math.random()*H, h=H*(0.01+Math.random()*0.05); g.drawImage(cv,0,y,W,h,(Math.random()-0.5)*W*0.08,y,W,h); } }
+  };
+  requestAnimationFrame(frame);
+  return C;
+}
+
 function uraBegin(){
   if(URA.busy) return; URA.busy=true;
   URA_SFX.ctx(); try{ Audio3D.bgmStop(); }catch(e){}
   document.body.classList.remove('uraShake'); const bv=document.getElementById('uraBuild'); if(bv) bv.style.opacity=0;
-  // pick the stage now, so the card can name it
   const ns=(typeof MAPS!=='undefined')?Math.min(MAPS.length,12):12; URA.stage=(Math.random()*ns)|0;
-  const C=document.createElement('div'); C.id='uraCine';
-  C.innerHTML='<canvas></canvas><div class="slices"></div><div class="say"></div><div class="ring"></div><div class="big">裏</div>'+
-    '<div class="sub">陬�<small>S E C R E T</small></div>'+
-    '<div class="card"><div class="h">// '+uraZ('NULL',0.5)+'</div><div class="nm">'+URA_NAME+'</div>'+
-    '<div class="row"><div class="lv"><small>LV</small><span>1</span></div><div class="meta">1 : 1<br>'+(MAPS[URA.stage]?MAPS[URA.stage].name:'???')+'</div></div>'+
-    '<div class="bar"><i></i></div></div>'+
-    '<div class="flash"></div><div class="go">'+(document.body.classList.contains('touch')?'[ TAP ]':'[ ENTER ]')+'</div>';
-  document.body.appendChild(C); URA.cine=C;
-  const cv=C.querySelector('canvas'), g=cv.getContext('2d'); cv.width=320; cv.height=180;
-  const Q=s=>C.querySelector(s), T=[]; const at=(ms,fn)=>T.push(setTimeout(fn,ms)); URA.cineT=T;
-  let noiseA=1, glitchOn=true;
-  const tick=()=>{ if(!URA.cine) return;                                     // static, scan lines, red tears
-    const im=g.createImageData(320,180), d=im.data;
-    for(let i=0;i<d.length;i+=4){ const v=Math.random()*255*noiseA; d[i]=v*(glitchOn?1:0.6)+(glitchOn&&Math.random()<0.02?120:0); d[i+1]=v*0.25; d[i+2]=v*0.3; d[i+3]=255*Math.min(1,noiseA*0.9); }
-    g.putImageData(im,0,0);
-    if(glitchOn){ for(let k=0;k<3;k++){ g.fillStyle=Math.random()<0.5?'rgba(255,0,40,.6)':'rgba(0,240,255,.35)'; g.fillRect(0,Math.random()*180,320,Math.random()*6); } }
-    requestAnimationFrame(tick); };
-  requestAnimationFrame(tick);
-  const flash=(w,ms)=>{ const f=Q('.flash'); f.classList.toggle('w',!!w); f.style.transition='none'; f.style.opacity=1; requestAnimationFrame(()=>{ f.style.transition='opacity '+(ms||400)+'ms'; f.style.opacity=0; }); };
-  const slices=()=>{ const S=Q('.slices'); S.innerHTML=''; for(let i=0;i<7;i++){ const d=document.createElement('div'); d.style.top=(Math.random()*100)+'%'; d.style.height=(Math.random()*7+1)+'%'; d.style.transform='translateX('+rand(-30,30)+'%)'; d.style.opacity=Math.random(); S.appendChild(d); } setTimeout(()=>S.innerHTML='',90); };
-  const errs=['0xDEAD  0x0000','陬�','▓▓▓▓▓','// NULL','█▓▒░ Ω ░▒▓█'].concat(URA_MOJI);
-  const err=()=>{ const e=document.createElement('div'); e.className='err'; e.textContent=errs[(Math.random()*errs.length)|0]; e.style.left=rand(2,70)+'%'; e.style.top=rand(4,92)+'%'; C.appendChild(e); setTimeout(()=>e.remove(),rand(120,420)); };
-  // 0.0s: the menu shatters
-  flash(false,600); URA_SFX.boom(1.1); URA_SFX.glitch(); C.classList.add('shake');
-  for(let i=0;i<14;i++) at(i*80,()=>{ slices(); err(); if(i%2===0) URA_SFX.glitch(); });
-  at(1150,()=>{ C.classList.remove('shake'); glitchOn=false; noiseA=0.18; C.querySelectorAll('.err').forEach(e=>e.remove()); });
-  // build the arena behind the black screen while it is quiet
-  at(1250,()=>{ try{ uraSetup(); }catch(e){ console.error(e); } });
-  // 1.5s: heartbeat and a voice
-  at(1500,()=>URA_SFX.beat(1)); at(2350,()=>URA_SFX.beat(1.2));
-  at(1700,()=>{ const s=Q('.say'), txt='……やっと、来たか。'; s.style.opacity=1; let k=0; const ty=()=>{ if(!URA.cine) return; s.textContent=txt.slice(0,++k); URA_SFX.blip(); if(k<txt.length) setTimeout(ty,85); else setTimeout(()=>{ if(URA.cine){ s.textContent=uraZ('繧�縺｣縺ｨ縲∵擂縺溘°縲�',0.5); URA_SFX.glitch(); } },380); }; ty(); });
-  at(3200,()=>{ const s=Q('.say'); s.style.transition='opacity .25s'; s.style.opacity=0; });
-  // 3.5s: 裏 slams in
-  at(3500,()=>{ Q('.big').classList.add('in'); Q('.ring').classList.add('go'); flash(false,500); URA_SFX.stab(); glitchOn=true; noiseA=0.35; for(let i=0;i<5;i++) setTimeout(()=>{ slices(); err(); },i*60); });
-  at(3950,()=>{ const s=Q('.sub'); s.style.transition='opacity .2s, letter-spacing .6s'; s.style.opacity=1; s.style.letterSpacing='.9em'; URA_SFX.boom(0.6); glitchOn=false; noiseA=0.22; });
-  // 5.2s: the opponent card, strength counter overflowing to 100
-  at(5200,()=>{ Q('.big').style.transition='opacity .25s'; Q('.big').style.opacity=0; Q('.sub').style.opacity=0; Q('.ring').classList.remove('go');
-    const c=Q('.card'); c.style.transition='opacity .2s'; c.style.opacity=1; URA_SFX.riser(1.9); uraMusic('intro'); try{ Audio3D.bgmPlay('ura'); }catch(e){}
-    const sp=Q('.lv span'), bar=Q('.bar i'); let v=1; const t0=performance.now();
-    const up=()=>{ if(!URA.cine) return; const k=Math.min(1,(performance.now()-t0)/1700); v=Math.max(1,Math.round(Math.pow(k,2.2)*100)); sp.textContent=v; bar.style.width=(k*100)+'%'; if(Math.random()<0.25) URA_SFX.blip();
-      if(k<1) requestAnimationFrame(up); else { sp.textContent='100'; flash(false,700); URA_SFX.stab(); C.classList.add('shake'); setTimeout(()=>C.classList.remove('shake'),260); } };
-    up(); });
-  // 7.4s: ready - wait for a click (the click locks the mouse)
-  at(7400,()=>{ Q('.go').classList.add('on'); URA.ready=true; });
+  const C=uraDoom(false);
+  C.at(1300,()=>{ try{ uraSetup(); }catch(e){ console.error(e); } });                 // the arena is built behind the dark
+  C.at(URA_DOOM*1000+600,()=>{ C.querySelector('.go').classList.add('on'); URA.ready=true; });   // ready - a click (it locks the mouse)
   const enter=ev=>{ if(!URA.ready) return; if(ev && ev.type==='keydown' && !(ev.code==='Space'||ev.code==='Enter')) return; if(ev){ ev.preventDefault(); ev.stopImmediatePropagation(); }
     removeEventListener('keydown',enter,true); C.removeEventListener('pointerdown',enter); URA.ready=false; uraEnter(); };
   C.addEventListener('pointerdown',enter); addEventListener('keydown',enter,true);
@@ -29024,7 +29104,7 @@ function uraEnter(){
   if(GAME.phase==='intro'){ try{ uraFace(); }catch(e){ endIntro(); } }
   try{ grabKeyboard(); }catch(e){} lockPointer();
 }
-function uraOff(){ URA.noSkip=false; URA.netCine=false; if(URA.cine) uraCineEnd(); $('vsplash').classList.remove('ura'); if(!GAME.ura && !document.body.classList.contains('uramode')) return; GAME.ura=false; URA.bot=null; document.body.classList.remove('uramode'); }
+function uraOff(){ URA.noSkip=false; URA.netCine=false; if(URA.cine){ uraCineEnd(); if(URA.score){ try{ URA.score.gain.setTargetAtTime(0,URA.ac.currentTime,0.05); }catch(e){} } } URA.score=null; $('vsplash').classList.remove('ura'); if(!GAME.ura && !document.body.classList.contains('uramode')) return; GAME.ura=false; URA.bot=null; document.body.classList.remove('uramode'); }
 { const f=prepareMatch; prepareMatch=function(){ if(!URA.arming) uraOff(); return f.apply(this,arguments); }; }
 { const f=toMenu; toMenu=function(){ uraOff(); return f.apply(this,arguments); }; }
 { const f=currentBgmTrack; currentBgmTrack=function(){ if(GAME.ura) return 'ura'; return f.apply(this,arguments); }; }
@@ -29046,9 +29126,7 @@ function uraOff(){ URA.noSkip=false; URA.netCine=false; if(URA.cine) uraCineEnd(
      the back of whoever sits still) / rush (shortest path, close range, all at once) / split (holds one in place, takes
      the straggler) / lurk (hides, heals, then hunts whoever panicked). */
 const URA_K={
-  react:0.06,            // from the first frame a line is open to the first shot it may take (s) - every shot is meant to kill
-  lat:0.07,              // tracking latency: it aims where the head will be, judged from where it was this long ago
-  turn:20,               // aim turn rate (rad/s)
+  turn:20,               // gaze turn rate while nothing is in a line (rad/s); on a line the crosshair is on the head at once
   retreatHp:58,          // below this (and not about to win the trade) it backs off to heal
   regenDelay:6.5, regenRate:26,         // the player's own regeneration (Player.update)
   sup:2.0                // against several: a fight is only taken where nobody else can bring a line on it within this (s)
@@ -29107,7 +29185,7 @@ function uraSide(b,T,H){
 }
 
 /* ---- what it keeps track of about each of you ---- */
-function uraBook(h){ const B=URA.book||(URA.book=new Map()); let e=B.get(h); if(!e){ e={hp:100,hitT:-99,dealt:0,hist:[],still:0,moved:0,spd:0,px:h.pos.x,pz:h.pos.z,losT:-1}; B.set(h,e); } return e; }
+function uraBook(h){ const B=URA.book||(URA.book=new Map()); let e=B.get(h); if(!e){ e={hp:100,hitT:-99,dealt:0,still:0,moved:0,spd:0,px:h.pos.x,pz:h.pos.z}; B.set(h,e); } return e; }
 function uraTrack(h,b,dt){
   const e=uraBook(h);
   if(e.mag!==undefined && h.mag<e.mag) e.shotT=GAME.time; e.mag=h.mag;
@@ -29116,20 +29194,12 @@ function uraTrack(h,b,dt){
   let vx=(h.pos.x-e.px)/Math.max(dt,1e-3), vz=(h.pos.z-e.pz)/Math.max(dt,1e-3); if(Math.hypot(vx,vz)>20){ vx=0; vz=0; }
   e.px=h.pos.x; e.pz=h.pos.z;
   const sp=Math.hypot(vx,vz); e.spd=damp(e.spd,sp,6,dt); if(e.spd<1.2) e.still+=dt; else e.still=0; e.moved+=sp*dt;
-  // where the head has been (for the aim)
-  uraHeadPt(h,_uX); e.hist.push({t:GAME.time,x:_uX.x,y:_uX.y,z:_uX.z}); while(e.hist.length>2 && GAME.time-e.hist[1].t>0.4) e.hist.shift();
+  e.vx=damp(e.vx||0,vx,18,dt); e.vz=damp(e.vz||0,vz,18,dt);
+  // what they are doing with their hands this frame: reloading, swapping, in the air, sprinting, aiming down the sights
+  e.weak=h.reloading>0?'reload':h.swapT>0?'swap':!h.grounded?'air':sp>MOVE.walk+0.5?'sprint':'';
+  e.ads=h===player?player.ads>0.5:!!h.ads;
   return e;
 }
-/** where its aim puts the head: judged from where the head was URA_K.lat ago, carried forward at the speed it had then */
-function uraAimPoint(h,out){
-  const e=uraBook(h), H=e.hist, tq=GAME.time-URA_K.lat;
-  if(H.length<3) return uraHeadPt(h,out);
-  let i=H.length-1; while(i>0 && H[i].t>tq) i--;
-  const a=H[Math.max(0,i-1)], c=H[i]; const dt=Math.max(1e-3,c.t-a.t);
-  const k=GAME.time-c.t; out.set(c.x+(c.x-a.x)/dt*k, c.y+(c.y-a.y)/dt*k, c.z+(c.z-a.z)/dt*k);
-  return out;
-}
-
 /* ---- the stage, as Ω-NULL knows it ---- */
 function uraStandOk(p){
   if(p.x<MAP.minx+1.5||p.x>MAP.maxx-1.5||p.z<MAP.minz+1.5||p.z>MAP.maxz-1.5) return false;
@@ -29265,7 +29335,7 @@ function uraPredict(T){
   const e=uraBook(T), pts=[]; let why='exit';
   const corpse=(URA.corpses||[]).filter(c=>GAME.time-c.t<25 && c.p.distanceTo(T.pos)<28).sort((a,c)=>a.p.distanceTo(T.pos)-c.p.distanceTo(T.pos))[0];
   if(corpse && Math.random()<0.6){ why='body'; for(const n of uraNodes(corpse.p,0,4,-2,2)) pts.push(n.p); }
-  else if(e.spd>2.5){ why='path'; const vx=(e.hist.length>1?(e.hist[e.hist.length-1].x-e.hist[0].x):0), vz=(e.hist.length>1?(e.hist[e.hist.length-1].z-e.hist[0].z):0), L=Math.hypot(vx,vz)||1;
+  else if(e.spd>2.5){ why='path'; const vx=e.vx||0, vz=e.vz||0, L=Math.hypot(vx,vz)||1;
     _uX.set(T.pos.x+vx/L*6,T.pos.y,T.pos.z+vz/L*6); for(const n of uraNodes(_uX,0,4,-2,2)) pts.push(n.p); }
   else for(const n of uraNodes(T.pos,2,5.5,-1.5,1.5)) pts.push(n.p);
   return {pts:uraShuffle(pts,14).slice(0,14),why};
@@ -29315,11 +29385,11 @@ function uraFireNow(b,T){
   const w=b.weapon; b.eyePos(_uY);
   const cp=Math.cos(b.aimPitch); _ud.set(Math.sin(b.aimYaw)*cp,Math.sin(b.aimPitch),Math.cos(b.aimYaw)*cp);
   // audit: a shot is only ever taken along a line that is really open to the target
-  uraHeadPt(T,_uX); const ok=shotClear(_uY,_uX)||(uraBodyPt(T,_uX),shotClear(_uY,_uX)); if(!ok) uraStat('audit:blindShot');
-  b.mag--; uraStat('shots');
+  { const L=_uY.distanceTo(uraHeadPt(T,_uX)); _uX.copy(_ud).multiplyScalar(L).add(_uY); if(!shotClear(_uY,_uX)) uraStat('audit:blindShot'); }
+  b.mag--; uraStat('shots'); { const k=uraBook(T).weak; if(k) uraStat('exploit:'+k); }
   if(w.id==='dmr' || (b.U&&b.U.plan==='snipe')){ uraEye(T,_uVe); const f=_ud; const c=1-b.crouch*0.35, fl=Math.hypot(f.x,f.z)||1;
     const ex=uraExpoAt(_uVe,b.pos,c,f.x/fl,f.z/fl); (URA.expoLog||(URA.expoLog=[])).push(+ex.toFixed(3)); if(b.U && b.U.ang && b.U.ang.expo!==undefined && b.U.ang.T===T && b.U.ang.P.distanceTo(b.pos)<0.5){ (URA.edgeLog||(URA.edgeLog=[])).push(+ex.toFixed(3)); if(b.U.ang.rise) uraStat('snipe:rise'); } if(b.U) b.U.snipeT=GAME.time; }
-  const hp0=T.hp, res=fireBullet(b,_ud,uraSpread(b)); b.muzzleFx(); notifyGunshot(b);
+  const hp0=T.hp, res=fireBullet(b,_ud,uraSpread(b)); b.muzzleFx(); notifyGunshot(b); U_fired=true;
   b.fireCd=60/w.rpm;
   if(res && res.actor && res.actor.team!==b.team){ const e=uraBook(res.actor), dmg=dmgAt(w,res.t,res.part); if(b.U) b.U.hitX=true;
     if(e.hp<100 && GAME.time-e.hitT<URA_K.regenDelay+3) uraStat('hitWounded');
@@ -29330,14 +29400,57 @@ function uraFireNow(b,T){
   if(b.mag<=0) uraReload(b,'empty');
 }
 function shotsToKillOk(b,T,e){ return Math.ceil(e.hp/dmgAt(b.weapon,b.pos.distanceTo(T.pos),'head'))<=1; }
-/** aim at T (where the head will be) and fire the instant the line, the reaction time and the spread allow */
-function uraShootAt(b,T,dt){
-  const e=uraBook(T); uraAimPoint(T,_uX);
-  const err=uraTurn(b,_uX,dt);
-  const ready=GAME.time-e.losT>=URA_K.react;
-  const dist=b.pos.distanceTo(T.pos), headR=0.15/Math.max(dist,1);
-  if(ready && b.fireCd<=0 && b.mag>0 && b.reloading<=0 && b.swapT<=0 && err<headR*1.2 && uraSpread(b)*dist<0.22)uraFireNow(b,T);
-  return err;
+/** the crosshair on T's head this frame, and the round fired if it cannot miss that head */
+function uraShootAt(b,T){ uraHeadPt(T,_uX); uraSnap(b,_uX); const d=uraReady(b)&&uraHeadShot(b,T,uraSpread(b)); if(d){ uraSnap(b,_uF.copy(_uY).add(d)); uraFireNow(b,T); } }
+let U_fired=false;
+function uraReady(b){ return b.fireCd<=0 && b.mag>0 && b.reloading<=0 && b.swapT<=0; }
+function uraSnap(b,pt){ b.eyePos(_uY); const dx=pt.x-_uY.x, dy=pt.y-_uY.y, dz=pt.z-_uY.z; b.aimYaw=Math.atan2(dx,dz); b.aimPitch=Math.atan2(dy,Math.hypot(dx,dz)); }
+/** a direction from its eye that puts a round on T's head whatever the spread s throws it to: the centre ray and eight rays
+    round the edge of the cone all meet that head before anything else (the player's own bullet trace); null if there is none */
+const URA_HO=[[0,0],[0,0.05],[0.07,0],[-0.07,0],[0,-0.05]], _uHs=new THREE.Vector3(), _uO=new THREE.Vector3(), _uR=new THREE.Vector3(), _uU=new THREE.Vector3(), _uQ=new THREE.Vector3();
+function uraRayHead(b,T,d){ b.eyePos(_uO).addScaledVector(d,0.55); const r=traceShot(_uO,d,b.weapon.range,b); return r.actor===T && r.part==='head'; }
+function uraHeadShot(b,T,s){
+  b.eyePos(_uY); uraHeadPt(T,_uX); const c=1-T.crouch*0.35;
+  const px=_uX.x-_uY.x, pz=_uX.z-_uY.z, pl=Math.hypot(px,pz)||1, lx=-pz/pl, lz=px/pl, dist=Math.hypot(px,_uX.y-_uY.y,pz);
+  if(s*dist>0.12) return null;                                                     // the cone is wider than a head out there
+  for(const o of URA_HO){ _uF.set(_uX.x+lx*o[0],_uX.y+o[1]*c,_uX.z+lz*o[0]);
+    if(!(shotClear(_uY,_uF)&&eyeSees(_uY,_uF))) continue;                          // never through a wall or glass
+    _uHs.subVectors(_uF,_uY).normalize(); if(!uraRayHead(b,T,_uHs)) continue;
+    if(s>0){ _uR.set(0,1,0); if(Math.abs(_uHs.y)>0.95) _uR.set(1,0,0); _uR.crossVectors(_uHs,_uR).normalize(); _uU.crossVectors(_uR,_uHs).normalize();
+      let ok=true; for(let k=0;k<8 && ok;k++){ const a=k*Math.PI/4; _uQ.copy(_uHs).addScaledVector(_uR,Math.cos(a)*s).addScaledVector(_uU,Math.sin(a)*s).normalize(); ok=uraRayHead(b,T,_uQ); }
+      if(!ok) continue; }
+    return _uHs; }
+  return null;
+}
+/** how long until its body is still enough for that certainty at dist (counter-strafe, then the floor's friction) */
+function uraSettleT(b,dist){
+  if(!b.grounded) return 0.3;
+  const w=b.weapon, cr=b.crouch>0.5?0.62:1, need=(0.1/Math.max(dist,1))/cr-w.ads; if(need<=0) return 99;
+  const vok=need/(w.moveSpread*0.16*0.45), v=Math.hypot(b.vel.x,b.vel.z); if(v<=vok) return 0;
+  const v1=Math.min(v,MOVE.accel/60); return (v-v1)/MOVE.accel+(v1>vok?Math.log(v1/vok)/MOVE.friction:0);
+}
+/** everyone who has a line onto any part of it (head, chest, either arm, legs) from where they look */
+function uraSeenBy(b,H,out){ out.length=0; const hb=b.hitboxes(); uraBoxPt(hb[0],_uX); uraBoxPt(hb[1],_uF); uraBoxPt(hb[2],_uG);
+  for(const h of H){ uraEye(h,_uVe); const dx=_uF.x-_uVe.x, dz=_uF.z-_uVe.z, L=Math.hypot(dx,dz)||1;
+    let s=false; for(let k=0;k<5 && !s;k++){ const p=k===0?_uX:k===1?_uF:k===2?_uG:_uQ.set(_uF.x+(k===3?-1:1)*0.36*dz/L,_uF.y,_uF.z-(k===3?-1:1)*0.36*dx/L);
+      s=shotClear(_uVe,p)&&eyeSees(_uVe,p); }
+    if(s) out.push(h); }
+  return out; }
+/** the guard, every frame and in every state: whoever has a line onto it is shot in the head now; if that round is not
+    there yet it brakes for it (when that takes a breath at most), otherwise the line is cut now - it never stands in one */
+const _uSeen=[], _uCand=[];
+function uraGuard(b,H,vis,seen,wish,dt){
+  const U=b.U, C=_uCand; C.length=0; for(const h of seen) C.push(h); for(const h of vis) if(!C.includes(h)) C.push(h);
+  if(!C.length) return null;
+  const dz=h=>(uraAimedBy(b,h)>0.97?3:0)+(h.weapon&&h.weapon.id==='dmr'?1:0)-h.pos.distanceTo(b.pos)/100+(seen.includes(h)?2:0);
+  if(C.length>1) C.sort((x,y)=>dz(y)-dz(x));
+  if(uraReady(b)) for(const T of C){ const d=uraHeadShot(b,T,uraSpread(b)); if(d){ uraSnap(b,_uF.copy(_uY).add(d)); uraFireNow(b,T); return 'shot'; } }
+  if(!seen.length) return null;                                                     // nobody has a line on it: the plan goes on
+  const T=C[0]; uraHeadPt(T,_uX); uraSnap(b,_uX);
+  const rush=U.st==='rush', cutT=rush?9:U.hidP?Math.hypot(U.hidP.x-b.pos.x,U.hidP.z-b.pos.z)/MOVE.walk+0.05:0.5;   // the rush does not turn back: it plants for the shot
+  if(b.mag>0 && b.reloading<=0 && Math.max(b.fireCd,b.swapT,uraSettleT(b,b.pos.distanceTo(T.pos)))<=Math.max(seen.some(h=>uraAimedBy(b,h)>0.97)?0.12:0.3,cutT) && uraHeadShot(b,T,0)){
+    const v=Math.hypot(b.vel.x,b.vel.z); if(v>MOVE.accel*dt) wish.set(-b.vel.x/v,0,-b.vel.z/v); else wish.set(0,0,0); return 'settle'; }
+  return rush?null:'cut';
 }
 function uraReload(b,why){ if(b.reloading>0||b.mag>=b.weapon.mag||b.reserve<=0) return false; b.reloading=b.weapon.reload; uraStat('reload:'+why); return true; }
 function uraSwap(b,id){ if(b.weapon.id===id||b.swapT>0) return; const A=b.ammoU||(b.ammoU={}); A[b.weapon.id]={mag:b.mag,res:b.reserve};
@@ -29349,7 +29462,13 @@ function uraTickWeapon(b,dt){
 
 /* ---- the gun for the distance (the three a player can carry, swapped the player's way): SMG close, rifle mid, bolt far ---- */
 const URA_WR={smg:[0,10],ar:[10,30],dmr:[30,70]};
-function uraWepFor(d,crowd){ return d<10?'smg':(d<30||crowd)?'ar':'dmr'; }
+/** the gun that kills soonest at d with every round on the head (crouched and still, the cone has to fit a head), the swap
+    counted; with more of you about, the next kill after it counts too */
+function uraWepFor(d,crowd){ const cur=URA.bot&&URA.bot.weapon?URA.bot.weapon.id:'ar'; let best='dmr', bt=1e9;
+  for(const id in WEAPONS){ const w=WEAPONS[id]; if(w.ads*0.62*Math.max(d,1)>0.1) continue;
+    const n=Math.ceil(100/dmgAt(w,d,'head')), cd=60/w.rpm, t=(id===cur?0:0.6)+(crowd?2*n-1:n-1)*cd;
+    if(t<bt-1e-6){ bt=t; best=id; } }
+  return best; }
 function uraWepPen(id,d){ const r=URA_WR[id]||URA_WR.ar; return d<r[0]?r[0]-d:d>r[1]?d-r[1]:0; }
 /* ---- routes: from cover to cover. A route costs (open stretch) x (how many of you could see it); a detour through
    a covered side is taken when it is clearly cheaper ---- */
@@ -29424,16 +29543,18 @@ function uraTarget(b,H,mode){
   return best;
 }
 /** go somewhere: the route, the pace, what to do on arrival */
-function uraGo(b,goal,next,o){ const U=b.U; o=o||{}; U.setW=0; U.jig=0; U.jumped=false; U.edgeChk=false; U.via=o.route?uraRoute(b,goal,o.route):null; U.goal=goal.clone(); U.next=next; U.st='go'; U.T=o.T||14; U.sneak=!!o.sneak; U.run=o.run!==false; U.repath=0; b.setDest(U.via||U.goal,true); U.aimPt=o.aim||null; U.retreatUntil=o.retreat?GAME.time+(o.retreat===true?2.6:o.retreat):0; }
+function uraGo(b,goal,next,o){ const U=b.U; o=o||{}; U.jig=0; U.jumped=false; U.edgeChk=false; U.via=o.route?uraRoute(b,goal,o.route):null; U.goal=goal.clone(); U.next=next; U.st='go'; U.T=o.T||14; U.sneak=!!o.sneak; U.run=o.run!==false; U.repath=0; b.setDest(U.via||U.goal,true); U.aimPt=o.aim||null; U.retreatUntil=o.retreat?GAME.time+(o.retreat===true?2.6:o.retreat):0; }
 /** decide the next thing to do (it is out of every line right now) */
 function uraThink(b,H){
   const U=b.U; U.heldGo=null; U.heldN=0;
   // hurt: back off and heal first; an empty-ish magazine is filled now, out of sight
   if(b.hp<URA_K.retreatHp){ const c=uraCover(b,H,16); if(U.plan!=='recover') uraStat('retreat'); if(U.lowPend){ U.lowPend=false; uraStat('lowHpRetreated'); } U.plan='recover'; if(c && c.distanceTo(b.pos)>1.2){ uraGo(b,c,'recover',{run:true,retreat:true}); } else { U.st='recover'; U.T=20; } return; }
   if(b.reloading>0.05 || (b.mag<b.weapon.mag*0.7 && b.reserve>0 && uraReload(b,'safe'))){ U.st='wait'; U.T=b.reloading+0.05; U.waitAim=null; return; }   // a full magazine before it moves
-  // an edge right here, hidden, with a thin line to one of you: it takes it (more often when the plan is the sniper's)
-  if(Math.random()<((U.plan==='snipe'&&U.pstep>0)?0.95:0.6)){ const E=uraLocalEdge(b,H);
-    if(E){ U.tgt=E.T; U.ang=E; U.lastBear=E.bear; U.lastT=E.T; U.st='set'; U.setT=0; U.setW=0; U.jig=0; U.jumped=false; U.edgeChk=false; uraSwap(b,uraWepFor(E.P.distanceTo(E.T.pos),false)); uraStat('edge:local'); return; } }
+  // the clock: more of them alive at the end wins - late in the round it goes and takes them, nearest-alone first
+  if((H.length>1 || uraBook(H[0]).hp>=b.hp-1) && GAME.timer<=8+9*H.length){ const T=uraTarget(b,H,'iso'); uraStat('team:clock'); U.tgt=T; uraGo(b,T.pos,'rush',{run:true}); U.T=6; return; }
+  // an edge right here, hidden, with a thin line to one of you: it takes it
+  { const E=uraLocalEdge(b,H);
+    if(E){ U.tgt=E.T; U.ang=E; U.lastBear=E.bear; U.lastT=E.T; U.st='set'; U.setT=0; U.jig=0; U.jumped=false; U.edgeChk=false; uraSwap(b,uraWepFor(E.P.distanceTo(E.T.pos),false)); uraStat('edge:local'); return; } }
   const plan=(U.pstep>0 && U.plan)?U.plan:uraPlan(b,H);
   U.pstep++;
   const ang=(T,opt,next)=>{ const A=uraAngle(b,T,H,opt); if(!A) return false; U.tgt=T; U.ang=A; U.lastBear=A.bear; uraGo(b,A.C,next||'set',{aim:A.aim,sneak:opt&&opt.sneak,route:A.expo!==undefined?null:H});
@@ -29482,7 +29603,7 @@ function uraDodge(b,th,dt,wish){
 }
 function uraUpdate(dt){
   if(!this.alive){ this.updateDead(dt); return; }
-  const b=this, U=b.U||(b.U=uraInit(b));
+  const b=this, U=b.U||(b.U=uraInit(b)); U_fired=false;
   if(b.fireCd>0) b.fireCd-=dt;
   uraTickWeapon(b,dt);
   U.T-=dt; U.jumpCd-=dt; U.regenT+=dt; U.hurtT+=dt;
@@ -29495,10 +29616,14 @@ function uraUpdate(dt){
   for(const h of H) uraTrack(h,b,dt);
   if(U.tgt && (!U.tgt.alive||U.tgt.gone||U.tgt.spectator)) U.tgt=null;
   // ---- lines: who it could shoot right now, who could shoot it
-  let vis=[]; for(const h of H){ const e=uraBook(h); if(uraLine(b,h,_uX)){ if(e.losT<0) e.losT=GAME.time; vis.push(h); } else e.losT=-1; }
+  const vis=[]; for(const h of H) if(uraLine(b,h,_uX)) vis.push(h);
   let threat=null, tc=0.975, lines=0;
   for(const h of vis){ lines++; const c=uraAimedBy(b,h); if(c>tc){ tc=c; threat=h; } }
   b.visible=vis.length>0;
+  // the read, checked: when someone comes into a line, how far the crosshair (left where the read put it) is from that head
+  for(const h of H){ const e=uraBook(h), on=vis.includes(h); if(on && !e.inView){ b.eyePos(_uY); uraHeadPt(h,_uX); const cp=Math.cos(b.aimPitch);
+      const c=(Math.sin(b.aimYaw)*cp*(_uX.x-_uY.x)+Math.sin(b.aimPitch)*(_uX.y-_uY.y)+Math.cos(b.aimYaw)*cp*(_uX.z-_uY.z))/(_uX.distanceTo(_uY)||1);
+      (URA.preAim||(URA.preAim=[])).push(+(Math.acos(clamp(c,-1,1))*180/Math.PI).toFixed(2)); } e.inView=on; }
   if(!H.length){ U.st='think'; }
   // a line opened: fight (whatever it was doing), unless it is the planned "show" / "pin" moment
   const retreating=U.st==='go' && U.retreatUntil>GAME.time;
@@ -29550,7 +29675,8 @@ function uraUpdate(dt){
       crouch=U.ang&&(U.ang.cr||U.ang.rise); aimPt=U.ang?U.ang.aim:null; U.setT=(U.setT||0)+dt;
       if(b.reloading>0||b.swapT>0) break;
       if(b.mag<b.weapon.mag*0.7 && uraReload(b,'safe')) break;
-      if(U.setT>(U.setW||(U.setW=H.length>1?rand(0.3,2.2):rand(0.15,0.6)))){ U.setW=0; U.st='peek'; U.T=1.6; U.peekT=0; if(U.ang) uraUse(U.ang.P);
+      const sT=U.ang&&U.ang.T, sE=sT&&uraBook(sT), held=sT&&sT.alive&&(uraView(sT,_uVe,_uVd),_uG.set(U.ang.P.x,U.ang.P.y+1.5,U.ang.P.z),uraCosFrom(_uVe,_uVd,_uG)>0.96);
+      if(U.setT>0.1 && (!held || (sE&&sE.weak) || U.setT>2.5)){ if(sE&&sE.weak) uraStat('exploit:peek:'+sE.weak); U.st='peek'; U.T=1.6; U.peekT=0; if(U.ang) uraUse(U.ang.P);
         const A=U.ang, T=A&&A.T; if(T && T.alive && !A.rise){ uraView(T,_uVe,_uVd); _uG.set(A.P.x,A.P.y+1.5,A.P.z);
           const held=uraCosFrom(_uVe,_uVd,_uG)>0.96, bolt=T.weapon&&T.weapon.id==='dmr', far=A.P.distanceTo(T.pos)>30, watch=held && uraBook(T).still>1.5;
           U.pk0=GAME.time; U.pkPh=0; U.glimpse=0;
@@ -29621,7 +29747,7 @@ function uraUpdate(dt){
         // the line closed: back to cover / think, or chase a wounded target that just ducked out
         const T=U.tgt; const e=T&&uraBook(T);
         if(T && e && e.hp<50 && b.hp>60 && b.mag>8 && GAME.time-e.hitT<URA_K.regenDelay){ uraStat('chaseWounded'); U.tgt=T;
-          const A=H.length>1?uraAngle(b,T,H,{r:[5,22],from:U.lastBear}):null; if(A){ U.ang=A; U.lastBear=A.bear; uraGo(b,A.C,'set',{aim:A.aim}); U.setW=0.05; } else { uraGo(b,T.pos,'rush',{run:true}); U.T=5; } }
+          const A=H.length>1?uraAngle(b,T,H,{r:[5,22],from:U.lastBear}):null; if(A){ U.ang=A; U.lastBear=A.bear; uraGo(b,A.C,'set',{aim:A.aim}); } else { uraGo(b,T.pos,'rush',{run:true}); U.T=5; } }
         else if(U.ang && U.ang.C.distanceTo(b.pos)<6) uraGo(b,U.ang.C,'think',{run:true});
         else U.st='think';
         break; }
@@ -29673,11 +29799,38 @@ function uraUpdate(dt){
     else if(wish.lengthSq()>0.01) uraTurnYaw(b,Math.atan2(wish.x,wish.z),dt);
     if(URA.gazeLog && !vis.length && H.length){ const h=H[0]; const dy=Math.atan2(h.pos.x-b.pos.x,h.pos.z-b.pos.z); let d=dy-b.aimYaw; while(d>Math.PI) d-=TAU; while(d<-Math.PI) d+=TAU; const sp=Math.hypot(b.vel.x,b.vel.z); let dm=-1; if(sp>1.2){ dm=Math.atan2(b.vel.x,b.vel.z)-b.aimYaw; while(dm>Math.PI) dm-=TAU; while(dm<-Math.PI) dm+=TAU; dm=Math.abs(dm); } URA.gazeLog.push([Math.abs(d),aimPt?1:0,dm]); }
   }
+  // ---- the read: from their velocity, where each hidden one's head comes into a line in the next half second; the crosshair
+  //      waits on that spot (open space, not the body behind the wall) - and when someone does appear, how far off it was
+  if(!vis.length && U.st!=='go' && U.st!=='rush'){ let best=null, bt=9;
+    b.eyePos(_uY); for(const h of H){ const e=uraBook(h); if(Math.hypot(e.vx||0,e.vz||0)<0.5 || h.pos.distanceTo(b.pos)>70) continue; uraHeadPt(h,_uX);
+      for(const t of [0.1,0.2,0.35,0.5]){ if(t>=bt) break; _uF.set(_uX.x+e.vx*t,_uX.y,_uX.z+e.vz*t); if(shotClear(_uY,_uF)&&eyeSees(_uY,_uF)){ bt=t; best=_uG.copy(_uF); break; } } }
+    if(best) uraSnap(b,best); }
+  // ---- the guard: lines onto it, from anyone, in any state
+  uraSeenBy(b,H,_uSeen);
+  const g=(_uSeen.length||vis.length)?uraGuard(b,H,vis,_uSeen,wish,dt):null;
+  for(const h of H){ const e=uraBook(h), on=_uSeen.includes(h), aim=on && (GAME.time-(e.shotT||-9)<0.15 || uraAimedBy(b,h)>0.985);
+    if(aim && !e.aimAt) e.aimAt=GAME.time;
+    if(e.aimAt && (!on || U_fired || g==='shot')){ (URA.evadeLat||(URA.evadeLat=[])).push(+(GAME.time-e.aimAt).toFixed(3)); e.aimAt=0; } }
+  if(_uSeen.length){ if(!U.seenAt){ U.seenAt=GAME.time; uraStat('seen:ep'); } if(U_fired||g==='shot'){ if(U.seenAt>0){ (URA.seenLat||(URA.seenLat=[])).push(+(GAME.time-U.seenAt).toFixed(3)); U.seenAt=-1; } } }
+  else { U.seenAt=0; (U.hidP||(U.hidP=new THREE.Vector3())).copy(b.pos); U.hidCr=b.crouch>0.5; }
+  if(!_uSeen.length && !vis.length && H.length && b.swapT<=0 && b.reloading<=0 && (U.kitT=(U.kitT||0)-dt)<=0){ U.kitT=0.3;
+    let dn=1e9, n20=0; for(const h of H){ const d=h.pos.distanceTo(b.pos); dn=Math.min(dn,d); if(d<32) n20++; }
+    const w=uraWepFor(Math.max(dn,6),n20>=2); if(w!==b.weapon.id){ uraSwap(b,w); uraStat('kit:swap'); }
+    else if(b.mag<b.weapon.mag*0.5 && dn>12) uraReload(b,'kit'); }
+  if(g==='settle'){ sprint=false; crouch=b.crouch>0.5; uraStat('guard:settle'); }
+  else if(g==='cut'){ uraStat('guard:cut');
+    const P=U.hidP, d=P?Math.hypot(P.x-b.pos.x,P.z-b.pos.z):0;
+    if(P && d>0.08){ wish.set((P.x-b.pos.x)/d,0,(P.z-b.pos.z)/d); sprint=d>1.5; crouch=U.hidCr; }
+    else { if(!(U.st==='go' && U.retreatUntil>GAME.time) && GAME.time>(U.outT||0)){ U.outT=GAME.time+0.25; uraGetOut(b,_uSeen,H,'think','guard:out'); } uraDodge(b,_uSeen[0],dt,wish); if(wish.lengthSq()<0.01) wish.set(b.pos.x-_uSeen[0].pos.x,0,b.pos.z-_uSeen[0].pos.z).normalize(); crouch=true; }
+    if(U.st==='set'||U.st==='peek'||U.st==='hold'||U.st==='wait'||U.st==='lurk') U.st='think'; }
+  if(URA.audit && _uSeen.length){ URA.audit.seenF=(URA.audit.seenF||0)+1; }
   // fairness audit
   if(URA.audit){ const sp=Math.hypot(b.vel.x,b.vel.z); if(sp>URA.audit.vmax) URA.audit.vmax=sp; if(b.vel.y>URA.audit.vy) URA.audit.vy=b.vel.y; }
   b._px=b.pos.x; b._pz=b.pos.z;
+  const still=wish.lengthSq()<0.01;
   b.move(wish,sprint,crouch,!!b.wantJump,dt);
   { const v=Math.hypot(b.vel.x,b.vel.z); if(v>MOVE.sprint){ b.vel.x*=MOVE.sprint/v; b.vel.z*=MOVE.sprint/v; } }   // never faster than your sprint (it does not slide)
+  if(URA.audit && _uSeen.length && !U_fired && g!=='settle' && still && Math.hypot(b.vel.x,b.vel.z)<0.3)URA.audit.seenStill=(URA.audit.seenStill||0)+1;
   if(U.st==='go'||U.st==='rush'){ const adv=Math.hypot(b.pos.x-b._px,b.pos.z-b._pz)/Math.max(dt,1e-4);
     if(wish.lengthSq()>0.01 && adv<0.8) b.stuckT=(b.stuckT||0)+dt; else b.stuckT=0;
     if(b.stuckT>1.2){ b.stuckT=0; b.wantJump=true; U.repath=0; if((U.stuckN=(U.stuckN||0)+1)>3){ U.stuckN=0; U.st='think'; uraStat('stuck'); } } }
@@ -29685,7 +29838,7 @@ function uraUpdate(dt){
 }
 { const f=Bot.prototype.update; Bot.prototype.update=function(dt){ if(this.ura && GAME.ura && !this.remote) return uraUpdate.call(this,dt); return f.call(this,dt); }; }
 { const f=Bot.prototype.onDamaged; Bot.prototype.onDamaged=function(dmg,part,attacker){ const r=f.apply(this,arguments);
-    if(this.ura && GAME.ura && this.U){ this.U.regenT=0; this.U.hurtT=0; uraStat('hurt'); uraStat('dmgTaken',dmg); if(GAME.time-(this.U.snipeT||-9)<2){ uraStat('snipe:hurt'); uraStat('snipe:dmgTaken',dmg); } if(this.alive && this.hp<URA_K.retreatHp && this.hp+dmg>=URA_K.retreatHp){ uraStat('lowHp'); this.U.lowPend=true; } if(!this.alive && this.U.lowPend){ this.U.lowPend=false; uraStat('lowHpDied'); } }
+    if(this.ura && GAME.ura && this.U){ if(this.U.seenAt>0) uraStat('seen:hitFirst'); this.U.regenT=0; this.U.hurtT=0; uraStat('hurt'); uraStat('dmgTaken',dmg); if(GAME.time-(this.U.snipeT||-9)<2){ uraStat('snipe:hurt'); uraStat('snipe:dmgTaken',dmg); } if(this.alive && this.hp<URA_K.retreatHp && this.hp+dmg>=URA_K.retreatHp){ uraStat('lowHp'); this.U.lowPend=true; } if(!this.alive && this.U.lowPend){ this.U.lowPend=false; uraStat('lowHpDied'); } }
     return r; }; }
 /* the bodies of the fallen: the first place the living come back to */
 { const f=killActor; killActor=function(t,a,p){ if(GAME.ura && t && URA.bot && t.team!==URA.bot.team){ (URA.corpses||(URA.corpses=[])).push({p:t.pos.clone(),t:GAME.time}); } return f.apply(this,arguments); }; }
@@ -29727,15 +29880,18 @@ function uraFace(){
 { const f=endIntro; endIntro=function(){ if(GAME.ura && URA.noSkip && !URA.endOk && !(NET.match && NET.role==='guest') && (URA.cine || VS.active)) return; return f.apply(this,arguments); }; }
 { const f=introBanner; introBanner=function(){ if(GAME.ura){ $('lbox').classList.add('on'); return; } return f.apply(this,arguments); }; }
 
-/* ---- team version: the host of a room presses SPACE 15 times in the lobby (or taps the title 15 times) ----
-   everybody in the room (watchers too) on one side, Ω-NULL alone on the other. */
+/* ---- team version: the host of a room presses SPACE 20 times in the lobby (or taps its background 20 times) ----
+   everybody in the room (watchers too) and every CPU the room has (both sides, each with its side's strength) on one
+   side, Ω-NULL alone on the other. */
 function uraInRoom(){ return typeof NET!=='undefined' && !!NET.rn && !!NET.role && !NET.match; }
 function uraTeamStart(){
   if(!uraInRoom() || NET.role!=='host' || NET.tourOn || URA.busy) return;
   const mem=NET.mem.filter(m=>m.p); if(!mem.length) return;
-  const slots=mem.map(m=>({k:'p',u:m.u,n:m.n,team:'A'}));
+  const r=NET.rules, slots=mem.map(m=>({k:'p',u:m.u,n:m.n,team:'A'}));
+  if(r.mode==='match'){ netClampCpu(); const pool=OPS.map((o,i)=>i).filter(i=>i>0).sort(()=>Math.random()-0.5), wpn=op=>r.wep==='free'?weaponFor(op):r.wep;
+    for(const [t,c] of [['A',r.cpuA],['B',r.cpuB]]) for(let i=0;i<c;i++){ const oi=pool[(slots.length-mem.length)%pool.length]; slots.push({k:'b',team:'A',op:oi,w:wpn(OPS[oi]),md:DIFF_MOD[t==='A'?r.diffA:r.diffB]}); } }
   slots.push({k:'b',team:'B',op:0,w:'ar',ura:1});
-  const n=mem.length, r=NET.rules;
+  const n=slots.length-1;
   const cfg={ura:1, stage:r.stage<0?randi(0,MAPS.length-2):r.stage, diff:9, win:3, modA:0, modB:60,
              rt:n>=5?170:n>=3?140:n>=2?115:90, wep:null, nA:'HUMANS', nB:URA_NAME, t0:Math.round(netNow()+700)};
   const mid=1+Math.floor(Math.random()*2e9), to=mem.filter(m=>m.u!=='h').map(m=>m.u);
@@ -29759,42 +29915,16 @@ function uraNetSetup(cfg){
   uraMusic('intro'); try{ Audio3D.bgmStop(); }catch(e){}
   setTimeout(()=>{ if(!GAME.ura||!NET.match) return; uraTeamCine(); },wait);
 }
-function uraTeamCine(){
-  // ~3.2 s: the screen breaks, 裏, the name; then the face-off
-  const C=document.createElement('div'); C.id='uraCine'; C.className='team';
-  C.innerHTML='<canvas></canvas><div class="slices"></div><div class="ring"></div><div class="big">裏</div><div class="nmx"></div><div class="flash"></div>';
-  document.body.appendChild(C); URA.cine=C; URA_SFX.ctx();
-  try{ Audio3D.bgmPlay('ura'); }catch(e){}
-  const Q=s=>C.querySelector(s), T=[]; const at=(ms,fn)=>T.push(setTimeout(fn,ms)); URA.cineT=T;
-  uraCineFx(C);
-  C.fx.flash(false,600); URA_SFX.boom(1.1); URA_SFX.glitch(); C.classList.add('shake');
-  for(let i=0;i<10;i++) at(i*80,()=>{ C.fx.slices(); C.fx.err(); if(i%2===0) URA_SFX.glitch(); });
-  at(850,()=>{ C.classList.remove('shake'); C.fx.k=0.2; C.querySelectorAll('.err').forEach(e=>e.remove()); URA_SFX.beat(1); });
-  at(1300,()=>{ Q('.big').classList.add('in'); Q('.ring').classList.add('go'); C.fx.flash(false,500); URA_SFX.stab(); C.fx.k=0.4; for(let i=0;i<5;i++) setTimeout(()=>{ C.fx.slices(); C.fx.err(); },i*60); });
-  at(2300,()=>{ Q('.big').style.transition='opacity .2s'; Q('.big').style.opacity=0; const n=Q('.nmx'); n.textContent=URA_NAME; n.classList.add('in'); URA_SFX.riser(1.0); C.fx.k=0.25; });
-  at(3200,()=>{ uraCineEnd(); if(GAME.phase==='intro') uraFace(); });
-}
-/** the static / tears / error words behind a cinematic */
-function uraCineFx(C){
-  const cv=C.querySelector('canvas'), g=cv.getContext('2d'); cv.width=200; cv.height=112;
-  const fx={k:1};
-  const tick=()=>{ if(URA.cine!==C) return; const im=g.createImageData(200,112), d=im.data;
-    for(let i=0;i<d.length;i+=4){ const v=Math.random()*255*fx.k; d[i]=v; d[i+1]=v*0.25; d[i+2]=v*0.3; d[i+3]=255*Math.min(1,fx.k*0.9); }
-    g.putImageData(im,0,0); requestAnimationFrame(tick); };
-  requestAnimationFrame(tick);
-  fx.flash=(w,ms)=>{ const f=C.querySelector('.flash'); f.classList.toggle('w',!!w); f.style.transition='none'; f.style.opacity=1; requestAnimationFrame(()=>{ f.style.transition='opacity '+(ms||400)+'ms'; f.style.opacity=0; }); };
-  fx.slices=()=>{ const S=C.querySelector('.slices'); S.innerHTML=''; for(let i=0;i<7;i++){ const d=document.createElement('div'); d.style.top=(Math.random()*100)+'%'; d.style.height=(Math.random()*7+1)+'%'; d.style.transform='translateX('+rand(-30,30)+'%)'; d.style.opacity=Math.random(); S.appendChild(d); } setTimeout(()=>S.innerHTML='',90); };
-  fx.err=()=>{ const e=document.createElement('div'); e.className='err'; e.textContent=uraZ(URA_MOJI[(Math.random()*URA_MOJI.length)|0],0.3); e.style.left=rand(2,70)+'%'; e.style.top=rand(4,92)+'%'; C.appendChild(e); setTimeout(()=>e.remove(),rand(120,420)); };
-  C.fx=fx; return fx;
-}
-/* host lobby: 15 fast presses of SPACE (nothing for guests, nothing while typing) */
+function uraTeamCine(){ const C=uraDoom(true); C.at(URA_DOOM*1000+250,()=>{ uraCineEnd(); if(GAME.phase==='intro') uraFace(); }); }
+/* host lobby: 20 fast presses of SPACE (nothing for guests, nothing while typing) */
+const URA_N=20;
 function uraCount(fire,win){
   const now=performance.now(); URA.n=(now-URA.last<(win||340))?URA.n+1:1; URA.last=now;
   if(URA.n>=5) URA_SFX.tick(URA.n-5);
   uraBuild(URA.n);
-  if(URA.n>=15){ URA.n=0; fire(); }
+  if(URA.n>=URA_N){ URA.n=0; fire(); }
 }
-/* phones (no SPACE): 15 fast taps on the empty background of the title menu / of the host's room - the same two patterns.
+/* phones (no SPACE): 20 fast taps on the empty background of the title menu / of the host's room - the same two patterns.
    Taps on anything you can operate (buttons, inputs, sliders, links, chips, cards...) are not counted and keep working as usual. */
 const URA_UI='button,a,input,select,textarea,label,summary,option,[role=button],[role=slider],[role=tab],[contenteditable],[tabindex],[onclick]';
 function uraBgTap(e){
