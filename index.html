@@ -128,6 +128,13 @@ button{font-family:inherit}
 /* ammo (bottom-right plate) */
 body.spectating #ammo,body.spectating #xh,body.spectating #hit,body.spectating #xring,
 body.spectating #scope,body.spectating #wepIcon,body.spectating #magdots,body.spectating #vitals,body.spectating #compass,body.spectating #cneedle{display:none !important}
+/* down in a match, watching a living mate through his eyes: his crosshair / scope only */
+body.spectating.specpov #xh{display:block !important}
+body.spectating.specpov.specscoped #xh{display:none !important}
+body.spectating.specpov.specscoped #scope{display:block !important}
+body.specpov #spec{z-index:6}
+#specdark{position:absolute;inset:0;background:#000;opacity:0;transition:opacity 1.6s;pointer-events:none}
+body.specdark #specdark{opacity:.8}
 #ammo{position:absolute;right:22px;bottom:22px;text-align:right;width:260px;padding:12px 20px 14px 18px;background:var(--panel);
   border:1px solid var(--line);clip-path:polygon(0 0,100% 0,100% 100%,14px 100%,0 calc(100% - 14px))}
 #ammo:after{content:"";position:absolute;right:0;top:0;bottom:0;width:3px;background:var(--signal)}
@@ -797,6 +804,28 @@ body.touch #stageTitle{left:calc(var(--sl) + 14px);bottom:18vh}
 /* ---------- replay ---------- */
 #replayhud{position:fixed;left:0;right:0;bottom:0;display:none;z-index:20;padding:20px 30px 24px;background:linear-gradient(0deg,rgba(6,8,9,.9),transparent)}
 #replayhud.on{display:block}
+#rtags{position:fixed;inset:0;overflow:hidden;pointer-events:none}
+#replayhud > #replayTop,#replayhud > #replayCtl,#replayhud > #replayHint{position:relative}
+.rtag{position:absolute;left:0;top:0;text-align:center;white-space:nowrap;display:none;background:rgba(6,8,9,.72);padding:4px 8px 5px;
+  border:1px solid rgba(55,200,255,.35);border-radius:2px}
+.rtag .tn{font-size:12px;font-weight:800;letter-spacing:.08em;color:var(--ally);text-shadow:0 1px 4px #000}
+.rtag .tb{width:84px;height:5px;background:rgba(0,0,0,.6);border:1px solid rgba(0,0,0,.6);margin:4px auto 0}
+.rtag .tb i{display:block;height:100%;background:var(--ally)}
+.rtag .th{font-size:10px;letter-spacing:.06em;color:#dfe6e4;margin-top:2px;text-shadow:0 1px 4px #000}
+.rtag.foe{border-color:rgba(255,59,48,.35)}
+.rtag.foe .tn{color:#ff9d8f}
+.rtag.foe .tb i{background:var(--hostile)}
+.rtag.low .tb i{background:var(--signal)}
+body.touch .rtag{padding:2px 5px 3px}
+body.touch .rtag .tn{font-size:10px}
+body.touch .rtag .tb{width:56px;height:4px;margin-top:2px}
+body.touch .rtag .th{font-size:9px;margin-top:1px}
+#rscope{position:absolute;inset:0;display:none;background:radial-gradient(circle at 50% 50%,transparent 0,transparent 27vh,rgba(5,4,3,.92) 27.6vh,#050403 30vh)}
+#rscope.on{display:block}
+#rscope:before,#rscope:after{content:'';position:absolute;left:50%;top:50%;background:rgba(0,0,0,.85);transform:translate(-50%,-50%)}
+#rscope:before{width:1px;height:54vh}
+#rscope:after{width:54vh;height:1px}
+#replayPov{font-size:12px;font-weight:700;letter-spacing:.14em;color:var(--bone)}
 #replayTop{display:flex;justify-content:space-between;align-items:baseline;max-width:520px;margin:0 auto 8px}
 #replayT{font-family:"SF Mono",Menlo,monospace;font-size:13px;color:var(--bone)}
 #replayBar{max-width:520px;margin:0 auto;height:8px;background:rgba(255,255,255,.15);cursor:pointer;position:relative}
@@ -1486,8 +1515,10 @@ window.addEventListener('error', function(ev){
 </div></div>
 
 <div id="replayhud">
+  <div id="rtags"><div id="rscope"></div></div>
   <div id="replayTop">
     <div class="eyebrow">REPLAY</div>
+    <div id="replayPov"></div>
     <div id="replayT">0:00 / 0:00</div>
   </div>
   <div id="replayBar"><i id="replayBarFill"></i></div>
@@ -1496,7 +1527,7 @@ window.addEventListener('error', function(ev){
     <button class="btn ghost sm" id="replayPause">[K] 一時停止</button>
     <button class="btn ghost sm" id="replayFwd10">[L] +10秒</button>
   </div>
-  <div id="replayHint">[W A S D] 移動 &nbsp; [SPACE] 上昇 &nbsp; [SHIFT] 下降 &nbsp; マウスで視点 &nbsp; [J] 戻る [K] 一時停止 [L] 進む</div>
+  <div id="replayHint">[右クリック] 次の選手の視点 &nbsp; [左クリック / V] 一人称・自由カメラ切替 &nbsp; [W A S D / SPACE / SHIFT] 自由カメラ移動</div>
   <button class="btn ghost" id="replayExit">リプレイ終了</button>
 </div>
 <div id="bracket"><div class="brwrap">
@@ -1763,7 +1794,7 @@ window.addEventListener('error', function(ev){
           <p>両チームは通りの両端から前進し、撃ち合う。<u>敵チームを全滅させたラウンドの勝ち。先に3ラウンド取れば勝利。</u><br>
              時間切れは生存者の多いチーム（同数ならHP合計が多いチーム）の勝ち。それも同じなら引き分けで、そのラウンドはやり直し。<br>
              トーナメント決勝だけは「3ラウンド先取で1ポイント、2ポイント先取で優勝」。自分の試合を途中でやめると棄権（敗退）になります。<br>
-             倒れても自由視点で観戦・移動できます。<br>
+             倒れた後は、生き残っている味方の目線（一人称）で観戦します。右クリックで次の味方へ。<br>
              <u>友達とバトル</u>：部屋を作ると4桁の番号が出るので、友達はその番号で入ります。「対戦」は友達と敵同士、「協力」は友達と同じチーム。</p>
         </div>
         <div class="ctrlbox">
@@ -1773,7 +1804,7 @@ window.addEventListener('error', function(ev){
             <div><b>左クリック</b>射撃</div><div><b>右クリック / X</b>エイム</div>
             <div><b>R / マウス戻る</b>リロード</div><div><b>1 2 3</b>武器変更（SMG / AR / DMR）</div>
             <div><b>ホイール押込</b>ピン（狙った場所を味方に共有）</div><div><b>TAB</b>スコアボード</div>
-            <div><b>ESC</b>一時停止 / 設定 / 中断</div><div><b>観戦中</b>右クリック=次の選手 / 左クリック=自由視点 / Q・E=下降・上昇</div>
+            <div><b>ESC</b>一時停止 / 設定 / 中断</div><div><b>倒れた後</b>右クリック=次の味方の視点</div>
           </div>
         </div>
       </div>
@@ -2429,6 +2460,19 @@ const Audio3D = (()=>{
       if(bgmGain&&bgmCurrent) bgmGain.gain.value=bgmCurrent.vol*v;
     },
     bgmPlay, bgmStop,
+    /** replay: put the sequencer straight onto a step of a track (a quick fade-in, no fade-out of the old one) */
+    bgmAt(name,step){
+      if(!ready) return; resume();
+      const trk=BGM[name]; if(!trk) return;
+      bgmStopSeq++; bgmEnsure();
+      bgmCurrent=trk; bgmStep=Math.max(0,step|0); bgmNextTime=ctx.currentTime+0.04;
+      const t0=ctx.currentTime;
+      bgmGain.gain.cancelScheduledValues(t0); bgmGain.gain.setValueAtTime(0.0001,t0);
+      bgmGain.gain.linearRampToValueAtTime(trk.vol*bgmVolUser,t0+0.3);
+      if(!bgmTimer) bgmTimer=setInterval(bgmTick,25);
+    },
+    /** which track is on and the step its sequencer has reached (null: no music) */
+    bgmNow(){ if(!bgmCurrent) return null; for(const k in BGM) if(BGM[k]===bgmCurrent) return {n:k,s:bgmStep,spb:60/bgmCurrent.bpm/4}; return null; },
     bgmKick(){ if(!ready) return; resume(); if(bgmCurrent) bgmTick(); },
     allyDown(){ if(!ready)return;    // heavy falling three-note - unmistakably bad news
       tone(392,0.15,0.18,0,'triangle',300); setTimeout(()=>tone(294,0.15,0.17,0,'triangle',230),120);
@@ -19322,13 +19366,26 @@ class Player extends Actor{
                    sp*0.30 + this.sway.x*1.4 + Math.sin(this.bob)*0.02*amp + rz + swapDip*0.30);
     gunCam.fov = lerp(58,50,a); gunCam.updateProjectionMatrix();
   }
+  /** after going down - or at the start of a round in an observer seat */
   initSpectate(){
-    this.specFree=true; this.spectate=null; this.specIdx=-1;
-    this.specPos=(this.specPos||new V3()).set(this.pos.x,this.pos.y+2.0,this.pos.z);
-    this.specYaw=this.yaw; this.specPitch=-0.18;
+    this.spectate=null; this.specIdx=-1; this.specHold=0;
+    this.specPos=(this.specPos||new V3());
+    if(specCanFree()){
+      this.specFree=true;
+      this.specPos.set(this.pos.x,this.pos.y+2.0,this.pos.z);
+      this.specYaw=this.yaw; this.specPitch=-0.18;
+      return;
+    }
+    // a player of a team who went down: no free camera. A beat where you fell,
+    // then straight into a living mate's eyes (see updateSpectate)
+    this.specFree=false;
+    this.specPos.copy(camera.position);
+    this.specYaw=this.yaw; this.specPitch=this.pitch;
+    this.specHold=0.9;
   }
-  /** left-click: drop whatever ally view we're in and fly free from here */
+  /** left-click: fly free from here - only from outside the match (observer seat, the match is over) */
   goFreeRoam(){
+    if(!specCanFree()) return;
     if(!this.specFree){
       this.specPos.copy(camera.position);
       this.specYaw=camera.rotation.y-Math.PI; this.specPitch=camera.rotation.x;
@@ -19336,38 +19393,65 @@ class Player extends Actor{
     this.specFree=true; this.spectate=null; this.specIdx=-1;
     Audio3D.ui(560);
   }
-  /** right-click: step to the next living ally's view */
-  /** who can be followed: your own team while you are dead, EVERY player when you are
-      only watching a match (it used to offer team A only, so half the field was unwatchable) */
+  /** who can be watched: the living players of your own team while you are down in a match;
+      everybody when you only watch the match (observer seat) or it is over */
   specTargets(){
-    return actors.filter(a=>a!==this && a.alive && !a.isRangeDummy && (this.spectator || a.team===this.team));
+    const all=specCanFree();
+    return actors.filter(a=>a!==this && a.alive && !a.gone && !a.spectator && !a.isRangeDummy && (all || a.team===this.team));
   }
+  /** right-click: the next one's view */
   cycleAlly(){
     const mates=this.specTargets();
     if(!mates.length) return;
-    this.specFree=false;
+    this.specFree=false; this.specHold=0;
     this.specIdx = this.spectate ? (mates.indexOf(this.spectate)+1)%mates.length : 0;
     this.spectate=mates[this.specIdx];
     Audio3D.ui(640);
   }
   updateSpectate(dt,input){
-    if(this.spectate && !this.spectate.alive){
-      // the player we were following went down: hop to the next one rather than snapping
-      // the camera back to wherever free-roam was last left
+    const free=specCanFree();
+    // the one we watch went down (or is not a mate): on to the next living one
+    if(this.spectate && (!this.spectate.alive || this.spectate.gone || (!free && this.spectate.team!==this.team))){
       const next=this.specTargets();
       if(next.length){ this.spectate=next[0]; this.specIdx=0; }
       else { this.specPos.copy(camera.position); this.specYaw=camera.rotation.y-Math.PI; this.specPitch=camera.rotation.x;
-             this.spectate=null; this.specFree=true; }
+             this.spectate=null; this.specFree=free; }
     }
+    const nextKey=TOUCHDEV.on?'[次の選手]':'[右クリック]';
+    if(!free){
+      // down in a match: ONLY what a living mate sees, through his own eyes. No free camera and
+      // nothing of the enemy (names, HP, positions) - nothing that could be passed on to the team.
+      SPOV.live=false; SPOV.dark=false;
+      if(input){ input.dx=0; input.dy=0; }
+      this.specFree=false;
+      if(this.specHold>0) this.specHold-=dt;
+      if(!this.spectate && this.specHold<=0){ const m=this.specTargets(); if(m.length){ this.spectate=m[0]; this.specIdx=0; } }
+      const t=this.specHold>0 ? null : this.spectate;
+      let st;
+      if(t){
+        specPovCam(t,dt);
+        st='味方の視点 — <b>'+t.name+'</b>'+(this.specTargets().length>1?' &nbsp;|&nbsp; <b>'+nextKey+'</b> 次の味方':'');
+      } else {
+        // right after falling, or nobody of the team left standing: a still camera that fades out
+        camera.position.copy(this.specPos);
+        camera.rotation.order='YXZ'; camera.rotation.set(this.specPitch,this.specYaw+Math.PI,0);
+        camera.fov=damp(camera.fov,SET.fov,8,dt); camera.updateProjectionMatrix();
+        camDirFlat.set(Math.sin(this.specYaw),0,Math.cos(this.specYaw));
+        SPOV.dark=this.specHold<=0;
+        st=this.specHold>0 ? 'やられた — 味方の視点に切り替えます' : '味方は全滅 — ラウンドの終了を待っています';
+      }
+      if(el.spectext._s!==st){ el.spectext._s=st; el.spectext.innerHTML=st; }
+      return;
+    }
+    SPOV.dark=false;
     if(this.specFree || !this.spectate){
+      SPOV.live=false;
       this.specFree=true;
       if(input&&(input.dx||input.dy)){
         this.specYaw -= input.dx*input.sens;
         this.specPitch = clamp(this.specPitch - input.dy*input.sens, -1.45, 1.45);
         input.dx=0; input.dy=0;
       }
-      const cp=Math.cos(this.specPitch);
-      const fx=Math.sin(this.specYaw)*cp, fy=Math.sin(this.specPitch), fz=Math.cos(this.specYaw)*cp;
       const lx=Math.cos(this.specYaw), lz=-Math.sin(this.specYaw);
       const v=new V3();
       if(input){
@@ -19389,30 +19473,96 @@ class Player extends Actor{
       camera.rotation.set(this.specPitch,this.specYaw+Math.PI,0);
       camera.fov=damp(camera.fov,75,8,dt); camera.updateProjectionMatrix();
       camDirFlat.set(Math.sin(this.specYaw),0,Math.cos(this.specYaw));
-      const st='自由視点 &nbsp;|&nbsp; [W A S D] 移動 &nbsp; [SPACE] 上昇 &nbsp; [SHIFT] 下降 &nbsp; [CTRL] 速く &nbsp; <b>[右クリック] '+(this.spectator?'選手':'味方')+'の視点へ</b>';
+      const st='自由視点 &nbsp;|&nbsp; [W A S D] 移動 &nbsp; [SPACE] 上昇 &nbsp; [SHIFT] 下降 &nbsp; [CTRL] 速く &nbsp; <b>'+nextKey+' 選手の視点へ</b>';
       if(el.spectext._s!==st){ el.spectext._s=st; el.spectext.innerHTML=st; }
       return;
     }
+    // observer seat / after the match: a player's own view (first person), free camera one click away
     const t=this.spectate;
-    const st='観戦中 — <b>'+t.name+'</b> &nbsp;|&nbsp; <b>[右クリック]</b> 次の'+(this.spectator?'選手':'味方')+' &nbsp; <b>[左クリック か 移動キー]</b> 自由視点へ';
+    const st='観戦中 — <b>'+t.name+'</b> &nbsp;|&nbsp; <b>'+nextKey+'</b> 次の選手 &nbsp; <b>'+(TOUCHDEV.on?'[自由視点]':'[左クリック か 移動キー]')+'</b> 自由視点へ';
     if(el.spectext._s!==st){ el.spectext._s=st; el.spectext.innerHTML=st; }
-    // only a deliberate move key leaves the follow view - mouse movement used to kick
-    // you out after 3 pixels, so the view dropped the moment you touched the mouse
     if(input){ input.dx=0; input.dy=0; }
     if(input && (input.f||input.b||input.l||input.r||input.up||input.down||input.sprint)){ this.goFreeRoam(); return; }
-    const hy=t.pos.y+(t.crouch>0.5?1.25:1.7);
-    const want=specBoom(t.pos.x,hy,t.pos.z,-Math.sin(t.aimYaw)*3.4,0.8,-Math.cos(t.aimYaw)*3.4,Math.hypot(3.4,0.8),_boomO);
-    // pull in at once when a wall closes the gap (easing would slide through it); ease back out
-    const dW=Math.hypot(want.x-t.pos.x,want.z-t.pos.z), dC=Math.hypot(camera.position.x-t.pos.x,camera.position.z-t.pos.z);
-    if(dW<dC-0.05 || camera.position.distanceToSquared(want)>64) camera.position.copy(want); else camera.position.lerp(want,1-Math.exp(-7*dt));
-    camera.rotation.order='YXZ';
-    camera.rotation.y=damp(camera.rotation.y,t.aimYaw+Math.PI,8,dt);
-    camera.rotation.x=damp(camera.rotation.x,t.aimPitch*0.6-0.12,8,dt);
-    camera.rotation.z=0;
-    camera.fov=damp(camera.fov,72,8,dt);
-    camera.updateProjectionMatrix();
-    camDirFlat.set(Math.sin(t.aimYaw),0,Math.cos(t.aimYaw));
+    specPovCam(t,dt);
   }
+}
+
+/* ---- watching through somebody's eyes: a dead player's view of a living mate, an observer's
+   view of a player, and the replay's first-person camera ---- */
+/** may this viewer fly a free camera? only from outside the match: an observer seat, the
+    look-around after the final whistle, or once the match is over */
+function specCanFree(){ return !!(player.spectator || SPEC.free || GAME.over); }
+/** may the screen show everybody (enemy names, HP and positions through walls)? the same viewers,
+    plus a battle-royale player whose whole team is out */
+function specOmni(){ return specCanFree() || (GAME.mode==='br' && !!(ROY.teams && ROY.teams[0] && ROY.teams[0].out)); }
+const SPOV={t:null, live:false, ads:0, scoped:false, dark:false, cOn:null, cSc:null, cDk:null};
+/** sights up? the local player: his real ADS; a CPU: while it has its target in view;
+    a player on another computer does not send it, so that view stays at the hip */
+function povAim(a){ return a.isPlayer ? (a.ads||0)>0.55 : !!(a.target && a.visible && !a.remote); }
+/** the watched player's weapon as he holds it, drawn in the gun layer instead of your own */
+const POVVM={g:null, cache:{}, cur:null, show:false, bob:0,
+  use(id){
+    if(!this.g){ this.g=new THREE.Group(); this.g.visible=false; gunScene.add(this.g); }
+    if(!WEAPONS[id]) id='ar';
+    if(this.cur!==id){
+      if(this.cur && this.cache[this.cur]) this.g.remove(this.cache[this.cur].g);
+      const vm=this.cache[id]||(this.cache[id]=makeViewModel(WEAPONS[id]));
+      this.g.add(vm.g); this.cur=id;
+    }
+    return this.cache[id];
+  },
+  /** hip <-> sights by ads 0..1; returns true when a scope covers the view instead */
+  pose(id,ads,speed,dt,armed){
+    const vm=this.use(id), g=vm.g, w=WEAPONS[this.cur];
+    this.bob+=Math.min(speed,9)*dt*1.7;
+    const amp=clamp(speed/7,0,1)*(1-ads*0.85);
+    g.position.set(lerp(0.17,0,ads)+Math.cos(this.bob)*0.018*amp, lerp(-0.155,-0.098,ads)+Math.sin(this.bob*2)*0.013*amp, lerp(-0.26,-0.34,ads));
+    g.rotation.set(0,0,Math.sin(this.bob)*0.02*amp);
+    gunCam.fov=lerp(58,50,ads); gunCam.updateProjectionMatrix();
+    const scoped=armed!==false && ads>0.55 && !!w.scope;
+    this.show=armed!==false && !scoped;
+    return scoped;
+  }
+};
+/** put the camera in t's eyes (position, view direction, his ADS zoom) and pose his weapon */
+function specPovCam(t,dt){
+  if(SPOV.t!==t){ SPOV.t=t; SPOV.ads=povAim(t)?1:0; }
+  SPOV.live=true;
+  const w=t.weapon||WEAPONS.ar;
+  SPOV.ads=damp(SPOV.ads,povAim(t)?1:0,12,dt);
+  const yaw=t.isPlayer?t.yaw:(t.aimYaw!==undefined?t.aimYaw:t.yaw), pitch=t.isPlayer?t.pitch:(t.aimPitch||0);
+  camera.position.set(t.pos.x, t.pos.y+lerp(1.66,1.12,clamp(t.crouch||0,0,1)), t.pos.z);
+  camera.rotation.order='YXZ'; camera.rotation.set(pitch,yaw+Math.PI,0);
+  camera.fov=damp(camera.fov, lerp(SET.fov, w.adsFov||SET.fov, SPOV.ads), 13, dt); camera.updateProjectionMatrix();
+  camDirFlat.set(Math.sin(yaw),0,Math.cos(yaw));
+  const armed=!t.brGlide && !(GAME.mode==='br' && t.armedNow===false);
+  SPOV.scoped=POVVM.pose(w.id, SPOV.ads, Math.hypot(t.vel.x,t.vel.z), dt, armed);
+}
+/** draw the frame from inside a body: that body hidden, his weapon in front */
+function povDraw(root,gun){
+  const vis=!!(root&&root.visible); if(root) root.visible=false;
+  renderer.render(scene,camera);
+  if(root) root.visible=vis;
+  if(gun && POVVM.g && POVVM.show){
+    const pv=player.vmGroup.visible; player.vmGroup.visible=false; POVVM.g.visible=true;
+    renderer.autoClear=false; renderer.clearDepth(); renderer.render(gunScene,gunCam); renderer.autoClear=true;
+    POVVM.g.visible=false; player.vmGroup.visible=pv;
+  }
+}
+/** the mate the dead player is looking through right now (null: own view / free camera) */
+function povTarget(){ return (!player.alive && SPOV.live && SPOV.t && SPOV.t.alive) ? SPOV.t : null; }
+/** a frame of the match: through the watched player's eyes when you are down, else as usual
+    (your own gun is drawn by the caller); keeps the crosshair / scope / fade-out classes in step */
+function povFrame(){
+  const t=povTarget();
+  if(t){ specPovCam(t,0); povDraw(t.model&&t.model.root,true); }    // his eyes where he stands NOW (after this frame's moves)
+  else renderer.render(scene,camera);
+  const on=!!t, sc=on&&SPOV.scoped, dk=!on&&SPOV.dark&&!player.alive;
+  if(on!==SPOV.cOn){ SPOV.cOn=on; document.body.classList.toggle('specpov',on); }
+  if(sc!==SPOV.cSc){ SPOV.cSc=sc; document.body.classList.toggle('specscoped',sc); }
+  if(dk!==SPOV.cDk){ SPOV.cDk=dk;
+    if(dk && !$('specdark')){ const d=document.createElement('div'); d.id='specdark'; el.hud.insertBefore(d,el.hud.firstChild); }
+    document.body.classList.toggle('specdark',dk); }
 }
 /** where a third-person camera can sit: from (px,py,pz) along (dx,dy,dz) up to len, stopped short of walls */
 const _boomO=new V3();
@@ -19516,6 +19666,12 @@ document.addEventListener('mousedown',e=>{
   if(!pointerLocked) return;
   if(VS.active){ VS.hide(); return; }                 // first click clears the VS card
   if(GAME.phase==='intro'){ endIntro(); return; }   // any click skips the fly-over
+  if(GAME.phase==='replay'){
+    // replay: right = the next player's eyes, left = first person <-> free camera
+    if(TOUCHDEV.on) return;
+    if(e.button===2) replayNextPov(); else if(e.button===0) replayToggleFree();
+    return;
+  }
   const watching = !player.alive||player.spectator;
   if(e.button===0){
     if(watching) player.goFreeRoam();
@@ -19571,6 +19727,7 @@ document.addEventListener('keydown',e=>{
     if(e.code==='KeyJ'){ REPLAY.playT=Math.max(0,REPLAY.playT-10); Audio3D.ui(500); }
     if(e.code==='KeyK'){ REPLAY.paused=!REPLAY.paused; $('replayPause').textContent=REPLAY.paused?'[K] 再生':'[K] 一時停止'; Audio3D.ui(600); }
     if(e.code==='KeyL'){ REPLAY.playT=Math.min(REPLAY.duration,REPLAY.playT+10); Audio3D.ui(700); }
+    if(e.code==='KeyV' && !e.repeat) replayToggleFree();
   }
   if(e.code==='Tab'){ e.preventDefault(); showScoreboard(true); }
   if(e.code==='Escape'&&pointerLocked) releasePointer();
@@ -19667,10 +19824,11 @@ const TAGS = (()=>{
     }
   }
   return { update(){
-    // spectating (dead, watch mode, or results): see EVERYONE - name, HP, through walls
-    const spec = !player.alive || player.spectator || GAME.over;
-    const list = spec ? actors.filter(a=>a!==player && !a.spectator && !a.isRangeDummy)
-                      : actors.filter(a=>a.team===player.team&&a!==player);
+    // the full picture (EVERYONE - name, HP, through walls) only for a viewer outside the match
+    // (observer seat, results). A player who is down sees his own team's tags, nothing of the enemy
+    const spec = specOmni(), pv = povTarget();
+    const list = spec ? actors.filter(a=>a!==player && a!==pv && !a.spectator && !a.isRangeDummy)
+                      : actors.filter(a=>a.team===player.team&&a!==player&&a!==pv);
     ensure(list.length);
     camera.getWorldPosition(_t1);
     const placed=TAGS._placed||(TAGS._placed=[]); placed.length=0;
@@ -19995,7 +20153,7 @@ const MINIMAP=(()=>{
     if(mem) mem.forEach(e=>{ if(!e.a.alive||e.t>8) return; const [x,y]=map(e.pos.x,e.pos.z);
       c.globalAlpha=clamp(1-e.t/8,0.15,1); c.fillStyle='#ff3b30'; c.beginPath(); c.arc(x,y,4*r,0,TAU); c.fill();
       c.strokeStyle='rgba(255,59,48,.5)'; c.lineWidth=1; c.beginPath(); c.arc(x,y,4*r+e.noise*px,0,TAU); c.stroke(); c.globalAlpha=1; });
-    if(spec) for(const a of actors){ if(a===player||!a.alive||a.spectator||a.isRangeDummy) continue; const [x,y]=map(a.pos.x,a.pos.z);
+    if(spec && specOmni()) for(const a of actors){ if(a===player||!a.alive||a.spectator||a.isRangeDummy) continue; const [x,y]=map(a.pos.x,a.pos.z);
       c.globalAlpha=dimmed(a)?0.4:1; c.fillStyle=a.team==='A'?'#37c8ff':'#ff3b30'; c.beginPath(); c.arc(x,y,4*r,0,TAU); c.fill(); c.globalAlpha=1; }
     for(const a of actors){ if(a===player||a.team!==myTeam||!a.alive||a.spectator) continue; const [x,y]=map(a.pos.x,a.pos.z);
       c.globalAlpha=dimmed(a)?0.4:1;
@@ -21540,19 +21698,25 @@ const TEAMNAMES=['IRON WOLVES','NORTHWIND','BLACKOUT','SENTINELS','VANGUARD','CR
 function dampAng(a,b,k,dt){ let r=lerpAngle(a,b,1-Math.exp(-k*dt)); while(r>Math.PI) r-=TAU; while(r<-Math.PI) r+=TAU; return r; }
 function lerpAngle(a,b,t){ let d=b-a; while(d>Math.PI)d-=TAU; while(d<-Math.PI)d+=TAU; return a+d*t; }
 const REPLAY = {
-  frames:[], kills:[], shots:[], shotCursor:0, interval:0.15, _acc:0, t:0, duration:0, recording:false,
-  playing:false, playT:0, paused:false, ghosts:new Map(), camPos:new V3(), camYaw:0, camPitch:-0.15,
-  reset(){ this.frames=[]; this.kills=[]; this.shots=[]; this.shotCursor=0; this._acc=0; this.t=0; this.duration=0; this.recording=true; },
+  frames:[], kills:[], shots:[], sfx:[], sfxMax:50000, shotCursor:0, sfxCur:0, sfxPlayed:0, interval:0.15, _acc:0, t:0, duration:0, recording:false,
+  playing:false, playT:0, paused:false, ghosts:new Map(), st:new Map(), camPos:new V3(), camYaw:0, camPitch:-0.15,
+  free:false, pov:null, povWant:null, selfId:null, _bgOn:false, _fi:0, _povOn:false, _scoped:false, _lbl:null,
+  reset(){ this.frames=[]; this.kills=[]; this.shots=[]; this.sfx=[]; this.shotCursor=0; this.sfxCur=0; this._acc=0; this.t=0; this.duration=0; this.recording=true; this.selfId=null; },
   stop(){ this.recording=false; },
   tick(dt){
     if(!this.recording) return;
     this.t+=dt; this._acc+=dt;
     if(this._acc<this.interval) return;
     this._acc=0;
-    const snap={t:this.t, actors:[]};
+    // the music of the moment: which track, and which step of it (the replay starts it there again)
+    const m=Audio3D.bgmNow()||null;
+    if(m && m.n==='ura' && window.URA_MUS) m.u=URA_MUS.sec;
+    const snap={t:this.t, actors:[], m};
     for(const a of actors){
+      if(a===player && !a.spectator) this.selfId=a.id;
       snap.actors.push({id:a.id, team:a.team, name:a.name,
-        x:a.pos.x,y:a.pos.y,z:a.pos.z, yaw:a.yaw, pitch:a.pitch, hp:a.hp, alive:a.alive});
+        x:a.pos.x,y:a.pos.y,z:a.pos.z, yaw:a.yaw, pitch:a.pitch, hp:a.hp, alive:a.alive,
+        c:a.crouch||0, w:a.weapon?a.weapon.id:'ar', ad:povAim(a)?1:0});
     }
     this.frames.push(snap);
     this.duration=this.t;
@@ -21561,13 +21725,102 @@ const REPLAY = {
     if(!this.recording) return;
     this.kills.push({t:this.t, killerName,killerTeam,victimName,victimTeam,part});
   },
-  /** record a shot so the replay can reproduce its tracer and its gunfire audio */
+  /** record a shot so the replay can reproduce its tracer */
   logShot(from,to,wid,tracerCol){
     if(!this.recording) return;
     this.shots.push({t:this.t, fx:from.x,fy:from.y,fz:from.z, tx:to.x,ty:to.y,tz:to.z, w:wid, c:tracerCol});
   },
-  clearGhosts(){ this.ghosts.forEach(g=>scene.remove(g.model.root)); this.ghosts.clear(); }
+  clearGhosts(){ this.ghosts.forEach(g=>scene.remove(g.model.root)); this.ghosts.clear(); this.st.clear(); }
 };
+/* every sound effect of the match goes into the recording as well: what, when, and - for a sound
+   placed in the world - where it came from, so the replay plays the same call again at the same
+   moment (from the viewer's position when it looks through somebody else's eyes) */
+const RS_PAN={shot:2,dist:2,impact:1,flesh:1,step:1,reload:1,whiz:0}, RS_GAIN={shot:1,dist:1,impact:0,flesh:0,step:0};
+(()=>{
+  const skip={init:1,resume:1,spat:1,setVolume:1,bgmPlay:1,bgmStop:1,bgmKick:1,bgmAt:1,bgmNow:1};
+  let last=null;
+  const sp0=Audio3D.spat;
+  Audio3D.spat=function(pos,lp,ld,maxD){ const r=sp0.apply(this,arguments);
+    if(REPLAY.recording) last={x:pos.x,y:pos.y,z:pos.z,m:maxD||90,g:r.g,pan:r.pan}; return r; };
+  for(const k of Object.keys(Audio3D)){
+    const f=Audio3D[k]; if(typeof f!=='function' || skip[k]) continue;
+    Audio3D[k]=function(){
+      if(REPLAY.recording && GAME.phase!=='menu' && REPLAY.sfx.length<REPLAY.sfxMax){
+        const a=Array.prototype.slice.call(arguments), pi=RS_PAN[k], gi=RS_GAIN[k];
+        // the spat() just before this call placed it in the world (its pan is passed straight through)
+        const p=(last && pi!==undefined && a[pi]===last.pan) ? [last.x,last.y,last.z,last.m,(gi!==undefined && last.g>1e-6)?a[gi]/last.g:1] : null;
+        REPLAY.sfx.push({t:REPLAY.t,k,a,p});
+      }
+      last=null;
+      return f.apply(this,arguments);
+    };
+  }
+})();
+/** play one recorded sound again: as it was heard when looking through your own eyes, else from where the viewer is */
+function replaySfx(e){
+  const f=Audio3D[e.k]; if(typeof f!=='function') return;
+  let a=e.a;
+  if(e.p && (REPLAY.free || REPLAY.pov!==REPLAY.selfId)){
+    _o.set(e.p[0],e.p[1],e.p[2]);
+    const s=Audio3D.spat(_o,camera.position,camDirFlat,e.p[3]);
+    a=a.slice(); a[RS_PAN[e.k]]=s.pan; if(RS_GAIN[e.k]!==undefined) a[RS_GAIN[e.k]]=s.g*e.p[4];
+  }
+  REPLAY.sfxPlayed++;
+  try{ f.apply(Audio3D,a); }catch(err){}
+}
+/** keep the music on the recorded track and step; silent while paused, held or fast-forwarding */
+function replayBgm(hold){
+  const f=REPLAY.frames[REPLAY._fi], m=f&&f.m;
+  if(hold || REPLAY.paused || (REPLAY._rate||1)!==1 || !m){ if(REPLAY._bgOn){ Audio3D.bgmStop(); REPLAY._bgOn=false; } return; }
+  const want=m.s+(REPLAY.playT-f.t)/m.spb, now=Audio3D.bgmNow();
+  const tn=performance.now();
+  if(!REPLAY._bgOn || !now || now.n!==m.n || (Math.abs(now.s-want)>8 && tn-(REPLAY._bgT||0)>1200)){
+    REPLAY._bgT=tn;
+    if(m.u && window.URA_MUS) URA_MUS.want=m.u;
+    Audio3D.bgmAt(m.n,Math.max(0,Math.round(want))); REPLAY._bgOn=true;
+  }
+}
+/** names and HP over every player's head (all of them, through walls: the match is over) */
+const RTAGS=(()=>{
+  const pool=[], placed=[], _v=new V3(); let host=null, sc=null;
+  function item(i){
+    while(pool.length<=i){
+      const d=document.createElement('div'); d.className='rtag';
+      d.innerHTML='<div class="tn"></div><div class="tb"><i></i></div><div class="th"></div>';
+      host.appendChild(d);
+      pool.push({el:d, tn:d.children[0], bar:d.children[1].firstChild, th:d.children[2], shown:false, n:null, h:-1, f:null});
+    }
+    return pool[i];
+  }
+  return {
+    show(on){ host=host||$('rtags'); sc=sc||$('rscope'); if(!on){ for(const it of pool){ it.el.style.display='none'; it.shown=false; } sc.classList.remove('on'); } },
+    scope(on){ if(sc && sc.classList.contains('on')!==on) sc.classList.toggle('on',on); },
+    update(){
+      if(!host) return;
+      camera.updateMatrixWorld();
+      const skip=REPLAY._povOn?REPLAY.pov:null, bw=TOUCHDEV.on?70:100, bh=TOUCHDEV.on?32:46; let n=0; placed.length=0;
+      REPLAY.st.forEach((s,id)=>{
+        if(!s.alive || id===skip) return;
+        _v.set(s.x, s.y+2.25-s.c*0.55, s.z);
+        const p=toScreen(_v); if(!p) return;
+        const it=item(n++);
+        if(!it.shown){ it.el.style.display='block'; it.shown=true; }
+        // two players in a line: lift a label until it is clear of the ones already placed
+        let y=p.y;
+        for(let tries=0;tries<5;tries++){ let hit=false;
+          for(let q=0;q<placed.length;q+=2) if(Math.abs(placed[q]-p.x)<bw && Math.abs(placed[q+1]-y)<bh){ hit=true; break; }
+          if(!hit) break; y-=bh; }
+        placed.push(p.x,y);
+        it.el.style.transform='translate(-50%,-100%) translate('+p.x.toFixed(0)+'px,'+y.toFixed(0)+'px)';
+        if(it.n!==s.name){ it.n=s.name; it.tn.textContent=s.name; }
+        const h=Math.max(0,Math.round(s.hp));
+        if(it.h!==h){ it.h=h; it.bar.style.width=clamp(h,0,100)+'%'; it.th.textContent=h+' HP'; it.el.classList.toggle('low',h<35); }
+        const foe=s.team!==player.team; if(it.f!==foe){ it.f=foe; it.el.classList.toggle('foe',foe); }
+      });
+      for(let i=n;i<pool.length;i++){ const it=pool[i]; if(it.shown){ it.el.style.display='none'; it.shown=false; } }
+    }
+  };
+})();
 
 function haveReplay(){ return REPLAY.frames.length>4 && REPLAY.duration>3; }
 function startReplay(){
@@ -21575,18 +21828,22 @@ function startReplay(){
   REPLAY.stop();
   $('endcard').classList.remove('on');
   $('bracket').classList.remove('on');
-  REPLAY.playing=true; REPLAY.playT=0; REPLAY.paused=false; REPLAY.shotCursor=0; REPLAY._lastPlayT=undefined;
+  REPLAY.playing=true; REPLAY.playT=0; REPLAY.paused=false; REPLAY.shotCursor=0; REPLAY._lastPlayT=0;
+  REPLAY.sfxCur=0; REPLAY.sfxPlayed=0; REPLAY._fi=0; REPLAY._lbl=null;
   Audio3D.init();
-  { const trk=currentBgmTrack(); if(trk) Audio3D.bgmPlay(trk); }
+  Audio3D.bgmStop(); REPLAY._bgOn=false;          // the recorded music comes back at the moment it played
   $('replayPause').textContent='[K] 一時停止';
   REPLAY.clearGhosts();
   const first=REPLAY.frames[0];
-  const c = first.actors.find(a=>a.team===player.team) || first.actors[0];
-  REPLAY.camPos.set(c?c.x:0, (c?c.y:0)+6, (c?c.z:0)+8);
-  REPLAY.camYaw=0; REPLAY.camPitch=-0.35;
+  const me=first.actors.find(a=>a.id===REPLAY.selfId) || first.actors.find(a=>a.team===player.team) || first.actors[0];
+  // your own character's eyes first; right-click = the next player, left-click / V = free camera
+  REPLAY.free=false; REPLAY.pov=REPLAY.povWant=me?me.id:null;
+  REPLAY.camPos.set(me?me.x:0, (me?me.y:0)+6, (me?me.z:0)+8);
+  REPLAY.camYaw=me?me.yaw:0; REPLAY.camPitch=-0.35;
   GAME.phase='replay';
   el.hud.classList.remove('on');
   $('replayhud').classList.add('on');
+  RTAGS.show(true);
   // hide the finished match's real actors - otherwise they stand frozen in the world
   // behind the replay ghosts (this is the "phantom players" bug)
   for(const a of actors){ if(a!==player && a.model) a.model.root.visible=false; }
@@ -21594,8 +21851,9 @@ function startReplay(){
 }
 function exitReplay(){
   REPLAY.playing=false;
-  Audio3D.bgmStop();
+  Audio3D.bgmStop(); REPLAY._bgOn=false;
   REPLAY.clearGhosts();
+  RTAGS.show(false); POVVM.show=false;
   $('replayhud').classList.remove('on');
   releasePointer();
   // back to the result card, so 再戦 / トーナメント表へ are one click away
@@ -21603,20 +21861,46 @@ function exitReplay(){
   el.hud.classList.remove('on');
   $('endcard').classList.add('on');
 }
+/** the players standing at this moment of the replay, in a stable order */
+function replayPovList(){ const o=[]; REPLAY.st.forEach((s,id)=>{ if(s.alive) o.push(id); }); return o; }
+/** right-click: the next player's eyes (from the free camera: back into the last one's) */
+function replayNextPov(){
+  const o=replayPovList(); if(!o.length) return;
+  const i=o.indexOf(REPLAY.pov);
+  REPLAY.pov=REPLAY.povWant=(REPLAY.free && i>=0) ? o[i] : o[(i+1)%o.length];
+  REPLAY.free=false; Audio3D.ui(640);
+}
+/** left-click / V: first person <-> free camera (the free camera starts where the eyes were) */
+function replayToggleFree(){
+  if(REPLAY.free){
+    REPLAY.free=false;
+    const s=REPLAY.st.get(REPLAY.pov); if(!s||!s.alive){ const o=replayPovList(); if(o.length) REPLAY.pov=REPLAY.povWant=o[0]; }
+  } else {
+    REPLAY.free=true;
+    REPLAY.camPos.copy(camera.position); REPLAY.camYaw=camera.rotation.y-Math.PI; REPLAY.camPitch=clamp(camera.rotation.x,-1.45,1.45);
+  }
+  Audio3D.ui(REPLAY.free?560:640);
+}
 function updateReplay(dt){
   if(!REPLAY.paused) REPLAY.playT += dt*(REPLAY._rate||1);
   if(REPLAY.playT>=REPLAY.duration){ REPLAY.playT=REPLAY.duration; }
   if(REPLAY.playT<0) REPLAY.playT=0;
+  // a jump of the playhead (J / L / the bar) re-aims the sound and tracer cursors: nothing in between is played
+  const dT=REPLAY.playT-(REPLAY._lastPlayT===undefined?0:REPLAY._lastPlayT);
+  const jumped = REPLAY._lastPlayT===undefined || dT<-0.001 || dT>0.75;
+  REPLAY._lastPlayT=REPLAY.playT;
   el.replayT.textContent=Math.floor(REPLAY.playT/60)+':'+String(Math.floor(REPLAY.playT%60)).padStart(2,'0')+
     ' / '+Math.floor(REPLAY.duration/60)+':'+String(Math.floor(REPLAY.duration%60)).padStart(2,'0');
   el.replayBarFill.style.width=(REPLAY.duration?REPLAY.playT/REPLAY.duration*100:0)+'%';
 
   const frs=REPLAY.frames;
   let i=0; while(i<frs.length-1 && frs[i+1].t<REPLAY.playT) i++;
+  REPLAY._fi=i;
   const f0=frs[i], f1=frs[Math.min(i+1,frs.length-1)];
   const span=Math.max(0.001, f1.t-f0.t);
   const k=clamp((REPLAY.playT-f0.t)/span,0,1);
   const seen=new Set();
+  REPLAY.st.forEach(s=>{ s.alive=false; });
   for(const s1 of f1.actors){
     const s0=f0.actors.find(x=>x.id===s1.id)||s1;
     seen.add(s1.id);
@@ -21630,12 +21914,13 @@ function updateReplay(dt){
     }
     const x=lerp(s0.x,s1.x,k), y=lerp(s0.y,s1.y,k), z=lerp(s0.z,s1.z,k);
     const yaw=lerpAngle(s0.yaw,s1.yaw,k), pitch=lerp(s0.pitch,s1.pitch,k);
-    const alive=(k<0.5?s0.alive:s1.alive);
+    const sk=k<0.5?s0:s1, alive=sk.alive;
     g.model.root.visible=alive;
+    let dspd=0;
     if(alive){
       g.model.root.position.set(x,y,z);
       g.model.root.rotation.y=yaw;
-      const dspd=Math.hypot(x-g.lastX,z-g.lastZ)/dt;
+      dspd=Math.hypot(x-g.lastX,z-g.lastZ)/Math.max(dt,1e-3);
       g.lastX=x; g.lastZ=z;
       const amp=clamp(dspd/6,0,1)*0.72;
       g.walkPhase+=clamp(dspd,0,7)*dt*2.6;
@@ -21644,55 +21929,95 @@ function updateReplay(dt){
       g.model.arms.rotation.x=-pitch;
       g.model.head.rotation.x=-pitch*0.35;
     }
+    // this moment's state of each player: the first-person camera and the head tags read it
+    let s=REPLAY.st.get(s1.id); if(!s){ s={}; REPLAY.st.set(s1.id,s); }
+    s.x=x; s.y=y; s.z=z; s.yaw=yaw; s.pitch=pitch; s.alive=alive; s.hp=sk.hp; s.name=s1.name; s.team=s1.team;
+    s.c=lerp(s0.c||0,s1.c||0,k); s.w=sk.w||'ar'; s.ad=lerp(s0.ad||0,s1.ad||0,k); s.spd=jumped?0:dspd;
   }
   REPLAY.ghosts.forEach((g,id)=>{ if(!seen.has(id)) g.model.root.visible=false; });
 
-  // reproduce recorded gunfire: tracers + spatial shot audio as the playhead passes them
+  // whose eyes: the chosen player; while he is down a living mate of his (anyone if none), back to him when he is up
+  let pv=null;
+  if(!REPLAY.free){
+    const want=REPLAY.st.get(REPLAY.povWant);
+    if(want && want.alive) REPLAY.pov=REPLAY.povWant;
+    let s=REPLAY.st.get(REPLAY.pov);
+    if(!s || !s.alive){
+      let pick=null, pid=null;
+      REPLAY.st.forEach((o,id)=>{ if(!o.alive) return; if(!pick || (want && o.team===want.team && pick.team!==want.team)){ pick=o; pid=id; } });
+      if(pick){ REPLAY.pov=pid; s=pick; }
+    }
+    pv=(s && s.alive)?s:null;
+    // a move key (or the stick) leaves the eyes for the free camera
+    if(pv && (inputState.f||inputState.b||inputState.l||inputState.r||inputState.up||inputState.down)){ replayToggleFree(); pv=null; }
+  }
+  REPLAY._povOn=!!pv;
+  if(pv){
+    inputState.dx=0; inputState.dy=0;
+    camera.position.set(pv.x, pv.y+lerp(1.66,1.12,clamp(pv.c,0,1)), pv.z);
+    camera.rotation.order='YXZ';
+    camera.rotation.set(pv.pitch,pv.yaw+Math.PI,0);
+    const w=WEAPONS[pv.w]||WEAPONS.ar;
+    camera.fov=damp(camera.fov,lerp(SET.fov,w.adsFov||SET.fov,pv.ad),12,dt); camera.updateProjectionMatrix();
+    camDirFlat.set(Math.sin(pv.yaw),0,Math.cos(pv.yaw));
+    REPLAY._scoped=POVVM.pose(pv.w,pv.ad,pv.spd||0,dt,true);
+  } else {
+    POVVM.show=false; REPLAY._scoped=false;
+    if(inputState.dx||inputState.dy){
+      REPLAY.camYaw-=inputState.dx*inputState.sens;
+      REPLAY.camPitch=clamp(REPLAY.camPitch-inputState.dy*inputState.sens,-1.45,1.45);
+      inputState.dx=0; inputState.dy=0;
+    }
+    const lx=Math.cos(REPLAY.camYaw), lz=-Math.sin(REPLAY.camYaw);
+    const v=new V3();
+    // WASD stay level (SPACE / SHIFT climb and sink), so looking down at the floor never stalls forward travel
+    const hx=Math.sin(REPLAY.camYaw), hz=Math.cos(REPLAY.camYaw);
+    if(inputState.f){v.x+=hx;v.z+=hz;}
+    if(inputState.b){v.x-=hx;v.z-=hz;}
+    if(inputState.l){v.x+=lx;v.z+=lz;}
+    if(inputState.r){v.x-=lx;v.z-=lz;}
+    if(inputState.up){v.y+=1.1;}
+    if(inputState.sprint||inputState.down){v.y-=1.1;}
+    if(v.lengthSq()>1e-6) v.normalize().multiplyScalar((inputState.crouch?42:20)*dt);
+    REPLAY.camPos.add(v);
+    REPLAY.camPos.y=clamp(REPLAY.camPos.y,0.6,55);
+    camera.position.copy(REPLAY.camPos);
+    camera.rotation.order='YXZ';
+    camera.rotation.set(REPLAY.camPitch,REPLAY.camYaw+Math.PI,0);
+    camera.fov=damp(camera.fov,75,8,dt); camera.updateProjectionMatrix();
+    camDirFlat.set(Math.sin(REPLAY.camYaw),0,Math.cos(REPLAY.camYaw));
+  }
+
+  // recorded gunfire: the tracers as the playhead passes them (their sound is in the sound log below)
   const shots=REPLAY.shots;
   if(shots.length){
-    // detect any backwards jump (scrub/rewind) and rebuild the cursor from scratch
-    if(REPLAY._lastPlayT===undefined || REPLAY.playT < REPLAY._lastPlayT-0.001){
+    if(jumped){
       REPLAY.shotCursor=0;
       while(REPLAY.shotCursor<shots.length && shots[REPLAY.shotCursor].t<REPLAY.playT) REPLAY.shotCursor++;
     }
-    REPLAY._lastPlayT=REPLAY.playT;
     let fired=0;
-    while(REPLAY.shotCursor<shots.length && shots[REPLAY.shotCursor].t<=REPLAY.playT && fired<12){
+    while(REPLAY.shotCursor<shots.length && shots[REPLAY.shotCursor].t<=REPLAY.playT){
       const s=shots[REPLAY.shotCursor++];
-      fired++;
-      if(REPLAY.paused) continue;
+      if(REPLAY.paused || ++fired>12) continue;
       _o.set(s.fx,s.fy,s.fz); _hp.set(s.tx,s.ty,s.tz);
       FX.tracer(_o,_hp,s.c,0.05);
-      const w=WEAPONS[s.w]||WEAPONS.ar;
-      const sp=Audio3D.spat(_o,camera.position,camDirFlat,110);
-      if(sp.d<40) Audio3D.shot(w,sp.g*0.9,sp.pan); else Audio3D.dist(w,sp.g*1.4,sp.pan);
     }
   }
-
-  if(inputState.dx||inputState.dy){
-    REPLAY.camYaw-=inputState.dx*inputState.sens;
-    REPLAY.camPitch=clamp(REPLAY.camPitch-inputState.dy*inputState.sens,-1.45,1.45);
-    inputState.dx=0; inputState.dy=0;
+  // the match's sound effects, each at its moment (never twice: a jump re-aims the cursor, a pause stops it)
+  const sfx=REPLAY.sfx;
+  if(jumped){
+    let lo=0, hi=sfx.length; while(lo<hi){ const mid=(lo+hi)>>1; if(sfx[mid].t<REPLAY.playT) lo=mid+1; else hi=mid; }
+    REPLAY.sfxCur=lo;
+  } else if(!REPLAY.paused){
+    let n=0;
+    while(REPLAY.sfxCur<sfx.length && sfx[REPLAY.sfxCur].t<=REPLAY.playT){ const e=sfx[REPLAY.sfxCur++]; if(++n<=40) replaySfx(e); }
   }
-  const cp=Math.cos(REPLAY.camPitch);
-  const fx=Math.sin(REPLAY.camYaw)*cp, fy=Math.sin(REPLAY.camPitch), fz=Math.cos(REPLAY.camYaw)*cp;
-  const lx=Math.cos(REPLAY.camYaw), lz=-Math.sin(REPLAY.camYaw);
-  const v=new V3();
-  // WASD stay level (SPACE / SHIFT climb and sink), so looking down at the floor never stalls forward travel
-  const hx=Math.sin(REPLAY.camYaw), hz=Math.cos(REPLAY.camYaw);
-  if(inputState.f){v.x+=hx;v.z+=hz;}
-  if(inputState.b){v.x-=hx;v.z-=hz;}
-  if(inputState.l){v.x+=lx;v.z+=lz;}
-  if(inputState.r){v.x-=lx;v.z-=lz;}
-  if(inputState.up){v.y+=1.1;}
-  if(inputState.sprint||inputState.down){v.y-=1.1;}
-  if(v.lengthSq()>1e-6) v.normalize().multiplyScalar((inputState.crouch?42:20)*dt);
-  REPLAY.camPos.add(v);
-  REPLAY.camPos.y=clamp(REPLAY.camPos.y,0.6,55);
-  camera.position.copy(REPLAY.camPos);
-  camera.rotation.order='YXZ';
-  camera.rotation.set(REPLAY.camPitch,REPLAY.camYaw+Math.PI,0);
-  camera.fov=damp(camera.fov,75,8,dt); camera.updateProjectionMatrix();
+  replayBgm(false);
+
+  RTAGS.update();
+  RTAGS.scope(!!pv && REPLAY._scoped);
+  const lbl=pv ? '一人称 — '+pv.name : '自由カメラ';
+  if(lbl!==REPLAY._lbl){ REPLAY._lbl=lbl; $('replayPov').textContent=lbl; }
 }
 
 const TOUR={active:false, mode:'1v1', size:8, rounds:[], cur:0, myTeam:0, teams:[],
@@ -23263,7 +23588,11 @@ function netPushSnap(a,ts,row){
 const netR2=v=>Math.round(v*100)/100;
 const netRow=a=>[netR2(a.pos.x),netR2(a.pos.y),netR2(a.pos.z),netR2(a.isPlayer?a.yaw:a.aimYaw),netR2(a.isPlayer?a.pitch:a.aimPitch),
                  netR2(a.crouch),Math.round(Math.max(0,a.hp)),Math.max(0,WIDX.indexOf(a.weapon&&a.weapon.id)),a.shotsFired|0]
-                 .concat(GAME.mode==='br'?[Math.round(a.shield||0),(a.brGlide?1:0)|((a===player?ROY.armed:a.armedNow)?2:0)]:[]);
+                 .concat(GAME.mode==='br'?[Math.round(a.shield||0),(a.brGlide?1:0)|((a===player?ROY.armed:a.armedNow)?2:0)]:[]).concat([netFlags(a)]);
+/** the hands, in one small number at the end of the row (older builds simply ignore it): 1 reloading, 2 swapping, 4 in the air,
+    8 sprinting, 16 aiming down the sights; from bit 5 up, the rounds in the magazine + 1 (0 = not sent, an older build) */
+const netFlags=a=>(a.reloading>0?1:0)|(a.swapT>0?2:0)|(a.grounded===false?4:0)|(Math.hypot(a.vel.x,a.vel.z)>MOVE.walk+0.5?8:0)|((a===player?a.ads>0.5:a.ads)?16:0)|((Math.min(62,Math.max(0,a.mag|0))+1)<<5);
+const netFlagsOf=r=>Array.isArray(r)?(r[GAME.mode==='br'?11:9]|0):0;
 function netPump(dt){
   if(!NET.rn) return;
   if(NET.match && NET.role==='guest') netGuestFlow();
@@ -23439,6 +23768,7 @@ Bot.prototype.netTick=function(dt){
     this.hp=clamp(+last[6]||0,0,100);                         // health: the newest word from the owner
     const cur=(a1&&k>=1)?r1:r0;
     const w=WEAPONS[WIDX[cur[7]|0]]; if(w && w!==this.weapon) this.weapon=w;
+    this.nf=netFlagsOf(last);                                  // reloading / swapping / in the air / sprinting / aiming: the newest word
     const n=cur[8]|0;                                          // shots fire when the view time reaches them
     if(this.nShot<0 || n<this.nShot) this.nShot=n;
     else if(n>this.nShot){ const kk=Math.min(3,n-this.nShot); this.nShot=n; for(let i=0;i<kk;i++) this.netShotFx(); }
@@ -23454,7 +23784,7 @@ Bot.prototype.netTick=function(dt){
     this.aimYaw=lerpAngle(this.aimYaw,+s[3]||0,1-Math.exp(-18*dt)); this.yaw=this.aimYaw;
     this.aimPitch=damp(this.aimPitch,+s[4]||0,18,dt); this.pitch=this.aimPitch;
     this.crouch=damp(this.crouch,clamp(+s[5]||0,0,1),14,dt);
-    this.hp=clamp(+s[6]||0,0,100);
+    this.hp=clamp(+s[6]||0,0,100); this.nf=netFlagsOf(s);
     const w=WEAPONS[WIDX[s[7]|0]]; if(w && w!==this.weapon) this.weapon=w;
     const n=s[8]|0;
     if(this.nShot<0 || n<this.nShot) this.nShot=n;
@@ -27164,9 +27494,13 @@ function brPlayerGlide(dt,inp){
   }
 }
 function brSpecCam(dt){
+  SPOV.live=false;
+  if(player.spectate && player.spectate.alive && player.spectate!==ROY.spec) ROY.spec=player.spectate;   // right-click: the next one
   let t=ROY.spec;
   if(!t || !t.alive){ t=(ROY.teams[0]?ROY.teams[0].members:[]).find(m=>m!==player&&m.alive)||null; if(!t){ let bk=-1; for(const a of actors) if(a!==player && a.alive && a.kills>bk){ bk=a.kills; t=a; } } ROY.spec=t; }
   if(!t) return;
+  // a living mate: through his own eyes (no camera floating around him)
+  if(t.team===player.team){ specPovCam(t,dt); $('brspecN').textContent='味方を観戦中: '+t.name+'  ·  撃破 '+t.kills; return; }
   const yaw=t.aimYaw!==undefined?t.aimYaw:t.yaw;
   // pull the camera in when a wall is between it and the target
   specBoom(t.pos.x,t.pos.y+1.7,t.pos.z,-Math.sin(yaw)*5.5,1.6,-Math.cos(yaw)*5.5,Math.hypot(5.5,1.6),_tmp);
@@ -27227,7 +27561,7 @@ function brFrame(dt){
   sun.position.set(camera.position.x-70,92,camera.position.z+44);
   sun.target.position.set(camera.position.x,0,camera.position.z); sun.target.updateMatrixWorld();
   if((ROY.frameN=(ROY.frameN||0)+1)%2===0) renderer.shadowMap.needsUpdate=true;
-  renderer.render(scene,camera);
+  povFrame();
   if(player.alive){ renderer.autoClear=false; renderer.clearDepth(); renderer.render(gunScene,gunCam); renderer.autoClear=true; }
 }
 
@@ -28871,28 +29205,25 @@ body.uraShake #menu{animation:uraShk .09s infinite}
 @keyframes uraShk{0%{transform:translate(calc(var(--uraK)*3px),0)}50%{transform:translate(calc(var(--uraK)*-4px),calc(var(--uraK)*2px))}100%{transform:translate(0,calc(var(--uraK)*-3px))}}
 #uraCine{position:fixed;inset:0;z-index:9500;background:transparent;overflow:hidden;font-family:"Noto Sans JP","Hiragino Sans","Yu Gothic",sans-serif;color:#fff;cursor:default;user-select:none}
 #uraCine .bk{position:absolute;inset:0;background:#000;opacity:1}
-#uraCine canvas{position:absolute;inset:0;width:100%;height:100%}
-#uraCine canvas.nz{image-rendering:pixelated;mix-blend-mode:screen;opacity:0;pointer-events:none}
-#uraCine .flash{position:absolute;inset:0;background:#ff1030;opacity:0;pointer-events:none;mix-blend-mode:screen}
-#uraCine .flash.w{background:#fff}
-#uraCine .hz{position:absolute;left:0;right:0;height:7%;opacity:0;background:repeating-linear-gradient(-45deg,#ff1028 0 22px,#000 22px 44px)}
-#uraCine .hz.t{top:0} #uraCine .hz.b{bottom:0}
-#uraCine.alarm .hz{opacity:.85}
-#uraCine.void canvas,#uraCine.void .hz{visibility:hidden}
-#uraCine .ring{position:absolute;left:50%;top:37%;width:40px;height:40px;margin:-20px 0 0 -20px;border:3px solid #ff2040;border-radius:50%;opacity:0}
-#uraCine .ring.on{animation:uraRing .9s ease-out forwards}
-@keyframes uraRing{0%{opacity:1;transform:scale(1)}100%{opacity:0;transform:scale(60)}}
-#uraCine .go{position:absolute;left:0;right:0;bottom:7%;text-align:center;font:800 clamp(16px,2.2vw,26px)/1 sans-serif;letter-spacing:.6em;color:#fff;opacity:0}
-#uraCine .go.on{animation:uraBlink 1s steps(2) infinite}
-@keyframes uraBlink{0%{opacity:1}100%{opacity:.25}}
+#uraCine .vg{position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse 80% 75% at 50% 48%,transparent 50%,rgba(0,0,0,.7) 100%)}
+#uraCine .lb{position:absolute;left:0;right:0;height:max(6.5vh,calc((100vh - 100vw / 2.39) / 2));background:#000}
+#uraCine .lb.t{top:0} #uraCine .lb.b{bottom:0}
+#uraCine .fl{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none}
+#uraCine .ttl{position:absolute;left:0;right:0;top:50%;margin-top:-.5em;text-align:center;font:200 clamp(26px,5.2vw,66px)/1 "Helvetica Neue","Segoe UI",Arial,sans-serif;letter-spacing:.7em;text-indent:.7em;color:#eee9e9;opacity:0;white-space:nowrap;text-shadow:0 0 22px rgba(255,16,40,.35)}
+#uraCine .ttl.g{text-shadow:3px 0 rgba(0,220,255,.7),-3px 0 rgba(255,0,48,.85),0 0 22px rgba(255,16,40,.5)}
+#uraCine .go{position:absolute;left:0;right:0;bottom:calc(max(6.5vh,calc((100vh - 100vw / 2.39) / 2)) + 4vh);text-align:center;font:400 clamp(10px,1.1vw,13px)/1 ui-monospace,Menlo,monospace;letter-spacing:.8em;text-indent:.8em;color:#fff;opacity:0;transition:opacity 1.2s}
+#uraCine .go.on{opacity:1;animation:uraBreath 2.6s ease-in-out infinite}
+@keyframes uraBreath{0%,100%{color:rgba(255,255,255,.22)}50%{color:rgba(255,255,255,.62)}}
+canvas.uraTop{z-index:9400!important}
 body.uramode #hud .vlabel{color:#ff3346}
-#uraVig{position:fixed;inset:0;pointer-events:none;z-index:40;opacity:0;background:radial-gradient(ellipse at center,transparent 55%,rgba(120,0,8,.55) 100%);transition:opacity .4s}
-body.uramode #uraVig{opacity:1}
-#uraCine .nmx{position:absolute;left:0;right:0;top:67%;text-align:center;font:900 clamp(44px,9vw,120px)/1 sans-serif;letter-spacing:.1em;color:#fff;opacity:0;text-shadow:5px 0 rgba(0,240,255,.8),-5px 0 rgba(255,0,60,.9),0 0 50px rgba(255,0,40,.8)}
-#uraCine .nmx.in{animation:uraNm .3s cubic-bezier(.2,1.6,.4,1) forwards}
-@keyframes uraNm{0%{opacity:0;transform:scale(2.6)}100%{opacity:1;transform:scale(1)}}
-#uraCine .lvx{position:absolute;left:0;right:0;top:88%;text-align:center;font:900 clamp(16px,2.6vw,34px)/1 ui-monospace,monospace;letter-spacing:.3em;color:#ff2238;text-shadow:0 0 24px rgba(255,0,40,.9);opacity:0}
-#uraCine .lvx.in{opacity:1}
+#uraVig{position:fixed;inset:0;pointer-events:none;z-index:40;display:none;overflow:hidden;--uk:0}
+body.uraFear #uraVig{display:block}
+#uraVig i{position:absolute;inset:0;display:block}
+#uraVig .v{background:var(--vg) center/100% 100% no-repeat}
+#uraVig .r{background:radial-gradient(ellipse 72% 68% at 50% 50%,transparent 60%,rgba(140,0,14,.5) 100%);opacity:calc(var(--uk) * .85)}
+#uraVig .b{display:none;top:var(--gy,20%);bottom:auto;height:var(--gh,3px);background:linear-gradient(90deg,rgba(255,24,56,.6),rgba(255,24,56,.15) 9%,transparent 15%,transparent 85%,rgba(0,220,255,.15) 91%,rgba(0,220,255,.5));transform:translateX(var(--gx,0))}
+#uraVig .b2{top:calc(var(--gy,20%) + 2.5%);height:calc(var(--gh,3px) * .5);transform:translateX(calc(var(--gx,0) * -1.4))}
+#uraVig.gl .b{display:block}
 #vsplash.ura .eyebrow,#vsplash.ura .vshint,#vsplash.ura ul,#vsplash.ura .flag,#vsplash.ura .vsmid small{display:none}
 #vsplash.ura h3{letter-spacing:.3em}
 #vsplash.ura .vsteam.b h3{color:#ff2a40;text-shadow:3px 0 #00eaff,-3px 0 #ff0040}
@@ -28910,11 +29241,19 @@ body.uramode #lbox{box-shadow:inset 0 0 120px rgba(160,0,10,.45)}
 { const s=document.createElement('style'); s.id='uraCss'; s.textContent=URA_CSS; document.head.appendChild(s);
   const v=document.createElement('div'); v.id='uraVig'; document.body.appendChild(v); const g=document.createElement('div'); g.id='uraGl'; document.body.appendChild(g); }
 
-/* ---------------- the entrance: the end of the world (one score and one picture for both versions) ----------------
-   0.0 the lights die (the screen flickers out, the power winds down) · 0.9 dark: a siren, klaxons, the ground groans, a huge
-   machine spins up, the sky bleeds red-black over a dead city · 4.0 dead silence · 4.5 the blast: the red eye opens, armour
-   slams shut, discharge, steam, a heartbeat · 6.0 the name, broken · 7.6 the last hit - the battle music takes over. */
-const URA_DOOM=7.6;
+/* ---------------- the entrance (v7.8): a trailer, shot on the real stage ----------------
+   Only the camera and the light are directed - nothing in the match is touched. Ω-NULL is filmed where the round
+   puts it: in a room, the body already standing on its spawn; 1 vs 1 (before the first round exists), its model on
+   exactly the spot startRound() will give it. No skipping, no captions.
+   0.0 the lights die · 0.8 dark · 2.2 gas: a silhouette against a red glow, the camera creeping in · 4.6 cut: its
+   boots in the gas · 5.5 the rifle, edge-lit · 6.4 black, silence · 6.9 the face in the dark - 7.0 the eye ignites ·
+   8.8 from the floor, looking up, the gas thinning · 10.2 the rise, flash cuts · 11.0 the hit: black, the name, the
+   battle music takes over. */
+const URA_DOOM=11.0;
+const URA_SHOT=[[2.2,'gas'],[4.6,'feet'],[5.5,'arm'],[6.4,''],[6.9,'eye'],[8.8,'rise'],[10.22,'eye2'],[10.3,'rise'],[10.5,'feet2'],[10.57,'rise'],[10.74,'arm2'],[10.81,'rise'],[URA_DOOM,'']];
+/** the shot at time t: [name, its start, its end] */
+function uraShotAt(t){ let i=-1; for(let k=0;k<URA_SHOT.length;k++){ if(t>=URA_SHOT[k][0]) i=k; else break; }
+  if(i<0||i>=URA_SHOT.length-1) return ['',0,1]; return [URA_SHOT[i][1],URA_SHOT[i][0],URA_SHOT[i+1][0]]; }
 /** the entrance score, scheduled on any audio context from t0 (the live one, or an offline one for checks); returns its bus */
 function uraScore(ac,out,t0,v){
   const M=ac.createGain(); M.gain.value=0.42*v; const L=ac.createDynamicsCompressor(); L.threshold.value=-12; L.knee.value=0; L.ratio.value=20; L.attack.value=0.001; L.release.value=0.2;
@@ -28925,131 +29264,237 @@ function uraScore(ac,out,t0,v){
     else { G.gain.exponentialRampToValueAtTime(g,t+at); G.gain.exponentialRampToValueAtTime(0.0003,end); } };
   const chain=(src,t,g,o)=>{ let n=src; if(o.f){ const f=ac.createBiquadFilter(); f.type=o.ft||'lowpass'; f.Q.value=o.q||0.7; f.frequency.setValueAtTime(o.f,t); if(o.f1) f.frequency.exponentialRampToValueAtTime(o.f1,t+o.d); n.connect(f); n=f; }
     const G=ac.createGain(); tail(G,g,t,o); n.connect(G); let e=G; if(o.pan && ac.createStereoPanner){ const p=ac.createStereoPanner(); p.pan.value=o.pan; G.connect(p); e=p; } e.connect(M); };
-  const O=(type,f0,f1,t,d,g,o)=>{ o=Object.assign({d},o||{}); const s=ac.createOscillator(); s.type=type; s.frequency.setValueAtTime(f0,t); if(f1) s.frequency.exponentialRampToValueAtTime(f1,t+d); chain(s,t,g,o); s.start(t); s.stop(t+d+0.05); return s; };
-  const N=(t,d,g,ft,f,f1,q,o)=>{ o=Object.assign({d,ft,f,f1,q},o||{}); const s=ac.createBufferSource(); s.buffer=nb; s.loop=true; chain(s,t,g,o); s.start(t,Math.random()); s.stop(t+d+0.05); };
-  const T=t0, E=T+4.0, B=T+4.5, D=T+URA_DOOM;
+  const O=(type,f0,f1,t,d,g,o)=>{ const n=ac.currentTime; if(t<n){ if(!(o&&o.cut&&t+d>n+0.5)) return; d=t+d-n; t=n; } o=Object.assign({d},o||{}); const s=ac.createOscillator(); s.type=type; s.frequency.setValueAtTime(f0,t); if(f1) s.frequency.exponentialRampToValueAtTime(f1,t+d); chain(s,t,g,o); s.start(t); s.stop(t+d+0.05); return s; };
+  const N=(t,d,g,ft,f,f1,q,o)=>{ const n=ac.currentTime; if(t<n){ if(!(o&&o.cut&&t+d>n+0.5)) return; d=t+d-n; t=n; } o=Object.assign({d,ft,f,f1,q},o||{}); const s=ac.createBufferSource(); s.buffer=nb; s.loop=true; chain(s,t,g,o); s.start(t,Math.random()); s.stop(t+d+0.05); };
+  // a room's late arrival starts part-way in: what has already begun is skipped, the long beds join for what is left of them
+  const T=t0, S=T+6.4, I=T+7.0, R=T+8.8, D=T+URA_DOOM;
+  // a low brass-like swell: four saws a semitone apart, the filter slamming open and closing
+  const horn=(t,d,g)=>{ for(const f of [41.2,43.65,61.74,82.4]) O('sawtooth',f,f*0.985,t,d,g,{at:0.05,f:1700,f1:140}); };
+  const drone=(t,e,end,g)=>{ if(t<ac.currentTime){ if(end<ac.currentTime+0.5) return; t=ac.currentTime; } for(const f of [34.65,36.71,51.91]){ const s=ac.createOscillator(); s.type='sawtooth'; s.frequency.value=f; const fl=ac.createBiquadFilter(); fl.type='lowpass';
+    fl.frequency.setValueAtTime(90,t); fl.frequency.exponentialRampToValueAtTime(e,end); const G=ac.createGain(); G.gain.setValueAtTime(0.0001,t); G.gain.exponentialRampToValueAtTime(g,end-0.25);
+    G.gain.setValueAtTime(g,end-0.02); G.gain.linearRampToValueAtTime(0.0001,end); s.connect(fl); fl.connect(G); G.connect(M); s.start(t); s.stop(end+0.05); } };
   // 0.0 the power dies: a relay, the whine winding down, the mains buzzing as the lights flicker
   N(T,0.3,0.6,'lowpass',500,70,1); O('sine',95,32,T,0.4,0.7);
   O('sawtooth',900,36,T+0.02,1.0,0.08,{f:2600,f1:180});
   for(const [a,d] of [[0.12,0.08],[0.28,0.1],[0.52,0.08],[0.66,0.14]]) O('square',50,null,T+a,d,0.06,{f:420,cut:1,at:0.005});
-  // 0.8-4.0 the dark: the ground, the sub, the machine spinning up, its turbine, the siren, klaxons, metal groaning
-  N(T+0.8,E-T-0.8,0.5,'lowpass',80,150,0.8,{at:2.6,cut:1});
-  O('sine',26,38,T+0.9,E-T-0.9,0.6,{at:2.8,cut:1});
-  O('sawtooth',16,150,T+1.0,E-T-1.0,0.2,{f:160,f1:2400,at:2.4,cut:1});
-  O('square',32,300,T+1.0,E-T-1.0,0.05,{f:280,f1:3200,at:2.6,cut:1});
-  O('sine',180,2600,T+1.4,E-T-1.4,0.035,{at:2.4,cut:1});
-  for(const k of [0,1]){ const s=ac.createOscillator(); s.type='sawtooth'; const t=T+1.2, f=1+k*0.017; s.frequency.setValueAtTime(150*f,t); s.frequency.linearRampToValueAtTime(610*f,t+1.3); s.frequency.setValueAtTime(610*f,t+1.9); s.frequency.linearRampToValueAtTime(330*f,E);
-    chain(s,t,0.07,{d:E-t,f:1500,at:1.0,cut:1,pan:k?0.45:-0.45}); s.start(t); s.stop(E+0.05); }
-  for(const a of [1.9,2.4,2.9,3.4]){ O('square',370,null,T+a,0.3,0.05,{f:1100,ft:'bandpass',q:1.5,cut:1,at:0.01,pan:-0.3}); O('square',392,null,T+a,0.3,0.05,{f:1100,ft:'bandpass',q:1.5,cut:1,at:0.01,pan:0.3}); }
-  for(const a of [1.6,2.3,3.1]){ N(T+a,0.7,0.4,'bandpass',760,360,24); O('sawtooth',96,66,T+a,0.7,0.06,{f:520,ft:'bandpass',q:7}); }
-  for(const a of [2.05,2.95,3.6]) O('sine',58,28,T+a,0.55,0.45);
-  O('sine',6800,null,E+0.05,0.45,0.006,{at:0.3});                                            // 4.0-4.5: nothing but the ears ringing
-  // 4.5 the blast
-  O('sine',120,24,B,3.0,1,{at:0.004}); O('sawtooth',58,26,B,2.2,0.35,{f:900,f1:80}); N(B,2.8,0.9,'lowpass',5200,70,0.7); N(B,0.4,0.5,'highpass',2600,1200,0.7);
-  for(const f of [34.65,36.71,49,69.3]) O('sawtooth',f,f*0.985,B,2.4,0.09,{f:1200,f1:150});
-  // armour slamming shut
-  const clank=t=>{ N(t,0.14,0.7,'bandpass',2600,1700,5); O('square',190,55,t,0.15,0.32,{f:1300}); O('sine',72,38,t,0.32,0.55); for(const f of [523,1187,1873,2659]) O('sine',f,null,t,0.7,0.045,{at:0.002}); };
-  clank(B+0.3); clank(B+0.7);
-  // discharge and steam
-  for(let i=0;i<28;i++){ const t=B+0.1+Math.random()*2.3, p=Math.random()*1.6-0.8; N(t,0.02+Math.random()*0.05,0.3,'highpass',3600,2400,0.7,{pan:p,at:0.002}); O('sawtooth',1200+Math.random()*1800,180+Math.random()*300,t,0.05,0.03,{pan:p,at:0.002}); }
-  N(B+0.35,2.2,0.3,'highpass',5200,1800,0.7,{at:0.04,pan:-0.5}); N(B+0.75,1.7,0.24,'highpass',4400,2000,0.7,{at:0.04,pan:0.5});
-  // a heartbeat, the eye pulsing on it
-  for(const a of [0.8,1.45,2.1,2.75]){ O('sine',62,32,B+a,0.3,0.8); O('sine',55,30,B+a+0.22,0.32,0.6); }
-  // the drone under it: a minor second and a tritone, opening up
-  for(const f of [34.65,36.71,49,51.91]){ const s=ac.createOscillator(); s.type='sawtooth'; s.frequency.value=f; const fl=ac.createBiquadFilter(); fl.type='lowpass'; fl.frequency.setValueAtTime(220,B+0.5); fl.frequency.exponentialRampToValueAtTime(1500,D); fl.frequency.exponentialRampToValueAtTime(200,D+2.6);
-    const G=ac.createGain(); G.gain.setValueAtTime(0.0001,B+0.5); G.gain.exponentialRampToValueAtTime(0.06,B+2.2); G.gain.setValueAtTime(0.06,D); G.gain.exponentialRampToValueAtTime(0.0003,D+2.6); s.connect(fl); fl.connect(G); G.connect(M); s.start(B+0.5); s.stop(D+2.7); }
-  // 6.0 the name
-  for(const f of [82.4,87.3,116.5,174.6]) O('sawtooth',f,f*0.97,T+6.0,1.3,0.09,{f:3000,f1:400}); N(T+6.0,0.7,0.3,'highpass',6000,1500,0.7); O('sine',100,30,T+6.0,0.8,0.6);
-  // 6.6-7.6 the rise, and the last hit
-  N(T+6.6,1.0,0.32,'bandpass',300,8500,3,{at:0.95,cut:1}); O('sawtooth',55,440,T+6.6,1.0,0.12,{at:0.95,cut:1,f:600,f1:5000});
+  // 0.8-6.4 the dark: a sub that never lets go, the ground, wind and gas, metal groaning far off, a pad rising under it
+  O('sine',27,33,T+0.8,S-T-0.8,0.55,{at:2.2,cut:1});
+  N(T+0.8,S-T-0.8,0.45,'lowpass',70,140,0.8,{at:2.4,cut:1});
+  N(T+1.9,S-T-1.9,0.18,'bandpass',380,900,0.6,{at:1.4,cut:1,pan:-0.35});
+  N(T+2.3,S-T-2.3,0.09,'highpass',3800,6400,0.7,{at:1.8,cut:1,pan:0.35});
+  for(const a of [1.3,2.9,3.9]){ N(T+a,0.9,0.32,'bandpass',620,300,22,{pan:a>2?0.5:-0.5}); O('sawtooth',92,64,T+a,0.9,0.05,{f:480,ft:'bandpass',q:7}); }
+  drone(T+2.2,420,S,0.05);
+  // 4.6 the cut to its boots: one heavy step; a servo settling
+  O('sine',70,30,T+4.6,0.5,0.9,{at:0.003}); N(T+4.6,0.18,0.5,'bandpass',900,300,2); O('square',150,48,T+4.6,0.12,0.25,{f:900}); for(const f of [410,980,1630]) O('sine',f,null,T+4.6,0.5,0.025,{at:0.002});
+  O('sine',380,880,T+4.72,0.75,0.02,{at:0.2,pan:0.3});
+  // 5.5 the rifle: a pass across it, two clacks
+  N(T+5.36,0.26,0.25,'bandpass',600,3200,1.2,{at:0.2,cut:1});
+  for(const a of [5.85,6.02]){ N(T+a,0.06,0.6,'bandpass',3200,2000,4); O('square',220,70,T+a,0.07,0.22,{f:1600}); O('sine',90,45,T+a,0.15,0.3); }
+  // 6.4-7.0 nothing but the ears ringing
+  O('sine',6800,null,S+0.03,0.55,0.006,{at:0.25});
+  // 7.0 the eye: the blast, its whine snapping on, discharge, steam, then a heartbeat
+  O('sine',120,24,I,3.0,1,{at:0.004}); O('sawtooth',58,26,I,2.2,0.35,{f:900,f1:80}); N(I,2.8,0.9,'lowpass',5200,70,0.7); N(I,0.4,0.5,'highpass',2600,1200,0.7);
+  for(const f of [34.65,36.71,49,69.3]) O('sawtooth',f,f*0.985,I,2.4,0.09,{f:1200,f1:150});
+  O('sawtooth',2400,160,I,0.5,0.06,{f:6000,f1:600});
+  for(let i=0;i<20;i++){ const t=I+0.05+Math.random()*1.6, p=Math.random()*1.6-0.8; N(t,0.02+Math.random()*0.05,0.26,'highpass',3600,2400,0.7,{pan:p,at:0.002}); O('sawtooth',1200+Math.random()*1800,180+Math.random()*300,t,0.05,0.026,{pan:p,at:0.002}); }
+  N(I+0.3,2.0,0.2,'highpass',5200,1800,0.7,{at:0.05,pan:-0.5});
+  for(const a of [0.6,1.25,1.9,2.55,3.2]){ O('sine',62,32,I+a,0.3,0.8); O('sine',55,30,I+a+0.22,0.32,0.6); }
+  // 8.8 from the floor: the horn, the drone opening up under it
+  horn(R,2.4,0.1); O('sine',55,30,R,1.4,0.8,{at:0.01}); N(R,1.6,0.35,'lowpass',900,80,0.7);
+  drone(R,1500,D,0.06);
+  // 10.0-11.0 the rise, stuttering on the flash cuts
+  N(T+10.0,1.0,0.32,'bandpass',300,8500,3,{at:0.95,cut:1}); O('sawtooth',55,440,T+10.0,1.0,0.12,{at:0.95,cut:1,f:600,f1:5000});
+  for(const a of [10.22,10.5,10.74]){ N(T+a,0.07,0.5,'highpass',2500,1200,0.7,{at:0.002}); O('sine',90,40,T+a,0.12,0.5,{at:0.002}); }
+  // 11.0 the hit
   O('sine',110,26,D,2.6,1,{at:0.004}); N(D,2.4,0.85,'lowpass',6500,60,0.7); N(D,0.25,0.4,'highpass',3000,1500,0.7);
   for(const f of [34.65,36.71,49,69.3,73.4]) O('sawtooth',f,f*0.98,D,2.6,0.08,{f:1600,f1:120});
+  horn(D,2.8,0.09);
   return M;
 }
 /** the picture and the sound together; returns the overlay (.at schedules on its clock). The battle music takes over at the last hit. */
-function uraDoom(team){
+function uraDoom(team,off){ off=off||0;                       // off: seconds already gone (a room's late arrival)
   const C=document.createElement('div'); C.id='uraCine'; if(team) C.className='team';
-  C.innerHTML='<div class="bk"></div><canvas class="sky"></canvas><canvas class="nz"></canvas><div class="hz t"></div><div class="hz b"></div><div class="ring"></div><div class="nmx"></div><div class="lvx"></div><div class="flash"></div>'+
+  C.innerHTML='<div class="bk"></div><div class="vg"></div><div class="lb t"></div><div class="lb b"></div><div class="ttl"></div><div class="fl"></div>'+
     (team?'':'<div class="go">'+(document.body.classList.contains('touch')?'[ TAP ]':'[ ENTER ]')+'</div>');
   document.body.appendChild(C); URA.cine=C;
-  const TM=[]; C.at=(ms,fn)=>TM.push(setTimeout(fn,ms)); URA.cineT=TM;
-  const ac=URA_SFX.ctx(); if(ac){ try{ URA.score=uraScore(ac,URA.out,ac.currentTime+0.03,URA_SFX.vol()); }catch(e){} }
-  const Q=s=>C.querySelector(s), bk=Q('.bk');
-  const flash=(w,ms)=>{ const f=Q('.flash'); f.classList.toggle('w',!!w); f.style.transition='none'; f.style.opacity=1; requestAnimationFrame(()=>{ f.style.transition='opacity '+(ms||400)+'ms'; f.style.opacity=0; }); };
-  // 0-0.8 s: the lights flicker out
-  for(const [a,o] of [[0,1],[120,0.2],[200,1],[280,0.3],[380,1],[520,0.15],[600,1],[660,0.4],[800,1]]) C.at(a,()=>{ bk.style.opacity=o; });
-  for(const a of [1900,2400,2900,3400]){ C.at(a,()=>C.classList.add('alarm')); C.at(a+300,()=>C.classList.remove('alarm')); }
-  C.at(4000,()=>C.classList.add('void'));
-  C.at(4500,()=>{ C.classList.remove('void'); flash(true,900); Q('.ring').classList.add('on'); });
-  C.at(4800,()=>flash(false,250)); C.at(5200,()=>flash(false,250));
-  const nm=Q('.nmx'), lv=Q('.lvx');
-  C.at(6000,()=>{ nm.classList.add('in'); flash(false,300); const gl=()=>{ if(URA.cine!==C) return; nm.textContent=Math.random()<0.3?uraZ(URA_MOJI[(Math.random()*URA_MOJI.length)|0],0.4):uraZ(URA_NAME,0.55); setTimeout(gl,70+Math.random()*90); }; gl(); });
-  C.at(6200,()=>{ const t0=performance.now(); const up=()=>{ if(URA.cine!==C) return; const k=Math.min(1,(performance.now()-t0)/1000); lv.textContent='LV '+Math.max(1,Math.round(Math.pow(k,2.2)*100)); if(k<1) requestAnimationFrame(up); }; lv.classList.add('in'); up(); });
-  C.at(URA_DOOM*1000,()=>{ flash(true,1100); const r=Q('.ring'); r.classList.remove('on'); void r.offsetWidth; r.classList.add('on'); uraMusic('intro'); try{ Audio3D.bgmPlay('ura'); }catch(e){} });
-  // the picture: one canvas, drawn small and stretched (light enough for a phone), plus a tiny static layer
-  const cv=Q('.sky'), g=cv.getContext('2d'), W=cv.width=Math.min(800,Math.max(320,innerWidth|0)), H=cv.height=Math.max(180,Math.round(W*innerHeight/Math.max(1,innerWidth)));
-  const nz=Q('.nz'), ng=nz.getContext('2d'); nz.width=160; nz.height=90; const nim=ng.createImageData(160,90);
-  const sky=[]; { let x=0; while(x<W){ const w=W*(0.02+Math.random()*0.06), h=H*(0.06+Math.random()*0.2); sky.push([x,w,h,Math.random()<0.3]); x+=w; } }
-  const S=Math.min(W,H)*0.46, cx=W/2, cy=H*0.38, cracks=[], arcs=[], steam=[], ash=[];
-  for(let i=0;i<40;i++) ash.push([Math.random()*W,Math.random()*H,0.3+Math.random()*0.7]);
-  const beats=[0.8,1.45,2.1,2.75].map(a=>4.5+a), t0=performance.now(); let last=t0;
-  const jag=(x0,y0,x1,y1,n,amp)=>{ const p=[[x0,y0]]; for(let i=1;i<n;i++){ const k=i/n; p.push([x0+(x1-x0)*k+(Math.random()-0.5)*amp,y0+(y1-y0)*k+(Math.random()-0.5)*amp]); } p.push([x1,y1]); return p; };
-  const line=(p,w,col)=>{ g.lineWidth=w; g.strokeStyle=col; g.beginPath(); g.moveTo(p[0][0],p[0][1]); for(let i=1;i<p.length;i++) g.lineTo(p[i][0],p[i][1]); g.stroke(); };
-  const head=[[-0.3,-0.52],[0.3,-0.52],[0.5,-0.16],[0.46,0.3],[0.22,0.52],[-0.22,0.52],[-0.46,0.3],[-0.5,-0.16]];
-  const poly=(P,ox,oy,sc)=>{ g.beginPath(); P.forEach((q,i)=>{ const x=ox+q[0]*sc, y=oy+q[1]*sc; i?g.lineTo(x,y):g.moveTo(x,y); }); g.closePath(); };
-  const plateL=[[-0.62,-0.2],[-0.36,-0.26],[-0.3,0.34],[-0.5,0.46]], crest=[[-0.16,-0.78],[0.16,-0.78],[0.26,-0.5],[-0.26,-0.5]];
-  const ease=k=>k<0?0:k>1?1:k*k*k;
-  const frame=now=>{ if(URA.cine!==C) return; requestAnimationFrame(frame); const dt=Math.min(0.05,(now-last)/1000); last=now; const t=(now-t0)/1000;
-    // static
-    let nk=t<0.9?0.25:t<4?0.12+0.12*(t-0.9)/3.1:t<4.5?0:Math.max(0.1,0.55*Math.exp(-(t-4.5)*2)); if(t>URA_DOOM) nk=0.08;
-    nz.style.opacity=nk; if(nk>0){ const d=nim.data; for(let i=0;i<d.length;i+=4){ const v=Math.random()*255; d[i]=v; d[i+1]=v*0.22; d[i+2]=v*0.26; d[i+3]=255; } ng.putImageData(nim,0,0); }
-    g.setTransform(1,0,0,1,0,0); g.globalCompositeOperation='source-over';
-    if(t<0.9){ g.clearRect(0,0,W,H); return; }
-    g.fillStyle='#000'; g.fillRect(0,0,W,H); if(t>=4.0 && t<4.5) return;
-    let sh=0; if(t<4.0) sh=Math.pow((t-0.9)/3.1,2)*W*0.012; else { const k=t-4.5; sh=W*0.022*Math.exp(-k*3); for(const bt of beats) if(t>bt) sh+=W*0.006*Math.exp(-(t-bt)*12); if(t>6.6&&t<URA_DOOM) sh+=(t-6.6)*W*0.01; if(t>=URA_DOOM) sh+=W*0.02*Math.exp(-(t-URA_DOOM)*3); }
-    g.translate((Math.random()-0.5)*sh,(Math.random()-0.5)*sh);
-    const p=t<4?(t-0.9)/3.1:1, glow=t<4?p:0.75;
-    // the sky bleeding red-black, a dead city against it, ash rising
-    const lg=g.createLinearGradient(0,H,0,0); lg.addColorStop(0,'rgba(170,0,10,'+(0.95*glow)+')'); lg.addColorStop(0.3+0.25*glow,'rgba(60,0,4,'+(0.8*glow)+')'); lg.addColorStop(1,'rgba(0,0,0,0)'); g.fillStyle=lg; g.fillRect(-20,-20,W+40,H+40);
-    g.fillStyle='#000'; for(const b of sky){ g.fillRect(b[0],H-b[2],b[1]+1,b[2]); if(b[3]) g.fillRect(b[0]+b[1]*0.4,H-b[2]-H*0.03,b[1]*0.15,H*0.03); }
-    g.fillStyle='rgba(255,70,40,'+(0.5*glow)+')'; for(const a of ash){ a[1]-=a[2]*H*0.08*dt; a[0]+=Math.sin(t*2+a[2]*9)*0.3; if(a[1]<0){ a[1]=H; a[0]=Math.random()*W; } g.fillRect(a[0],a[1],2,2); }
-    if(t<4){ if(Math.random()<dt*3.2*p){ const x=Math.random()*W, P=jag(x,0,x+(Math.random()-0.5)*W*0.3,H*(0.35+Math.random()*0.3),9,W*0.05); cracks.push([P,0.25]); }
-      g.globalCompositeOperation='lighter'; const a=t*4.2; for(const s of [0,Math.PI]){ g.fillStyle='rgba(255,0,20,'+(0.1*p)+')'; g.beginPath(); g.moveTo(W/2,-10); g.lineTo(W/2+Math.sin(a+s-0.25)*W*2,Math.abs(Math.cos(a+s-0.25))*H*2); g.lineTo(W/2+Math.sin(a+s+0.25)*W*2,Math.abs(Math.cos(a+s+0.25))*H*2); g.fill(); } }
-    g.globalCompositeOperation='lighter';
-    for(let i=cracks.length-1;i>=0;i--){ const c=cracks[i]; c[1]-=dt; if(c[1]<=0){ cracks.splice(i,1); continue; } const a=c[1]/0.25; line(c[0],4,'rgba(255,40,30,'+(0.5*a)+')'); line(c[0],1.5,'rgba(255,220,200,'+a+')'); }
-    if(t>=4.5){ const k=t-4.5, open=1-Math.pow(1-Math.min(1,k/0.35),3); let pulse=0; for(const bt of beats) if(t>bt) pulse+=Math.exp(-(t-bt)*7);
-      const rise=t>6.6?Math.min(1,(t-6.6))*0.8:0, after=t>URA_DOOM?Math.exp(-(t-URA_DOOM)*1.5)*0.6:0;
-      // the eye's light on everything
-      const R=S*(1.1+0.35*pulse+rise+after), rg=g.createRadialGradient(cx,cy,0,cx,cy,R); rg.addColorStop(0,'rgba(255,20,30,'+(0.55*open)+')'); rg.addColorStop(0.4,'rgba(120,0,8,'+(0.35*open)+')'); rg.addColorStop(1,'rgba(0,0,0,0)'); g.fillStyle=rg; g.fillRect(cx-R,cy-R,2*R,2*R);
-      g.globalCompositeOperation='source-over';
-      // the machine: a black skull of armour, edges lit red, plates slamming in
-      const hg=g.createLinearGradient(cx,cy-S*0.5,cx,cy+S*0.5); hg.addColorStop(0,'#050406'); hg.addColorStop(0.5,'#0d0a0d'); hg.addColorStop(1,'#020203'); g.fillStyle=hg; poly(head,cx,cy,S); g.fill();
-      g.strokeStyle='rgba(255,40,50,'+(0.25+0.3*open+0.2*pulse)+')'; g.lineWidth=2; g.stroke();
-      const pl=ease(Math.min(1,(t-4.68)/0.12)), cr=ease(Math.min(1,(t-5.08)/0.12));
-      if(pl>0){ for(const sgn of [-1,1]){ const off=(1-pl)*W*0.7*sgn; g.beginPath(); plateL.forEach((q,i)=>{ const x=cx+off+q[0]*S*sgn, y=cy+q[1]*S; i?g.lineTo(x,y):g.moveTo(x,y); }); g.closePath(); g.fillStyle='#120d10'; g.fill(); g.strokeStyle='rgba(255,60,60,0.45)'; g.stroke(); } }
-      if(cr>0){ poly(crest,cx,cy-(1-cr)*H*0.8,S); g.fillStyle='#100c0f'; g.fill(); g.strokeStyle='rgba(255,60,60,0.45)'; g.stroke(); }
-      g.strokeStyle='rgba(255,50,60,0.18)'; g.lineWidth=1; g.beginPath(); for(const y of [-0.34,0.18,0.34]){ g.moveTo(cx-S*0.4,cy+y*S); g.lineTo(cx+S*0.4,cy+y*S); } g.moveTo(cx,cy+0.08*S); g.lineTo(cx,cy+0.52*S); g.stroke();
-      g.fillStyle='#000'; g.fillRect(cx-S*0.44,cy-S*0.1,S*0.88,S*0.16);                     // the visor slit
-      // the single red eye
-      g.globalCompositeOperation='lighter'; const er=S*0.085, ey=cy-S*0.02;
-      g.save(); g.translate(cx,ey); g.scale(1,Math.max(0.02,open)); const eg=g.createRadialGradient(0,0,0,0,0,er*3.2); eg.addColorStop(0,'rgba(255,240,230,1)'); eg.addColorStop(0.18,'rgba(255,40,40,1)'); eg.addColorStop(0.5,'rgba(200,0,10,0.5)'); eg.addColorStop(1,'rgba(0,0,0,0)');
-      g.fillStyle=eg; g.beginPath(); g.arc(0,0,er*3.2*(1+0.25*pulse),0,7); g.fill(); g.restore();
-      g.strokeStyle='rgba(255,80,80,'+(0.5*open)+')'; g.lineWidth=1.5; for(const r of [1.35,1.9]){ g.beginPath(); g.ellipse(cx,ey,er*r,er*r*open,0,0,7); g.stroke(); }
-      g.fillStyle='rgba(255,30,40,'+(0.35*open)+')'; g.fillRect(cx-S*0.44,ey-1,S*0.88,2);
-      // discharge
-      if(t<7.2 && Math.random()<dt*(k<2?22:8)){ const a=Math.random()*7, r0=S*0.5, x0=cx+Math.cos(a)*r0, y0=cy+Math.sin(a)*r0*0.9; arcs.push([jag(x0,y0,x0+Math.cos(a)*S*(0.3+Math.random()*0.5),y0+Math.sin(a)*S*(0.3+Math.random()*0.5),7,S*0.12),0.08]); }
-      for(let i=arcs.length-1;i>=0;i--){ const c=arcs[i]; c[1]-=dt; if(c[1]<=0){ arcs.splice(i,1); continue; } line(c[0],5,'rgba(120,180,255,0.35)'); line(c[0],1.5,'rgba(235,245,255,0.95)'); }
-      // steam from the vents
-      g.globalCompositeOperation='source-over';
-      if(t>4.85 && t<7.4) for(const sgn of [-1,1]) if(Math.random()<dt*28) steam.push([cx+sgn*S*0.42,cy+S*0.34,sgn*(30+Math.random()*60)*W/800,-(40+Math.random()*50)*H/450,S*0.04,1]);
-      for(let i=steam.length-1;i>=0;i--){ const q=steam[i]; q[5]-=dt*0.7; if(q[5]<=0){ steam.splice(i,1); continue; } q[0]+=q[2]*dt; q[1]+=q[3]*dt; q[4]+=S*0.12*dt; g.fillStyle='rgba(200,200,210,'+(0.18*q[5])+')'; g.beginPath(); g.arc(q[0],q[1],q[4],0,7); g.fill(); }
-    }
-    // the picture tears: strips of it shoved sideways
-    if((t<4 && Math.random()<dt*6*p) || (t>=4.5 && Math.random()<dt*(t-4.5<0.6||t>URA_DOOM-0.4&&t<URA_DOOM+0.5?30:3))){ g.setTransform(1,0,0,1,0,0); g.globalCompositeOperation='source-over'; for(let i=0;i<3;i++){ const y=Math.random()*H, h=H*(0.01+Math.random()*0.05); g.drawImage(cv,0,y,W,h,(Math.random()-0.5)*W*0.08,y,W,h); } }
+  const TM=[]; C.at=(ms,fn)=>TM.push(setTimeout(fn,Math.max(0,ms-off*1000))); URA.cineT=TM;
+  const ac=URA_SFX.ctx(); if(ac){ try{ URA.score=uraScore(ac,URA.out,ac.currentTime+0.03-off,URA_SFX.vol()); }catch(e){} }
+  const t0=performance.now()+30-off*1000;
+  uraCamOff(); URA.cam={t0,ready:!!team,armed:false};                  // the camera is taken once the screen is black (see uraCamApply)
+  C.at(URA_DOOM*1000,()=>{ uraMusic('intro'); try{ Audio3D.bgmPlay('ura'); }catch(e){} });
+  const Q=s=>C.querySelector(s), bk=Q('.bk'), fl=Q('.fl'), tt=Q('.ttl');
+  const flick=[[0,1],[0.12,0.2],[0.2,1],[0.28,0.3],[0.38,1],[0.52,0.15],[0.6,1],[0.66,0.4],[0.8,1]];
+  let gNext=0, gOn=false;
+  const frame=()=>{ if(URA.cine!==C) return; requestAnimationFrame(frame); const now=performance.now(), K=URA.cam, t=(now-(K?K.t0:t0))/1000;
+    // the black: the lights flicker out, then it lifts only while a shot is running (the gas shot fades up out of it)
+    let b=1; if(t<0.8){ for(const q of flick) if(t>=q[0]) b=q[1]; }
+    else if(K && K.armed){ const s=uraShotAt(t); if(s[0]==='gas'){ const k=clamp((t-2.2)/1.1,0,1); b=1-k*k*(3-2*k); } else if(s[0]) b=0; }
+    bk.style.opacity=b;
+    // a white frame on each flash cut and on the hit
+    let w=0; for(const a of [10.22,10.5,10.74]) if(t>=a && t<a+0.07) w=0.28*(1-(t-a)/0.07);
+    if(t>=URA_DOOM && t<URA_DOOM+0.14) w=0.9*(1-(t-URA_DOOM)/0.14); fl.style.opacity=w;
+    // the name on black, breaking up and coming back
+    if(t>=URA_DOOM+0.1){ const a=clamp((t-URA_DOOM-0.1)/0.3,0,1); tt.style.opacity=a;
+      if(now>=gNext){ const early=t<URA_DOOM+0.55; gOn=early?Math.random()<0.7:Math.random()<0.22;
+        tt.textContent=gOn?(Math.random()<0.6?uraZ(URA_NAME,0.45):URA_MOJI[(Math.random()*URA_MOJI.length)|0].slice(0,5)):URA_NAME;
+        tt.classList.toggle('g',gOn); tt.style.transform=gOn?'translateX('+((Math.random()-0.5)*14).toFixed(1)+'px)':'';
+        if(gOn && !early && Math.random()<0.5) URA_SFX.glitch();
+        gNext=now+(gOn?40+Math.random()*60:early?60:350+Math.random()*900); } }
   };
   requestAnimationFrame(frame);
   return C;
 }
+
+/* ---- the camera: taken right before the stage is drawn, so whatever the menu / the fly-over did this frame is overruled ---- */
+function uraSpawnPose(b){                 // the spot (and facing) startRound() will give this body in round 1
+  const tm=b?b.team:'B', T=TEAMS[tm]||[], L=SPAWNSET[tm]||[], E=SPAWN[tm==='A'?'B':'A']||[], foe=E.length?spawnCentroid(E):new V3();
+  let i=b?T.indexOf(b):0; if(i<0) i=0; const pool=Math.max(T.length,Math.min(L.length,SPAWNSET[tm+'h']||0)), r=(GAME.round|0)+1;
+  const sp=L.length?L[(i+r*5)%Math.max(1,pool)%L.length]:(SPAWN[tm]&&SPAWN[tm].length?SPAWN[tm][i%SPAWN[tm].length]:new V3());
+  return {p:new V3(sp.x,sp.y,sp.z),yaw:sp.yaw!==undefined?sp.yaw:Math.atan2(foe.x-sp.x,foe.z-sp.z)};
+}
+/** camera position / look point / fov / roll of a shot at progress u (side s, distance scale k) */
+function uraShotPose(K,nm,u,s,k,o){
+  o=o||{c:new V3(),l:new V3(),f:40,r:0};
+  const P=K.p, F=K.F, Rt=K.R, e=u*u*(3-2*u), at=(v,f,r,y)=>v.copy(P).addScaledVector(F,f).addScaledVector(Rt,r*s).setY(P.y+y);
+  switch(nm){
+    case 'gas':  at(o.c,lerp(9.6,7.2,e)*k,lerp(1.4,0.9,e)*k,lerp(0.42,0.6,e)); at(o.l,0,0,lerp(1.1,1.3,e)); o.f=36; o.r=0; break;
+    case 'feet': at(o.c,1.5*k,lerp(0.95,0.05,e)*k,0.15); at(o.l,0.1,lerp(0.25,-0.12,e),0.3); o.f=50; o.r=0.03; break;
+    case 'arm':  at(o.c,lerp(0.9,1.2,e)*k,1.15*k,lerp(0.98,1.38,e)); at(o.l,lerp(0.85,0.15,e),0,lerp(1.18,1.62,e)); o.f=42; o.r=-0.02; break;
+    case 'rise': at(o.c,lerp(2.6,3.3,e)*k,lerp(0.35,0.6,e)*k,lerp(0.2,0.34,e)); at(o.l,0,0,lerp(1.32,1.25,e)); o.f=lerp(50,54,e); o.r=-0.035; break;
+    case 'feet2':at(o.c,1.25*k,-0.4*k,0.12); at(o.l,0.1,0,0.34); o.f=56; o.r=-0.06; break;
+    case 'arm2': at(o.c,0.95*k,0.95*k,1.22); at(o.l,1.05,0,1.22); o.f=38; o.r=0.04; break;
+    default: { const V=K.V, eye=nm==='eye', d=eye?lerp(0.95,0.6,e):0.42;          // 'eye' / 'eye2'
+      o.c.copy(V).addScaledVector(F,d).addScaledVector(Rt,(eye?0.2:0.06)*s); o.c.y=V.y-(eye?lerp(0.28,0.17,e):0.06); o.l.copy(V); o.l.y-=0.01; o.f=eye?34:28; o.r=0; }
+  }
+  return o;
+}
+function uraTex(kind){
+  const X=URA.tex||(URA.tex={}); if(X[kind]) return X[kind];
+  const c=document.createElement('canvas'); c.width=c.height=128; const g=c.getContext('2d');
+  if(kind==='glow'){ const r=g.createRadialGradient(64,64,0,64,64,64); r.addColorStop(0,'rgba(255,255,255,1)'); r.addColorStop(0.12,'rgba(255,255,255,0.55)'); r.addColorStop(0.4,'rgba(255,255,255,0.14)'); r.addColorStop(1,'rgba(255,255,255,0)'); g.fillStyle=r; g.fillRect(0,0,128,128); }
+  else { for(let i=0;i<9;i++){ const x=40+Math.random()*48, y=40+Math.random()*48, R=18+Math.random()*26, r=g.createRadialGradient(x,y,0,x,y,R); r.addColorStop(0,'rgba(255,255,255,0.32)'); r.addColorStop(1,'rgba(255,255,255,0)'); g.fillStyle=r; g.fillRect(0,0,128,128); } }
+  const t=new THREE.CanvasTexture(c); X[kind]=t; return t;
+}
+/** take over the stage for the entrance (once, on a black frame): light, fog, gas, the model on its spot */
+function uraCamArm(K){
+  const b=URA.bot; let m=b&&b.model, own=null;
+  if(!m){ own=makeSoldier(0x1c1a1e,0x2a0508); scene.add(own.root); m=own; try{ uraSkin({model:own}); }catch(e){} }      // called on its own (no match): a stand-in
+  const root=m.root; K.own=own; K.root=root; K.vis0=root.visible;
+  if(own || (GAME.phase==='menu' && !root.visible)){ const sp=uraSpawnPose(own?null:b); root.position.copy(sp.p); root.rotation.set(0,sp.yaw,0); root.visible=true; K.placed=true; }
+  root.updateMatrixWorld(true);
+  K.p=root.position.clone(); K.F=new V3(); root.getWorldDirection(K.F); K.F.y=0; if(K.F.lengthSq()<1e-6) K.F.set(0,0,1); K.F.normalize(); K.R=new V3(K.F.z,0,-K.F.x); K.V=new V3();
+  root.traverse(o=>{ if(o.userData && o.userData.uraVisor) K.visor=o; }); if(K.visor) K.vc=K.visor.material.color.getHex();
+  // the side and distance of each shot: a clear line to the body all the way, and the least clutter around it in frame
+  const chest=K.p.clone(); chest.y+=1.2; K.side={}; const q={c:new V3(),l:new V3()}, w=new V3();
+  const room=c=>{ let n=0; for(const [f,r,y] of [[0,1.1,1],[0,-1.1,1],[0,0,2.3],[0.6,0,0.4],[-0.5,0.9,1.6],[-0.5,-0.9,1.6],[0,1.8,0.5],[0,-1.8,0.5]]){ w.copy(K.p).addScaledVector(K.F,f).addScaledVector(K.R,r).setY(K.p.y+y); if(shotClear(c,w)) n++; } return n; };
+  for(const nm of ['gas','feet','arm','rise']){ let pick=null, best=-1;
+    for(const k of [1,0.78,0.6]) for(const s of [1,-1]){ let ok=true; for(const u of [0,0.5,1]){ uraShotPose(K,nm,u,s,k,q); if(!shotClear(chest,q.c)){ ok=false; break; } }
+      if(!ok) continue; uraShotPose(K,nm,0.5,s,k,q); const sc=room(q.c)+k*1.5; if(sc>best){ best=sc; pick=[s,k]; } }
+    K.side[nm]=pick||[1,0.6]; }
+  K.side.feet2=K.side.feet; K.side.arm2=K.side.arm; K.side.eye=K.side.eye2=[K.side.rise[0],1];
+  // light: everything down to a glimmer, a cold sky from behind; the two spare flash lights become the rim and the eye
+  K.Ls=[]; K.fx=[];
+  scene.traverse(o=>{ if(!o.isLight) return;
+    if(o.isPointLight && o.parent===scene && o.distance===13 && o.intensity===0 && K.fx.length<2){ K.fx.push([o,o.color.getHex(),o.intensity,o.distance,o.decay,o.position.clone()]); return; }
+    K.Ls.push([o,o.intensity,o.color?o.color.getHex():undefined,o.groundColor?o.groundColor.getHex():undefined]); });
+  for(const [o] of K.Ls){ if(o===hemi){ o.intensity=0.22; o.color.setHex(0x2c3446); o.groundColor.setHex(0x160406); } else if(o===sun){ o.intensity=0.2; o.color.setHex(0x8494c4); } else o.intensity*=0.06; }
+  K.sunP=sun.position.clone(); K.sunT=sun.target.position.clone();
+  sun.position.copy(K.p).addScaledVector(K.F,-60).addScaledVector(K.R,22); sun.position.y+=85; sun.target.position.copy(K.p); sun.target.updateMatrixWorld();
+  if(K.fx[0]){ const l=K.fx[0][0]; l.color.setHex(0xff2414); l.distance=3.4; l.decay=1.4; }
+  if(K.fx[1]){ const l=K.fx[1][0]; l.color.setHex(0xff1226); l.distance=1.3; l.decay=2; l.intensity=0; }
+  K.bg=scene.background&&scene.background.isColor?scene.background.getHex():null; if(K.bg!==null) scene.background.setHex(0x020103);
+  K.fog=scene.fog?[scene.fog.color.getHex(),scene.fog.near,scene.fog.far]:null; if(K.fog) scene.fog.color.setHex(0x050204);
+  // much of a stage is drawn unlit (and lamps glow by themselves): those are turned down by hand
+  K.M=[]; { const seen=new Set(); scene.traverse(o=>{ if(!o.isMesh || o===K.visor) return; for(const m of (Array.isArray(o.material)?o.material:[o.material])){ if(!m || seen.has(m)) continue; seen.add(m);
+      if((m.isMeshBasicMaterial||m.isMeshLambertMaterial&&!m.emissive) && m.color && m.blending!==THREE.AdditiveBlending){ K.M.push([m,0,m.color.clone()]); m.color.multiplyScalar(0.11); }
+      else if(m.emissive && m.emissive.getHex()){ K.M.push([m,1,m.emissiveIntensity]); m.emissiveIntensity*=0.12; } } }); }
+  // gas: a few soft sprites low around it and between it and the lens; a glow behind it; a flare and a streak for the eye
+  K.spr=[]; K.gas=[];
+  const add=(tex,add,fog)=>{ const s=new THREE.Sprite(new THREE.SpriteMaterial({map:uraTex(tex),transparent:true,depthWrite:false,fog,blending:add?THREE.AdditiveBlending:THREE.NormalBlending}));
+    scene.add(s); K.spr.push(s); return s; };
+  const R0=(a,b)=>a+Math.random()*(b-a);
+  for(let i=0;i<14;i++){ const kind=i<6?0:i<11?1:2, s=add('gas',false,true);
+    const f=kind===0?R0(-1,2.6):kind===1?R0(-1.2,3.6):R0(-3,-0.8), r=kind===0?R0(-2.2,2.2):R0(-3,3), y=kind===0?R0(0.15,0.45):kind===1?R0(0.5,1.4):R0(0.6,2);
+    const sz=kind===0?R0(1.4,2.4):kind===1?R0(2.4,4):R0(3,5);
+    s.userData={b:K.p.clone().addScaledVector(K.F,f).addScaledVector(K.R,r).setY(K.p.y+y),sz,ph:Math.random()*TAU,w:R0(0.15,0.35)*(Math.random()<0.5?-1:1)};
+    s.material.rotation=Math.random()*TAU; K.gas.push(s); }
+  K.glow=add('glow',true,false); K.flare=add('glow',true,false); K.streak=add('glow',true,false);
+  // a phone draws the entrance at 1x (it is dark, graded and letterboxed - nobody sees the difference, the frame rate does)
+  if(document.body.classList.contains('touch') && renderer.getPixelRatio()>1){ K.pr=renderer.getPixelRatio(); renderer.setPixelRatio(1); }
+  K.fov=camera.fov; renderer.domElement.classList.add('uraTop'); K.shN=2; K.armed=true;
+  return true;
+}
+const _uCam={c:new V3(),l:new V3(),f:40,r:0}, _uDir=new V3(), _uT=new V3();
+function uraCamApply(){
+  const K=URA.cam; if(!K || !K.ready) return;
+  const t=(performance.now()-K.t0)/1000;
+  if(!K.armed){ if(t<0.85) return; if(!uraCamArm(K)) return; }
+  renderer.shadowMap.needsUpdate=K.shN>0; if(K.shN>0) K.shN--;          // the light never moves: the shadow map is drawn once
+  const S=uraShotAt(t), nm=S[0]; if(!nm) return;                        // black: the overlay covers it
+  const base=nm==='rise'?[8.8,URA_DOOM]:[S[1],S[2]], u=clamp((t-base[0])/(base[1]-base[0]),0,1), sd=K.side[nm]||[1,1];
+  if(K.visor) K.visor.getWorldPosition(K.V); else K.V.copy(K.p).addScaledVector(K.F,0.15).setY(K.p.y+1.82);
+  const P=uraShotPose(K,nm,u,sd[0],sd[1],_uCam), c=P.c, l=P.l, eyeShot=nm==='eye'||nm==='eye2';
+  // a hand on the camera, and the hits through it
+  const hh=nm==='gas'?0.022:eyeShot?0.004:0.009;
+  c.x+=(Math.sin(t*1.7)+0.4*Math.sin(t*3.1))*hh; c.y+=Math.sin(t*2.3+1)*hh*0.6; c.z+=Math.sin(t*1.3+2)*hh*0.7;
+  let sh=0; if(t>4.6) sh+=0.05*Math.exp(-(t-4.6)*9); if(t>7) sh+=0.035*Math.exp(-(t-7)*6); if(t>8.8) sh+=0.04*Math.exp(-(t-8.8)*5); if(t>10) sh+=(t-10)*0.012;
+  if(sh>0){ const d=c.distanceTo(l)*sh; l.x+=(Math.random()-0.5)*d; l.y+=(Math.random()-0.5)*d; }
+  camera.position.copy(c); camera.up.set(0,1,0); camera.lookAt(l); if(P.r) camera.rotateZ(P.r);
+  camera.fov=P.f; camera.updateProjectionMatrix();
+  // the eye: dead until 7.0, then it catches (flickers twice) and beats with the heart
+  let eye=0; if(t>=7.0){ const f=t-7.0; eye=f<0.05?1:f<0.1?0.1:f<0.16?1:f<0.22?0.2:1; for(const a of [7.6,8.25,8.9,9.55,10.2]) if(t>a) eye+=0.45*Math.exp(-(t-a)*7); if(t>10) eye+=(t-10)*0.6; }
+  if(K.visor){ if(eye>0) K.visor.material.color.setRGB(Math.min(2.2,eye*1.25),0.04*eye,0.12*eye); else K.visor.material.color.setRGB(0.035,0.004,0.008); }
+  // behind it, as the lens sees it: the rim light and the glow
+  _uDir.subVectors(l,c); _uDir.y=0; if(_uDir.lengthSq()<1e-6) _uDir.copy(K.F).negate(); _uDir.normalize();
+  const up=nm==='feet'||nm==='feet2', glowK=nm==='gas'?1:up?0.7:eyeShot?0.25:0.8+(t>10?(t-10)*0.5:0);
+  if(K.fx[0]){ const L=K.fx[0][0]; const arm=nm==='arm'||nm==='arm2'; L.position.copy(K.p).addScaledVector(_uDir,eyeShot?0.6:0.75); if(arm) L.position.addScaledVector(K.F,0.25); L.position.y=K.p.y+(up?0.7:eyeShot?2.1:arm?1.35:1.9); L.intensity=nm==='gas'?2.2:eyeShot?0.35:arm?0.9:1.9+(t>10?(t-10)*1.6:0); }
+  if(K.fx[1]){ const L=K.fx[1][0]; L.position.copy(K.V).addScaledVector(K.F,0.4); L.position.y+=0.35; L.intensity=eye*(eyeShot?0.4:1.0); }
+  const G=K.glow; G.visible=!eyeShot||nm==='eye';
+  G.position.copy(K.p).addScaledVector(_uDir,eyeShot?0.5:0.75); G.position.y=K.p.y+(up?0.4:eyeShot?1.95:nm==='gas'?1.4:1.9);   // just behind it: in front of any wall, hidden by the body
+  const gs=(nm==='gas'?7.5:up?3.4:eyeShot?2.2:nm==='rise'?6.5:4.5)*(1+0.04*Math.sin(t*2.1)); G.scale.set(gs,gs,1);
+  G.material.color.setRGB(0.95*glowK,0.13*glowK,0.06*glowK); G.material.opacity=eyeShot?0.3:0.9;
+  // the flare on the visor and its anamorphic streak
+  const fs=eye*(eyeShot?(nm==='eye'?0.26:0.2):0.5); K.flare.visible=K.streak.visible=eye>0;
+  if(eye>0){ K.flare.position.copy(K.V).addScaledVector(K.F,0.05); K.flare.scale.set(fs,fs,1); K.flare.material.color.setRGB(1,0.12,0.16);
+    K.streak.position.copy(K.flare.position); K.streak.scale.set(fs*(eyeShot?7:9),fs*0.16,1); K.streak.material.color.setRGB(0.9,0.1,0.14); K.streak.material.opacity=Math.min(1,eye*0.8); }
+  // the fog closes in on the close shots and lifts as it rises
+  if(K.fog){ const fg=scene.fog; let n=2.5,fr=19; if(up||nm==='arm'||nm==='arm2'){ n=1.5; fr=9; } else if(eyeShot){ n=0.6; fr=5.5; } else if(nm==='rise'){ const e=u*u*(3-2*u); n=lerp(3,5,e); fr=lerp(13,27,e); } fg.near=n; fg.far=fr; }
+  // the gas: drifting, lit by the glow behind it (forward scatter) and by the eye
+  const gK=nm==='gas'?0.62:up?0.58:nm==='arm'||nm==='arm2'?0.36:eyeShot?0.26:lerp(0.5,0.16,u);
+  _uT.subVectors(G.position,c).normalize();
+  for(const s of K.gas){ const d=s.userData, ph=d.ph+t*0.25;
+    s.position.copy(d.b).addScaledVector(K.R,Math.sin(ph)*0.6+t*d.w*0.3); s.position.y=d.b.y+Math.sin(ph*0.7)*0.08+t*0.015;
+    const z=d.sz*(1+0.15*Math.sin(ph*1.3)); s.scale.set(z,z,1); s.material.rotation+=0.0015*Math.sign(d.w);
+    _uDir.subVectors(s.position,c); const dist=_uDir.length(); _uDir.multiplyScalar(1/Math.max(1e-3,dist));
+    const bh=clamp(((s.position.x-K.p.x)*_uT.x+(s.position.z-K.p.z)*_uT.z+1.2)/1.8,0,1);      // gas behind it catches the glow; in front it stays dark
+    const near=Math.max(0,1-s.position.distanceTo(G.position)/6.5), sc=near*bh*(0.3+0.7*Math.pow(Math.max(0,_uDir.dot(_uT)),8))*glowK, ev=eye*Math.max(0,1-s.position.distanceTo(K.V)/2.2)*0.4;
+    s.material.color.setRGB(0.035+sc*1.1+ev,0.035+sc*0.2+ev*0.04,0.04+sc*0.15+ev*0.06);
+    s.material.opacity=gK*clamp((dist-0.6)/2.2,0,1); }                    // never a wall of smoke right on the lens
+}
+/** give the stage back exactly as it was */
+function uraCamOff(){
+  const K=URA.cam; URA.cam=null; if(!K || !K.armed) return;
+  try{
+    for(const [o,i,c,g] of K.Ls){ o.intensity=i; if(c!==undefined) o.color.setHex(c); if(g!==undefined) o.groundColor.setHex(g); }
+    sun.position.copy(K.sunP); sun.target.position.copy(K.sunT); sun.target.updateMatrixWorld();
+    for(const [o,c,i,d,dc,p] of K.fx){ o.color.setHex(c); o.intensity=i; o.distance=d; o.decay=dc; o.position.copy(p); }
+    if(K.bg!==null) scene.background.setHex(K.bg);
+    if(K.fog){ scene.fog.color.setHex(K.fog[0]); scene.fog.near=K.fog[1]; scene.fog.far=K.fog[2]; }
+    for(const s of K.spr){ scene.remove(s); s.material.dispose(); }
+    for(const [m,k,v] of K.M){ if(k) m.emissiveIntensity=v; else m.color.copy(v); }
+    if(K.visor) K.visor.material.color.setHex(K.vc);
+    if(K.own) scene.remove(K.own.root);
+    else if(K.placed && GAME.phase==='menu') K.root.visible=K.vis0;    // the round puts it on that spot itself
+    camera.fov=K.fov; camera.updateProjectionMatrix();
+    if(K.pr) renderer.setPixelRatio(K.pr);
+    renderer.shadowMap.needsUpdate=true;
+  }catch(e){ console.error(e); }
+  renderer.domElement.classList.remove('uraTop');
+}
+{ const R=renderer.render; renderer.render=function(s,c){ if(URA.cam && s===scene && c===camera){ try{ uraCamApply(); }catch(e){ console.error(e); uraCamOff(); } } return R.apply(this,arguments); }; }
+// while the entrance runs, the room's fly-over waits and the (hidden) menu preview is not drawn
+{ const f=updateIntro; updateIntro=function(){ if(URA.cam && GAME.ura) return; return f.apply(this,arguments); }; }
+{ const f=renderStagePreview; renderStagePreview=function(){ if(URA.cam) return; return f.apply(this,arguments); }; }
 
 function uraBegin(){
   if(URA.busy) return; URA.busy=true;
@@ -29057,14 +29502,65 @@ function uraBegin(){
   document.body.classList.remove('uraShake'); const bv=document.getElementById('uraBuild'); if(bv) bv.style.opacity=0;
   const ns=(typeof MAPS!=='undefined')?Math.min(MAPS.length,12):12; URA.stage=(Math.random()*ns)|0;
   const C=uraDoom(false);
-  C.at(1300,()=>{ try{ uraSetup(); }catch(e){ console.error(e); } });                 // the arena is built behind the dark
-  C.at(URA_DOOM*1000+600,()=>{ C.querySelector('.go').classList.add('on'); URA.ready=true; });   // ready - a click (it locks the mouse)
+  C.at(900,()=>{ try{ uraSetup(); }catch(e){ console.error(e); } if(URA.cam) URA.cam.ready=true; });   // the arena is built behind the dark
+  C.at(URA_DOOM*1000+700,()=>{ C.querySelector('.go').classList.add('on'); URA.ready=true; });   // ready - a click (it locks the mouse)
   const enter=ev=>{ if(!URA.ready) return; if(ev && ev.type==='keydown' && !(ev.code==='Space'||ev.code==='Enter')) return; if(ev){ ev.preventDefault(); ev.stopImmediatePropagation(); }
-    removeEventListener('keydown',enter,true); C.removeEventListener('pointerdown',enter); URA.ready=false; uraEnter(); };
-  C.addEventListener('pointerdown',enter); addEventListener('keydown',enter,true);
+    removeEventListener('keydown',enter,true); URA.enter=null; C.removeEventListener('pointerdown',enter); URA.ready=false; uraEnter(); };
+  C.addEventListener('pointerdown',enter); addEventListener('keydown',enter,true); URA.enter=enter;
 }
-function uraCineEnd(){ const C=URA.cine; if(!C) return; URA.cine=null; (URA.cineT||[]).forEach(clearTimeout);
+function uraCineEnd(){ const C=URA.cine; if(!C) return; URA.cine=null; (URA.cineT||[]).forEach(clearTimeout); uraCamOff();
   C.style.transition='opacity .5s'; C.style.opacity=0; setTimeout(()=>C.remove(),550); }
+/* ---- the fight on the hidden stage feels wrong: a little darker, the edges closing in (heavier when it is near, has
+   you in its sights, or you are hurt), grain, and the frame tearing now and then. Only while a hidden-stage round is on
+   screen (not the entrance, not the menu, not a replay); uraOff() puts everything back. ---- */
+const URA_FEAR={on:false,k:0,ex:null,gT:0,gTO:0}, _ufA=new V3(), _ufB=new V3();
+// one still picture for the whole frame (a slight tint, the dark closing in from the edges, scan lines and grain only
+// out there) so the compositor blends a single layer - nothing animates; the red edge is a second layer, shown only
+// when it is near / watching / you are hurt, and the tearing is two thin strips shown for a moment
+{ const v=document.getElementById('uraVig'); if(v){ v.innerHTML='<i class="v"></i><i class="r"></i><i class="b"></i><i class="b b2"></i>';
+    try{ const W=480, H=270, c=document.createElement('canvas'); c.width=W; c.height=H; const g=c.getContext('2d'), d=g.createImageData(W,H), P=d.data;
+      for(let y=0;y<H;y++) for(let x=0;x<W;x++){
+        const dx=(x+0.5-W/2)/W, dy=(y+0.5-H/2)/H, e=Math.hypot(dx/0.74,dy/0.70), e2=Math.hypot(dx/0.78,dy/0.74);
+        let r=0,gg=0,b=0,a=0; const over=(cr,cg,cb,sa)=>{ r=cr*sa+r*(1-sa); gg=cg*sa+gg*(1-sa); b=cb*sa+b*(1-sa); a=sa+a*(1-sa); };
+        over(30,2,10,0.07);
+        const av=e<0.56?0:e<0.8?(e-0.56)/0.24*0.42:Math.min(0.86,0.42+(e-0.8)/0.2*0.44); if(av>0) over(9,0,3,av);
+        const m=Math.max(0,Math.min(1,(e2-0.62)/0.38)); if(m>0 && y%3===0) over(0,0,0,0.18*m);
+        const n=Math.random()*2-1, ag=(0.035+0.05*m)*Math.abs(n); over(n>0?255:0,n>0?255:0,n>0?255:0,ag);
+        const o=(y*W+x)*4; P[o]=a?r/a:0; P[o+1]=a?gg/a:0; P[o+2]=a?b/a:0; P[o+3]=a*255; }
+      g.putImageData(d,0,0); v.style.setProperty('--vg','url('+c.toDataURL()+')'); }catch(e){} } }
+function uraFearOff(){ const F=URA_FEAR, v=document.getElementById('uraVig');
+  if(F.ex!==null){ renderer.toneMappingExposure=F.ex; F.ex=null; } F.on=false; F.k=0; F.gT=0; clearTimeout(F.gTO);
+  document.body.classList.remove('uraFear'); if(v){ v.classList.remove('gl'); for(const p of ['--uk','--gy','--gh','--gx']) v.style.removeProperty(p); } }
+function uraFearTick(){
+  const v=document.getElementById('uraVig'); if(!v) return; const F=URA_FEAR;
+  // reached the title some way that did not clean up: clean up now
+  if(GAME.phase==='menu' && !URA.busy && !URA.cine && document.body.classList.contains('uramode')) uraOff();
+  // a room's host: the entrance's end or the face-off went missing - never leave the room stuck in front of the round
+  if(GAME.ura && URA.netCine && NET.match && NET.role==='host' && GAME.phase==='intro'){
+    if(!URA.faceAt && URA.cineGo && netNow()-URA.t0>(URA_DOOM+4.3)*1000) uraTeamFace();
+    else if(URA.faceAt && !VS.active && !URA.cine && performance.now()-URA.faceAt>1500){ URA.endOk=true; endIntro(); URA.endOk=false; } }
+  const on=!!(GAME.ura && document.body.classList.contains('uramode') && !URA.cine && (GAME.phase==='prep'||GAME.phase==='live'||GAME.phase==='roundend'));
+  if(on!==F.on){ if(on){ F.on=true; document.body.classList.add('uraFear'); F.ex=renderer.toneMappingExposure; renderer.toneMappingExposure=F.ex*0.88; } else uraFearOff(); }
+  if(!on) return;
+  let k=0; const b=URA.bot;
+  try{ if(player.alive && !player.spectator){
+      k=clamp((60-player.hp)/45,0,1);
+      if(b && b.alive && GAME.phase==='live'){ const dx=player.pos.x-b.pos.x, dz=player.pos.z-b.pos.z, d=Math.hypot(dx,dz)||1e-3;
+        k=Math.max(k,clamp((26-d)/18,0,1)*0.8);
+        const yw=b.aimYaw!==undefined?b.aimYaw:b.yaw;
+        if(d<70 && (dx*Math.sin(yw)+dz*Math.cos(yw))/d>0.7 && shotClear(b.eyePos(_ufA),player.eyePos(_ufB))) k=Math.max(k,0.65); } } }catch(e){}
+  // the red edge breathes, faster once it is close / on you (a number every 120 ms: no running animation)
+  F.k+=(k-F.k)*0.35; const ph=performance.now()/1000*(F.k>0.55?0.95:0.28)*Math.PI*2;
+  v.style.setProperty('--uk',(F.k<0.02?0:F.k*(0.78+0.22*Math.sin(ph))).toFixed(2));
+  const now=performance.now();
+  if(now>F.gT){ F.gT=now+(F.k>0.5?1400+Math.random()*2600:5000+Math.random()*7000);
+    v.style.setProperty('--gy',(Math.random()<0.5?3+Math.random()*14:80+Math.random()*13).toFixed(1)+'%');
+    v.style.setProperty('--gh',(2+Math.random()*5|0)+'px'); v.style.setProperty('--gx',((Math.random()-0.5)*30|0)+'px');
+    v.classList.add('gl'); clearTimeout(F.gTO); F.gTO=setTimeout(()=>v.classList.remove('gl'),80+Math.random()*140); }
+}
+setInterval(uraFearTick,120);
+// a room starting any match (an ordinary one straight after a hidden one, or the hidden one again): clean up first
+{ const f=netBegin; netBegin=function(cfg,slots){ uraOff(); URA.slots=Array.isArray(slots)?slots:[]; return f.apply(this,arguments); }; }
 
 /** build the 1 vs 1 match on the chosen stage, with Ω-NULL as the only opponent (done during the black part of the intro) */
 function uraSetup(){
@@ -29104,7 +29600,24 @@ function uraEnter(){
   if(GAME.phase==='intro'){ try{ uraFace(); }catch(e){ endIntro(); } }
   try{ grabKeyboard(); }catch(e){} lockPointer();
 }
-function uraOff(){ URA.noSkip=false; URA.netCine=false; if(URA.cine){ uraCineEnd(); if(URA.score){ try{ URA.score.gain.setTargetAtTime(0,URA.ac.currentTime,0.05); }catch(e){} } } URA.score=null; $('vsplash').classList.remove('ura'); if(!GAME.ura && !document.body.classList.contains('uramode')) return; GAME.ura=false; URA.bot=null; document.body.classList.remove('uramode'); }
+/** the one way out of the hidden stage (title, rematch, room back to its lobby, a disconnect, a new match): every
+    overlay, class, style, timer, sound, light and camera setting it added goes back to how it was */
+function uraOff(){
+  URA.noSkip=false; URA.netCine=false; URA.ready=false; URA.busy=false; URA.n=0;
+  if(URA.cine){ const C=URA.cine; uraCineEnd(); C.remove(); } else uraCamOff();
+  document.querySelectorAll('#uraCine').forEach(e=>e.remove());
+  if(URA.score){ const M=URA.score; try{ M.gain.setTargetAtTime(0,URA.ac.currentTime,0.05); setTimeout(()=>{ try{ M.disconnect(); }catch(e){} },400); }catch(e){} } URA.score=null;
+  if(URA.enter){ removeEventListener('keydown',URA.enter,true); URA.enter=null; }
+  clearInterval(URA.faceT); clearTimeout(URA.fadeTO); clearTimeout(URA.netTO); URA.cineGo=false; URA.faceAt=0;
+  _uGlT=0; const g=document.getElementById('uraGl'); if(g){ g.classList.remove('on'); g.removeAttribute('style'); }
+  document.querySelectorAll('.uraSay').forEach(e=>e.remove());
+  const bv=document.getElementById('uraBuild'); if(bv) bv.remove(); document.body.classList.remove('uraShake'); document.body.style.removeProperty('--uraK');
+  uraFearOff(); renderer.domElement.classList.remove('uraTop');
+  $('vsplash').classList.remove('ura');
+  if(!GAME.ura && !document.body.classList.contains('uramode')) return;
+  GAME.ura=false; URA.bot=null; document.body.classList.remove('uramode');
+  // the title shows no match leftovers either (watching after a death, the 3D face-off card's layout)
+  $('vsplash').classList.remove('live3d'); if(document.body.classList.contains('spectating')){ document.body.classList.remove('spectating'); HC.spec=null; el.spec.style.display='none'; } }
 { const f=prepareMatch; prepareMatch=function(){ if(!URA.arming) uraOff(); return f.apply(this,arguments); }; }
 { const f=toMenu; toMenu=function(){ uraOff(); return f.apply(this,arguments); }; }
 { const f=currentBgmTrack; currentBgmTrack=function(){ if(GAME.ura) return 'ura'; return f.apply(this,arguments); }; }
@@ -29159,8 +29672,10 @@ function uraAimedBy(b,h){
   return -1;
 }
 /** could h see / shoot a body standing at p (whichever way h looks)? */
-function uraSeesSpot(h,p,cr){ uraEye(h,_uVe);
-  _uG.set(p.x,p.y+(cr?1.15:1.75),p.z); if(eyeSees(_uVe,_uG)||shotClear(_uVe,_uG)) return true; _uG.y=p.y+(cr?0.8:1.2); return eyeSees(_uVe,_uG)||shotClear(_uVe,_uG); }
+function uraSeesSpot(h,p,cr){ uraEye(h,_uVe); const B=uraBoxesAt(p,cr); if(uraBoxesSeen(B,_uVe)) return true;
+  // half a second on: where its movement carries it (any of you can step out that far before it could react)
+  const e=URA.book&&URA.book.get(h); if(e && (Math.abs(e.vx||0)+Math.abs(e.vz||0))>1){ _uVe.x+=(e.vx||0)*0.5; _uVe.z+=(e.vz||0)*0.5; if(uraBoxesSeen(B,_uVe)) return true; }
+  return false; }
 function uraHidden(p,H,cr){ for(const h of H) if(uraSeesSpot(h,p,cr)) return false; return true; }
 /** a line from b's eye to h (head first, then chest): the point, or null */
 function uraLine(b,h,out){ b.eyePos(_uE); uraHeadPt(h,out); if(shotClear(_uE,out)&&eyeSees(_uE,out)) return out; uraBodyPt(h,out); if(shotClear(_uE,out)&&eyeSees(_uE,out)) return out; return null; }
@@ -29189,6 +29704,7 @@ function uraBook(h){ const B=URA.book||(URA.book=new Map()); let e=B.get(h); if(
 function uraTrack(h,b,dt){
   const e=uraBook(h);
   if(e.mag!==undefined && h.mag<e.mag) e.shotT=GAME.time; e.mag=h.mag;
+  if(h.remote && h.nShot!==undefined){ if(e.ns!==undefined && h.nShot>e.ns) e.shotT=GAME.time; e.ns=h.nShot; }   // a guest's shots: the counter in its stream
   // estimated health: 100 minus what it dealt, plus the regeneration everybody has (6.5 s after the last hit, 26/s)
   if(GAME.time-e.hitT>URA_K.regenDelay) e.hp=Math.min(100,e.hp+URA_K.regenRate*dt);
   let vx=(h.pos.x-e.px)/Math.max(dt,1e-3), vz=(h.pos.z-e.pz)/Math.max(dt,1e-3); if(Math.hypot(vx,vz)>20){ vx=0; vz=0; }
@@ -29196,10 +29712,28 @@ function uraTrack(h,b,dt){
   const sp=Math.hypot(vx,vz); e.spd=damp(e.spd,sp,6,dt); if(e.spd<1.2) e.still+=dt; else e.still=0; e.moved+=sp*dt;
   e.vx=damp(e.vx||0,vx,18,dt); e.vz=damp(e.vz||0,vz,18,dt);
   // what they are doing with their hands this frame: reloading, swapping, in the air, sprinting, aiming down the sights
-  e.weak=h.reloading>0?'reload':h.swapT>0?'swap':!h.grounded?'air':sp>MOVE.walk+0.5?'sprint':'';
-  e.ads=h===player?player.ads>0.5:!!h.ads;
+  const f=h.remote?(h.nf|0):0;                                     // someone on another computer: the flags their game sends
+  const mg=h.remote?((f>>5)-1):h.mag; if(mg>=0){ if(h.remote && e.mag!==undefined && mg<e.mag) e.shotT=GAME.time; if(h.remote) e.mag=mg; e.rounds=mg; }   // rounds left: counted, not guessed
+  e.weak=(h.reloading>0||f&1)?'reload':(h.swapT>0||f&2)?'swap':((!h.remote&&!h.grounded)||f&4)?'air':(sp>MOVE.walk+0.5||f&8)?'sprint':'';
+  e.ads=h===player?player.ads>0.5:!!(h.ads||f&16);
+  if(e.weak==='reload' && e.weak0!=='reload') e.relT=GAME.time; if(e.weak==='swap' && e.weak0!=='swap') e.swT=GAME.time; e.weak0=e.weak;
   return e;
 }
+/** the race if a line opened between b (standing at p) and T now, T assumed perfect: no reaction time, every round in the head.
+    > 0: b's last round lands first by that many seconds. T still pays what its hands are doing (a bolt cycling, a reload, a
+    swap) and the turn onto b if it looks elsewhere (a flick at 20 rad/s, the fastest a hand turns a view) */
+function uraRace(b,T,p){
+  p=p||b.pos; const e=uraBook(T), d=Math.max(1,p.distanceTo(T.pos)), wO=b.weapon, wT=T.weapon||WEAPONS.ar;
+  const nO=Math.max(1,Math.ceil((e.hp-0.5)/dmgAt(wO,d,'head'))), tO=Math.max(b.fireCd,b.swapT,b.reloading)+(nO-1)*60/wO.rpm+1/60;
+  let busy=Math.max(0,60/wT.rpm-(GAME.time-(e.shotT||-9)));
+  if(e.weak==='reload') busy=Math.max(busy,wT.reload-(GAME.time-(e.relT||GAME.time)));
+  if(e.weak==='swap') busy=Math.max(busy,0.6-(GAME.time-(e.swT||GAME.time)));
+  uraView(T,_uVe,_uVd); _uG.set(p.x,p.y+1.5,p.z); const ang=Math.acos(clamp(uraCosFrom(_uVe,_uVd,_uG),-1,1));
+  if(e.rounds===0 && e.weak!=='reload') busy=Math.max(busy,wT.reload);                     // an empty gun: the whole reload first
+  const nT=Math.max(1,Math.ceil((b.hp-0.5)/dmgAt(wT,d,'head'))), tT=Math.max(busy,ang/20)+(nT-1)*60/wT.rpm+(e.rounds>0&&e.rounds<nT&&e.weak!=='reload'?wT.reload:0);
+  _uRT=tT; return tT-tO;
+}
+let _uRT=0;
 /* ---- the stage, as Ω-NULL knows it ---- */
 function uraStandOk(p){
   if(p.x<MAP.minx+1.5||p.x>MAP.maxx-1.5||p.z<MAP.minz+1.5||p.z>MAP.maxz-1.5) return false;
@@ -29323,11 +29857,13 @@ function uraGetOut(b,V,H,next,why){
   uraStat(why); uraGo(b,c,next,{run:true,retreat:1.6}); U.retExp=0; return true;
 }
 /** the closest place out of everybody's sight (to heal, to reload, to wait) */
-function uraCover(b,H,rmax,rmin){
+function uraCover(b,H,rmax,rmin,far){
   const all=uraShuffle(uraNodes(b.pos,rmin||0,rmax||14,-3,3),60); let best=null, bs=-1e9;
   for(const n of all){ if(!uraOk(n)) continue; if(!uraHidden(n.p,H,false)) continue;
     let dmin=99; for(const h of H) dmin=Math.min(dmin,h.pos.distanceTo(n.p));
-    const s=-n.p.distanceTo(b.pos)*0.35+Math.min(dmin,25)*0.12+n.cover*0.08+Math.random()*0.3; if(s>bs){ bs=s; best=n.p; } }
+    // far: to heal, away from where they saw it (that is where they come) - the farther from all of you the better
+    const s=far?-n.p.distanceTo(b.pos)*0.04+Math.min(dmin,40)*0.25+n.cover*0.08+Math.random()*0.3
+               :-n.p.distanceTo(b.pos)*0.35+Math.min(dmin,25)*0.12+n.cover*0.08+Math.random()*0.3; if(s>bs){ bs=s; best=n.p; } }
   return best?best.clone():null;
 }
 /** where will T show itself next? the exits of its cover, the path it runs along, a friend's body */
@@ -29380,13 +29916,18 @@ function uraTurn(b,pt,dt){
 }
 function uraTurnYaw(b,yaw,dt){ let d=yaw-b.aimYaw; while(d>Math.PI) d-=TAU; while(d<-Math.PI) d+=TAU; const m=URA_K.turn*0.5*dt; b.aimYaw+=clamp(d,-m,m); b.aimPitch=damp(b.aimPitch,0,8,dt); }
 /** the player's own spread rules (Player.fire): aimed-down-sights, plus movement, air, crouch */
-function uraSpread(b){ const w=b.weapon; let s=w.ads+Math.hypot(b.vel.x,b.vel.z)*w.moveSpread*0.16*0.45; if(!b.grounded) s*=2.4; if(b.crouch>0.5) s*=0.62; return s; }
+/** the cone a round leaves in - the player's own formula (Player.fire): hip to sights by how far it has aimed in, plus movement */
+function uraSpread(b){ const w=b.weapon, a=b.ads||0; let s=lerp(w.hip,w.ads,a)+Math.hypot(b.vel.x,b.vel.z)*w.moveSpread*0.16*(1-a*0.55); if(!b.grounded) s*=2.4; if(b.crouch>0.5) s*=0.62; return s; }
+/** time to aim in (from a0) only as far as a still, crouched shot at d needs to fit a head: 0 when the hip cone already does (no
+    scope at all), part of the way when that is enough, 99 never. Aiming in is the player's: 15/s, not during a swap or a reload */
+function uraAdsT(w,d,a0){ const need=0.1/Math.max(d,1)/0.62; if(w.hip<=need) return 0; if(w.ads>need) return 99;
+  const aq=(w.hip-need)/(w.hip-w.ads); return a0>=aq?0:Math.log((1-a0)/(1-aq))/15; }
 function uraFireNow(b,T){
   const w=b.weapon; b.eyePos(_uY);
   const cp=Math.cos(b.aimPitch); _ud.set(Math.sin(b.aimYaw)*cp,Math.sin(b.aimPitch),Math.cos(b.aimYaw)*cp);
   // audit: a shot is only ever taken along a line that is really open to the target
   { const L=_uY.distanceTo(uraHeadPt(T,_uX)); _uX.copy(_ud).multiplyScalar(L).add(_uY); if(!shotClear(_uY,_uX)) uraStat('audit:blindShot'); }
-  b.mag--; uraStat('shots'); { const k=uraBook(T).weak; if(k) uraStat('exploit:'+k); }
+  b.mag--; uraStat('shots'); if(b.U) b.U.shotT=GAME.time; { const k=uraBook(T).weak; if(k) uraStat('exploit:'+k); }
   if(w.id==='dmr' || (b.U&&b.U.plan==='snipe')){ uraEye(T,_uVe); const f=_ud; const c=1-b.crouch*0.35, fl=Math.hypot(f.x,f.z)||1;
     const ex=uraExpoAt(_uVe,b.pos,c,f.x/fl,f.z/fl); (URA.expoLog||(URA.expoLog=[])).push(+ex.toFixed(3)); if(b.U && b.U.ang && b.U.ang.expo!==undefined && b.U.ang.T===T && b.U.ang.P.distanceTo(b.pos)<0.5){ (URA.edgeLog||(URA.edgeLog=[])).push(+ex.toFixed(3)); if(b.U.ang.rise) uraStat('snipe:rise'); } if(b.U) b.U.snipeT=GAME.time; }
   const hp0=T.hp, res=fireBullet(b,_ud,uraSpread(b)); b.muzzleFx(); notifyGunshot(b); U_fired=true;
@@ -29394,14 +29935,14 @@ function uraFireNow(b,T){
   if(res && res.actor && res.actor.team!==b.team){ const e=uraBook(res.actor), dmg=dmgAt(w,res.t,res.part); if(b.U) b.U.hitX=true;
     if(e.hp<100 && GAME.time-e.hitT<URA_K.regenDelay+3) uraStat('hitWounded');
     e.hp=Math.max(0,e.hp-dmg); e.hitT=GAME.time; e.dealt+=dmg; uraStat(res.part==='head'?'hitHead':'hitBody');
-    if(!res.actor.alive){ if(uraHumans(b).length) b.U.fade=1; uraStat('kill:'+(b.U.plan||'?')); uraStat('killW:'+w.id); if(hp0<100 && e.firstHitT!==undefined && GAME.time-e.firstHitT<URA_K.regenDelay+4 && e.firstHitT<GAME.time-0.5) uraStat('killWoundedBeforeHeal'); uraEv('kill'); }
+    if(!res.actor.alive){ if(uraHumans(b).length) b.U.fade=1; uraStat('kill:'+(b.U.plan||'?')); uraStat('killW:'+w.id+':'+((b.ads||0)>0.95?'ads':(b.ads||0)>0.05?'part':'hip')); if(e.weak==='reload'||e.weak==='swap'||e.rounds===0) uraStat('killDown:'+(e.weak||'empty')); if(hp0<100 && e.firstHitT!==undefined && GAME.time-e.firstHitT<URA_K.regenDelay+4 && e.firstHitT<GAME.time-0.5) uraStat('killWoundedBeforeHeal'); uraEv('kill'); }
     if(e.firstHitT===undefined||GAME.time-e.hitT>URA_K.regenDelay) e.firstHitT=GAME.time; }
   if(w.id==='dmr' && b.U) b.U.fade=1;                // a sniper round, then straight back behind cover and round to another angle
   if(b.mag<=0) uraReload(b,'empty');
 }
 function shotsToKillOk(b,T,e){ return Math.ceil(e.hp/dmgAt(b.weapon,b.pos.distanceTo(T.pos),'head'))<=1; }
 /** the crosshair on T's head this frame, and the round fired if it cannot miss that head */
-function uraShootAt(b,T){ uraHeadPt(T,_uX); uraSnap(b,_uX); const d=uraReady(b)&&uraHeadShot(b,T,uraSpread(b)); if(d){ uraSnap(b,_uF.copy(_uY).add(d)); uraFireNow(b,T); } }
+function uraShootAt(b,T){ uraHeadPt(T,_uX); uraSnap(b,_uX); const d=uraReady(b)&&uraKillShot(b,T,uraSpread(b)); if(d){ uraSnap(b,_uF.copy(_uY).add(d)); uraFireNow(b,T); } }
 let U_fired=false;
 function uraReady(b){ return b.fireCd<=0 && b.mag>0 && b.reloading<=0 && b.swapT<=0; }
 function uraSnap(b,pt){ b.eyePos(_uY); const dx=pt.x-_uY.x, dy=pt.y-_uY.y, dz=pt.z-_uY.z; b.aimYaw=Math.atan2(dx,dz); b.aimPitch=Math.atan2(dy,Math.hypot(dx,dz)); }
@@ -29417,24 +29958,65 @@ function uraHeadShot(b,T,s){
     if(!(shotClear(_uY,_uF)&&eyeSees(_uY,_uF))) continue;                          // never through a wall or glass
     _uHs.subVectors(_uF,_uY).normalize(); if(!uraRayHead(b,T,_uHs)) continue;
     if(s>0){ _uR.set(0,1,0); if(Math.abs(_uHs.y)>0.95) _uR.set(1,0,0); _uR.crossVectors(_uHs,_uR).normalize(); _uU.crossVectors(_uR,_uHs).normalize();
-      let ok=true; for(let k=0;k<8 && ok;k++){ const a=k*Math.PI/4; _uQ.copy(_uHs).addScaledVector(_uR,Math.cos(a)*s).addScaledVector(_uU,Math.sin(a)*s).normalize(); ok=uraRayHead(b,T,_uQ); }
+      // the cone's rim and a ring halfway in: a thin rail or pole inside the cone cannot hide between the rays
+      let ok=true; for(let k=0;k<16 && ok;k++){ const a=k*Math.PI/4+(k>=8?Math.PI/8:0), r=k<8?s:s*0.5; _uQ.copy(_uHs).addScaledVector(_uR,Math.cos(a)*r).addScaledVector(_uU,Math.sin(a)*r).normalize(); ok=uraRayHead(b,T,_uQ); }
       if(!ok) continue; }
     return _uHs; }
   return null;
 }
+/** the body, the same way: every ray of the cone meets T (any part) before anything else */
+function uraRayAny(b,T,d){ b.eyePos(_uO).addScaledVector(d,0.55); const r=traceShot(_uO,d,b.weapon.range,b); return r.actor===T; }
+function uraBodyShot(b,T,s){
+  b.eyePos(_uY); uraBodyPt(T,_uX); if(!(shotClear(_uY,_uX)&&eyeSees(_uY,_uX))) return null;
+  _uHs.subVectors(_uX,_uY).normalize(); if(!uraRayAny(b,T,_uHs)) return null;
+  if(s>0){ _uR.set(0,1,0); if(Math.abs(_uHs.y)>0.95) _uR.set(1,0,0); _uR.crossVectors(_uHs,_uR).normalize(); _uU.crossVectors(_uR,_uHs).normalize();
+    for(let k=0;k<16;k++){ const a=k*Math.PI/4+(k>=8?Math.PI/8:0), r=k<8?s:s*0.5; _uQ.copy(_uHs).addScaledVector(_uR,Math.cos(a)*r).addScaledVector(_uU,Math.sin(a)*r).normalize(); if(!uraRayAny(b,T,_uQ)) return null; } }
+  return _uHs; }
+/** the certain kill shot: the head; or the body when the body is enough (its counted health under one body round - the leg is
+    the worst a body-cone can land on), or when the clock no longer leaves time to wait for a head */
+function uraKillShot(b,T,s){ const h=uraHeadShot(b,T,s); if(h) return h;
+  const e=uraBook(T), dist=b.pos.distanceTo(T.pos);
+  if(e.hp<=dmgAt(b.weapon,dist,'leg')-0.5 || (GAME.timer<12 && GAME.ura)){ const d=uraBodyShot(b,T,s); if(d){ uraStat(e.hp<=dmgAt(b.weapon,dist,'leg')-0.5?'shot:bodyKill':'shot:bodyClock'); return d; } }
+  // the last seconds with the round lost or drawn if nobody falls: a round the centre of the cone puts on them beats none at all
+  if(GAME.timer<6 && GAME.ura && (uraHumans(b).length>1 || uraBook(T).hp>=b.hp-1)){ b.eyePos(_uY); for(const f of [uraHeadPt,uraBodyPt]){ f(T,_uX); if(!(shotClear(_uY,_uX)&&eyeSees(_uY,_uX))) continue; _uHs.subVectors(_uX,_uY).normalize(); if(uraRayAny(b,T,_uHs)){ uraStat('shot:lastSec'); return _uHs; } } }
+  return null; }
 /** how long until its body is still enough for that certainty at dist (counter-strafe, then the floor's friction) */
-function uraSettleT(b,dist){
-  if(!b.grounded) return 0.3;
-  const w=b.weapon, cr=b.crouch>0.5?0.62:1, need=(0.1/Math.max(dist,1))/cr-w.ads; if(need<=0) return 99;
+function uraSettleT1(b,dist,cr){
+  const w=b.weapon, need=(0.1/Math.max(dist,1))/cr-w.ads; if(need<=0) return 99;
   const vok=need/(w.moveSpread*0.16*0.45), v=Math.hypot(b.vel.x,b.vel.z); if(v<=vok) return 0;
   const v1=Math.min(v,MOVE.accel/60); return (v-v1)/MOVE.accel+(v1>vok?Math.log(v1/vok)/MOVE.friction:0);
 }
+// standing, or down on a knee (0.05 s to get there) when that is what makes the cone fit; b.U.setCr says which
+function uraSettleT(b,dist){
+  if(!b.grounded) return 0.3;
+  const c=b.crouch>0.5, t0=c?99:uraSettleT1(b,dist,1), t1=uraSettleT1(b,dist,0.62)+(c?0:0.05);
+  if(b.U) b.U.setCr=t1<t0; const ta=(b.swapT>0||b.reloading>0)?99:uraAdsT(b.weapon,dist,b.ads||0); return Math.max(Math.min(t0,t1),ta);
+}
 /** everyone who has a line onto any part of it (head, chest, either arm, legs) from where they look */
-function uraSeenBy(b,H,out){ out.length=0; const hb=b.hitboxes(); uraBoxPt(hb[0],_uX); uraBoxPt(hb[1],_uF); uraBoxPt(hb[2],_uG);
-  for(const h of H){ uraEye(h,_uVe); const dx=_uF.x-_uVe.x, dz=_uF.z-_uVe.z, L=Math.hypot(dx,dz)||1;
-    let s=false; for(let k=0;k<5 && !s;k++){ const p=k===0?_uX:k===1?_uF:k===2?_uG:_uQ.set(_uF.x+(k===3?-1:1)*0.36*dz/L,_uF.y,_uF.z-(k===3?-1:1)*0.36*dx/L);
-      s=shotClear(_uVe,p)&&eyeSees(_uVe,p); }
-    if(s) out.push(h); }
+/* ---- the whole body, as each of you sees it: the silhouette of every hitbox (its left and right edge as seen from that eye,
+   and its middle) at several heights - an elbow past a pillar, a shoulder over a crate, a foot under a rail all count ---- */
+const URA_BL=[[0,[0.06,0.5,0.94]],[1,[0.05,0.5,0.95]],[2,[0.04,0.5,0.95]],[3,[0.08,0.5,0.92]]], _uBP=[]; for(let i=0;i<60;i++) _uBP.push(new THREE.Vector3());
+/** fills _uBP with points on every hitbox: its middle and all four corners (6% in, so a grazing ray is not counted) at its
+    foot, middle and top - the outline from any side and from above or below; returns how many */
+function uraBodyPts(hb,e){ let n=0;
+  for(const [bi,ys] of URA_BL){ const h=hb[bi], cx=(h.minx+h.maxx)/2, cz=(h.minz+h.maxz)/2, hx=(h.maxx-h.minx)/2*0.94, hz=(h.maxz-h.minz)/2*0.94;
+    const n0=n;
+    for(const f of ys){ const y=h.miny+(h.maxy-h.miny)*f;
+      _uBP[n++].set(cx,y,cz); _uBP[n++].set(cx+hx,y,cz+hz); _uBP[n++].set(cx-hx,y,cz-hz); _uBP[n++].set(cx+hx,y,cz-hz); _uBP[n++].set(cx-hx,y,cz+hz); }
+    if(h.cx!==undefined && h.cos!==undefined) for(let i=n0;i<n;i++){ const p=_uBP[i], lx=p.x, lz=p.z; p.x=h.cx+lx*h.cos+lz*h.sin; p.z=h.cz-lx*h.sin+lz*h.cos; } }   // a turned box (bots): local to world, as the shot test reads it
+  return n; }
+/** does an eye at e have a line (to see and to shoot) onto any part of those boxes */
+function uraBoxesSeen(hb,e){ const n=uraBodyPts(hb,e); for(let i=0;i<n;i++){ const p=_uBP[i]; if(eyeSees(e,p)&&shotClear(e,p)) return true; } return false; }
+const _uVB=[0,1,2,3].map(()=>({minx:0,maxx:0,miny:0,maxy:0,minz:0,maxz:0}));
+/** the hitboxes a body would have standing (or crouched) at p */
+function uraBoxesAt(p,cr){ const c=cr?0.65:1, y=p.y, B=_uVB;
+  B[0].minx=p.x-0.17; B[0].maxx=p.x+0.17; B[0].minz=p.z-0.17; B[0].maxz=p.z+0.17; B[0].miny=y+1.68*c; B[0].maxy=y+1.95*c;
+  B[1].minx=p.x-0.33; B[1].maxx=p.x+0.33; B[1].minz=p.z-0.26; B[1].maxz=p.z+0.26; B[1].miny=y+0.98*c; B[1].maxy=y+1.70*c;
+  B[2].minx=p.x-0.30; B[2].maxx=p.x+0.30; B[2].minz=p.z-0.26; B[2].maxz=p.z+0.26; B[2].miny=y+0.02; B[2].maxy=y+1.00*c;
+  B[3].minx=p.x-0.45; B[3].maxx=p.x+0.45; B[3].minz=p.z-0.45; B[3].maxz=p.z+0.45; B[3].miny=y+1.08*c; B[3].maxy=y+1.62*c; return B; }   // the arms and the gun, whichever way it will face
+/** everyone who has a line onto any part of it, wherever they look (behind it and beside it too) */
+function uraSeenBy(b,H,out){ out.length=0; const hb=b.hitboxes();
+  for(const h of H){ uraEye(h,_uVe); if(uraBoxesSeen(hb,_uVe)) out.push(h); }
   return out; }
 /** the guard, every frame and in every state: whoever has a line onto it is shot in the head now; if that round is not
     there yet it brakes for it (when that takes a breath at most), otherwise the line is cut now - it never stands in one */
@@ -29442,18 +30024,28 @@ const _uSeen=[], _uCand=[];
 function uraGuard(b,H,vis,seen,wish,dt){
   const U=b.U, C=_uCand; C.length=0; for(const h of seen) C.push(h); for(const h of vis) if(!C.includes(h)) C.push(h);
   if(!C.length) return null;
-  const dz=h=>(uraAimedBy(b,h)>0.97?3:0)+(h.weapon&&h.weapon.id==='dmr'?1:0)-h.pos.distanceTo(b.pos)/100+(seen.includes(h)?2:0);
-  if(C.length>1) C.sort((x,y)=>dz(y)-dz(x));
-  if(uraReady(b)) for(const T of C){ const d=uraHeadShot(b,T,uraSpread(b)); if(d){ uraSnap(b,_uF.copy(_uY).add(d)); uraFireNow(b,T); return 'shot'; } }
+  // several at once: the one that would kill it soonest goes first (each one's own race: gun, hands, the turn it needs, its range)
+  if(C.length>1){ for(const h of C){ uraRace(b,h); h._uDz=(seen.includes(h)?0:1)+_uRT; } C.sort((x,y)=>x._uDz-y._uDz); }
+  if(uraReady(b)) for(const T of C){ const d=uraKillShot(b,T,uraSpread(b)); if(d){ uraSnap(b,_uF.copy(_uY).add(d)); uraFireNow(b,T); return 'shot'; } }
   if(!seen.length) return null;                                                     // nobody has a line on it: the plan goes on
-  const T=C[0]; uraHeadPt(T,_uX); uraSnap(b,_uX);
-  const rush=U.st==='rush', cutT=rush?9:U.hidP?Math.hypot(U.hidP.x-b.pos.x,U.hidP.z-b.pos.z)/MOVE.walk+0.05:0.5;   // the rush does not turn back: it plants for the shot
-  if(b.mag>0 && b.reloading<=0 && Math.max(b.fireCd,b.swapT,uraSettleT(b,b.pos.distanceTo(T.pos)))<=Math.max(seen.some(h=>uraAimedBy(b,h)>0.97)?0.12:0.3,cutT) && uraHeadShot(b,T,0)){
-    const v=Math.hypot(b.vel.x,b.vel.z); if(v>MOVE.accel*dt) wish.set(-b.vel.x/v,0,-b.vel.z/v); else wish.set(0,0,0); return 'settle'; }
-  return rush?null:'cut';
+  uraHeadPt(C[0],_uX); uraSnap(b,_uX);
+  // the rush does not turn back, and a cut that has not broken the line in 0.3 s is not going to: it plants and answers
+  const rush=U.st==='rush' || (U.st==='go' && U.next==='rush'), stuck=U.seenAt>0 && GAME.time-U.seenAt>0.3;
+  const multi=seen.length>=2, cutT=(rush||(stuck&&!multi))?9:(stuck&&multi)?0.3:U.hidP?Math.hypot(U.hidP.x-b.pos.x,U.hidP.z-b.pos.z)/MOVE.walk+0.05:0.5, lim=Math.max((seen.some(h=>uraAimedBy(b,h)>0.97) && !(rush && b.hp>88))?0.12:0.3,cutT);   // on the clock, with a body shot to spare, it takes the duel
+  // a bolt still cycling, a long reload or an empty gun with someone on it: the rifle (or the SMG) is out sooner than that
+  // ...and a gun whose cone cannot hold a head out there, with no cover it reaches first, is changed for one that can
+  if(b.swapT<=0 && (b.mag<=0 || GAME.time-(b.swapAt||-9)>1.2)){ const w=uraWepFor(b.pos.distanceTo(C[0].pos),Math.max(2,H.filter(h=>h.pos.distanceTo(b.pos)<32).length),0,uraBook(C[0]).hp);
+    if(w!==b.weapon.id && (b.fireCd>0.65 || b.reloading>0.65 || b.mag<=0 || (cutT>0.9 && (seen.length<2 || stuck) && uraSettleT(b,b.pos.distanceTo(C[0].pos))>=99))){ uraSwap(b,w,true); uraStat('guard:swap'); } }
+  if(b.mag>0 && b.reloading<=0) for(const T of C){ if(Math.max(b.fireCd,b.swapT,uraSettleT(b,b.pos.distanceTo(T.pos)))>lim || !uraHeadShot(b,T,0)) continue;
+    uraHeadPt(T,_uX); uraSnap(b,_uX); const v=Math.hypot(b.vel.x,b.vel.z); if(v>MOVE.accel*dt) wish.set(-b.vel.x/v,0,-b.vel.z/v); else wish.set(0,0,0); return 'settle'; }
+  return (rush && ((b.hp>88 && seen.length<2) || GAME.timer<15))?null:'cut';   // the clock's rush keeps going through one line while it has a body shot to spare, and through anything at the very end
 }
-function uraReload(b,why){ if(b.reloading>0||b.mag>=b.weapon.mag||b.reserve<=0) return false; b.reloading=b.weapon.reload; uraStat('reload:'+why); return true; }
-function uraSwap(b,id){ if(b.weapon.id===id||b.swapT>0) return; const A=b.ammoU||(b.ammoU={}); A[b.weapon.id]={mag:b.mag,res:b.reserve};
+/** a reload it starts only where nobody can bring a line on it before the magazine is in (unless the gun is nearly dry) */
+function uraReloadSafe(b){ if(b.mag<=b.weapon.mag*0.25) return true; const t=b.weapon.reload*MOVE.sprint+4; for(const h of uraHumans(b)) if(h.pos.distanceTo(b.pos)<t) return false; return true; }
+function uraReload(b,why){ if(b.reloading>0||b.mag>=b.weapon.mag||b.reserve<=0) return false; if(why!=='empty' && !uraReloadSafe(b)) return false; b.reloading=b.weapon.reload; uraStat('reload:'+why); return true; }
+/** a gun change: only out of every line and not straight back (0.6 s with no gun is a gift to anyone who comes round the corner);
+    the guard's own change (force) is the one that is faster to the next shot than waiting */
+function uraSwap(b,id,force){ if(b.weapon.id===id||b.swapT>0) return; if(!force && ((b.U && (b.U.visN || b.U.seenN)) || GAME.time-(b.swapAt||-9)<1.5)) return; b.swapAt=GAME.time; const A=b.ammoU||(b.ammoU={}); A[b.weapon.id]={mag:b.mag,res:b.reserve};
   b.swapT=0.6; b.swapTo=id; b.reloading=0; }
 function uraTickWeapon(b,dt){
   if(b.swapT>0){ const was=b.swapT>0.3; b.swapT-=dt; if(was && b.swapT<=0.3 && b.swapTo){ const A=b.ammoU||(b.ammoU={}), id=b.swapTo; b.swapTo=null; b.weapon=WEAPONS[id]; const s=A[id]; b.mag=s?s.mag:b.weapon.mag; b.reserve=s?s.res:b.weapon.reserve; } }
@@ -29464,9 +30056,16 @@ function uraTickWeapon(b,dt){
 const URA_WR={smg:[0,10],ar:[10,30],dmr:[30,70]};
 /** the gun that kills soonest at d with every round on the head (crouched and still, the cone has to fit a head), the swap
     counted; with more of you about, the next kill after it counts too */
-function uraWepFor(d,crowd){ const cur=URA.bot&&URA.bot.weapon?URA.bot.weapon.id:'ar'; let best='dmr', bt=1e9;
-  for(const id in WEAPONS){ const w=WEAPONS[id]; if(w.ads*0.62*Math.max(d,1)>0.1) continue;
-    const n=Math.ceil(100/dmgAt(w,d,'head')), cd=60/w.rpm, t=(id===cur?0:0.6)+(crowd?2*n-1:n-1)*cd;
+/** the gun that finishes soonest, every number from the game's own weapon table: the swap (0.6 s, as yours), aiming in only as far as
+    a certain head at d needs (from where it is now, or from nothing after a swap; not at all where the hip cone already holds a head),
+    the rounds the target's health takes in the head at that range (hp: its health now as tracked, else 100) and the gaps between
+    them, the bolt or gap still running on the gun in hand, a reload if the magazine cannot finish it; k: how many of you it may have
+    to take one after another (the rest at full health); hy: the gun in hand is kept unless another is clearly quicker */
+function uraWepFor(d,crowd,hy,hp){ const b=URA.bot, cur=b&&b.weapon?b.weapon.id:'ar'; let best='dmr', bt=1e9; hy=hy||0; const k=crowd===true?2:Math.max(1,crowd|0); hp=hp||100;
+  for(const id in WEAPONS){ const w=WEAPONS[id], own=id===cur, ta=uraAdsT(w,d+(own?0:hy*4),own&&b?(b.ads||0):0); if(ta>=99) continue;
+    const hd=dmgAt(w,d,'head'), n=Math.max(1,Math.ceil((hp-0.5)/hd))+(k-1)*Math.ceil(99.5/hd), cd=60/w.rpm;
+    const mag=own&&b?b.mag:((b&&b.ammoU&&b.ammoU[id])?b.ammoU[id].mag:w.mag);
+    const t=(own?Math.max(b?b.fireCd:0,0):0.6+hy)+ta+(n-1)*cd+(mag<n?w.reload:0);
     if(t<bt-1e-6){ bt=t; best=id; } }
   return best; }
 function uraWepPen(id,d){ const r=URA_WR[id]||URA_WR.ar; return d<r[0]?r[0]-d:d>r[1]?d-r[1]:0; }
@@ -29491,6 +30090,33 @@ function uraRoute(b,goal,H){
   if(best) uraStat('route:detour');
   return best;
 }
+/* ---- the way there, priced by who could see each step of it: a stretch one of you sees costs, a stretch two see costs far more ---- */
+const _uXe=[];
+function uraExpoN(n,H){ const t=GAME.time; if(n._uxT!==undefined && t-n._uxT<0.6 && n._uxH===H.length) return n._ux; let k=0;
+  _uG.set(n.p.x,n.p.y+1.6,n.p.z); for(let i=0;i<H.length;i++){ const h=H[i]; if(Math.abs(h.pos.x-n.p.x)+Math.abs(h.pos.z-n.p.z)<90 && eyeSees(_uXe[i],_uG)) k++; }
+  n._uxT=t; n._uxH=H.length; n._ux=k; return k; }
+function uraSafePath(b,goal,H,out){
+  out.length=0; out.jump=out.jump||[]; out.jump.length=0;
+  const s=nearestNode(b.pos), e=nearestNode(goal); if(s<0||e<0) return false;
+  const N=NAV.nodes; if(s===e){ out.push(N[e].p); out.jump.push(false); return true; }
+  for(let i=0;i<H.length;i++) uraEye(H[i],_uXe[i]||(_uXe[i]=new THREE.Vector3()));
+  const st=++NAVG.stamp, heap=[]; let hn=0, guard=0;
+  const push=v=>{ heap[hn]=v; let i=hn++; while(i>0){ const q=(i-1)>>1; if(NAVG.f[heap[q]]<=NAVG.f[heap[i]]) break; const t=heap[q]; heap[q]=heap[i]; heap[i]=t; i=q; } };
+  const pop=()=>{ const top=heap[0]; hn--; if(hn>0){ heap[0]=heap[hn]; let i=0; for(;;){ const l=2*i+1, r=l+1; let m=i; if(l<hn&&NAVG.f[heap[l]]<NAVG.f[heap[m]]) m=l; if(r<hn&&NAVG.f[heap[r]]<NAVG.f[heap[m]]) m=r; if(m===i) break; const t=heap[m]; heap[m]=heap[i]; heap[i]=t; i=m; } } return top; };
+  NAVG.mark[s]=st; NAVG.g[s]=0; NAVG.f[s]=N[s].p.distanceTo(N[e].p); NAVG.from[s]=-1; push(s);
+  while(hn>0 && guard++<1600){ const cur=pop(); if(NAVG.closed[cur]===st) continue; NAVG.closed[cur]=st;
+    if(cur===e){ let n=e; const tmp=[], tj=[]; while(n>=0){ tmp.push(N[n].p); tj.push(n===s?false:!!NAVG.jump[n]); n=NAVG.from[n]; }
+      for(let i=tmp.length-1;i>=0;i--){ out.push(tmp[i]); out.jump.push(tj[i]); } return true; }
+    const a=N[cur];
+    for(let k=0;k<a.nb.length;k++){ const nb=a.nb[k]; if(NAVG.closed[nb]===st) continue;
+      const x=uraExpoN(N[nb],H), ng=NAVG.g[cur]+a.nd[k]*(1+3*x+(x>=2?14*(x-1):0));
+      if(NAVG.mark[nb]!==st || ng<NAVG.g[nb]){ NAVG.mark[nb]=st; NAVG.g[nb]=ng; NAVG.from[nb]=cur; NAVG.jump[nb]=a.nj[k]?1:0; NAVG.f[nb]=ng+N[nb].p.distanceTo(N[e].p)*1.6; push(nb); } } }
+  return false;
+}
+function uraSetPath(b,goal,H){ b.dest.copy(goal);
+  const late=b.U && b.U.next==='rush' && H.length && GAME.timer<=uraClockNeed(b,H)+2;   // the clock's rush: the shortest way, not the hidden one
+  if(late || !(H.length && uraSafePath(b,goal,H,b.path))) findPath(b.pos,b.dest,b.path); else uraStat('route:safe');
+  b.pathI=b.path.length>1?1:0; }
 /* ---- high ground only with a way down (a short walk to a spot at least 2 m lower) ---- */
 function uraDownOk(n){
   if(n._ud!==undefined) return n._ud===1; let ok=0;
@@ -29523,6 +30149,7 @@ function uraPlan(b,H){
            rush:(0.12+(wounded?0.9:0))/n, split:clustered?0.8:0, lurk:0.15+(GAME.timer>50?0.15:0)+(n>2?0.4:0)};
   if(n>=3){ w.snipe+=0.5; w.ambush+=0.4; w.pick*=0.7; }
   if(lastOne){ w.ambush+=0.5; w.stalk+=0.4; w.bait+=0.3; }
+  if(H.filter(h=>h.pos.distanceTo(b.pos)<20).length>=2){ w.bait=0; w.rush=0; }   // two of you close: it does not show itself to draw one out, nor run in
   if(late){ w.lurk=0; w.ambush*=0.3; w.rush+=0.8; w.pick+=0.6; }
   if(U.plan && w[U.plan]!==undefined) w[U.plan]*=0.3;
   let tot=0; for(const k in w) tot+=w[k]; let r=Math.random()*tot, pk='pick';
@@ -29543,22 +30170,49 @@ function uraTarget(b,H,mode){
   return best;
 }
 /** go somewhere: the route, the pace, what to do on arrival */
-function uraGo(b,goal,next,o){ const U=b.U; o=o||{}; U.jig=0; U.jumped=false; U.edgeChk=false; U.via=o.route?uraRoute(b,goal,o.route):null; U.goal=goal.clone(); U.next=next; U.st='go'; U.T=o.T||14; U.sneak=!!o.sneak; U.run=o.run!==false; U.repath=0; b.setDest(U.via||U.goal,true); U.aimPt=o.aim||null; U.retreatUntil=o.retreat?GAME.time+(o.retreat===true?2.6:o.retreat):0; }
+function uraGo(b,goal,next,o){ const U=b.U; o=o||{}; U.jig=0; U.jumped=false; U.edgeChk=false; U.via=null; U.goal=goal.clone(); U.next=next; U.st='go'; U.T=o.T||14; U.sneak=!!o.sneak; U.run=o.run!==false; U.repath=0; uraSetPath(b,U.via||U.goal,uraHumans(b)); U.aimPt=o.aim||null; U.retreatUntil=o.retreat?GAME.time+(o.retreat===true?2.6:o.retreat):0; }
+/** the time it needs to take the rest of you before the clock runs out: the walk to the nearest (the way is longer than the line), then each one */
+function uraClockNeed(b,H){ let m=1e9; for(const h of H) m=Math.min(m,h.pos.distanceTo(b.pos)); return m*1.5/MOVE.sprint+5*H.length+6; }
+/** offence on the hands: someone who cannot fire for the next few tenths (a reload, a swap, an empty gun - counted from what
+    their game sends, not guessed) and is near enough that the run to the first spot with a line onto that head, the sights and
+    every round it needs all land inside that window, by a way nobody else has a line onto. Off it goes, at a sprint */
+const _uPP=[];
+function uraPunish(b,H){
+  const U=b.U; if(b.reloading>0||b.swapT>0||b.mag<=0||b.hp<45) return false;
+  let best=null;
+  for(const h of H){ const e=uraBook(h), w=h.weapon||WEAPONS.ar;
+    const win=e.weak==='reload'?w.reload-(GAME.time-(e.relT||GAME.time)):e.weak==='swap'?0.6-(GAME.time-(e.swT||GAME.time)):e.rounds===0?w.reload:0;
+    if(win<0.45 || h.pos.distanceTo(b.pos)>win*MOVE.sprint+4) continue;
+    if(!findPath(b.pos,h.pos,_uPP) || !_uPP.length) continue;
+    let L=0, px=b.pos.x, pz=b.pos.z, hit=null; uraHeadPt(h,_uY);
+    for(const p of _uPP){ L+=Math.hypot(p.x-px,p.z-pz); px=p.x; pz=p.z; if(L/MOVE.sprint>win) break;
+      let other=false; for(const o of H){ if(o!==h && uraSeesSpot(o,p,false)){ other=true; break; } } if(other) break;   // one at a time, or not at all
+      _uX.set(p.x,p.y+1.6,p.z); if(eyeSees(_uX,_uY)&&shotClear(_uX,_uY)){ hit=p; break; } }
+    if(!hit) continue;
+    const dd=Math.max(1,hit.distanceTo(h.pos)), wO=b.weapon, n=Math.max(1,Math.ceil((e.hp-0.5)/dmgAt(wO,dd,'head')));
+    const ta=uraAdsT(wO,dd,0); if(ta>=99 || n>b.mag) continue;
+    const t=L/MOVE.sprint+0.1+ta+(n-1)*60/wO.rpm;
+    if(t<win-0.15 && (!best||t<best.t)) best={h,p:hit.clone(),t};
+  }
+  if(!best) return false;
+  U.tgt=best.h; uraGo(b,best.p,'rush',{run:true,T:3}); U.punish=GAME.time; uraStat('punish:go:'+(uraBook(best.h).weak||'empty')); return true;
+}
 /** decide the next thing to do (it is out of every line right now) */
 function uraThink(b,H){
   const U=b.U; U.heldGo=null; U.heldN=0;
+  const late=GAME.timer<=Math.max(10+22*H.length,uraClockNeed(b,H))+4;   // healing that outlasts the clock loses the round
   // hurt: back off and heal first; an empty-ish magazine is filled now, out of sight
-  if(b.hp<URA_K.retreatHp){ const c=uraCover(b,H,16); if(U.plan!=='recover') uraStat('retreat'); if(U.lowPend){ U.lowPend=false; uraStat('lowHpRetreated'); } U.plan='recover'; if(c && c.distanceTo(b.pos)>1.2){ uraGo(b,c,'recover',{run:true,retreat:true}); } else { U.st='recover'; U.T=20; } return; }
+  if(b.hp<URA_K.retreatHp && !late){ const c=uraCover(b,H,24,6,true)||uraCover(b,H,16); if(U.plan!=='recover') uraStat('retreat'); if(U.lowPend){ U.lowPend=false; uraStat('lowHpRetreated'); } U.plan='recover'; if(c && c.distanceTo(b.pos)>1.2){ uraGo(b,c,'recover',{run:true,retreat:true}); } else { U.st='recover'; U.T=20; } return; }
   if(b.reloading>0.05 || (b.mag<b.weapon.mag*0.7 && b.reserve>0 && uraReload(b,'safe'))){ U.st='wait'; U.T=b.reloading+0.05; U.waitAim=null; return; }   // a full magazine before it moves
   // the clock: more of them alive at the end wins - late in the round it goes and takes them, nearest-alone first
-  if((H.length>1 || uraBook(H[0]).hp>=b.hp-1) && GAME.timer<=8+9*H.length){ const T=uraTarget(b,H,'iso'); uraStat('team:clock'); U.tgt=T; uraGo(b,T.pos,'rush',{run:true}); U.T=6; return; }
+  if((H.length>1 || uraBook(H[0]).hp>=b.hp-1) && GAME.timer<=Math.max(10+22*H.length,uraClockNeed(b,H))){ const T=uraTarget(b,H,'iso'); uraStat('team:clock'); U.tgt=T; uraGo(b,T.pos,'rush',{run:true}); U.T=6; return; }
   // an edge right here, hidden, with a thin line to one of you: it takes it
   { const E=uraLocalEdge(b,H);
-    if(E){ U.tgt=E.T; U.ang=E; U.lastBear=E.bear; U.lastT=E.T; U.st='set'; U.setT=0; U.jig=0; U.jumped=false; U.edgeChk=false; uraSwap(b,uraWepFor(E.P.distanceTo(E.T.pos),false)); uraStat('edge:local'); return; } }
+    if(E){ U.tgt=E.T; U.ang=E; U.lastBear=E.bear; U.lastT=E.T; U.st='set'; U.setT=0; U.jig=0; U.jumped=false; U.edgeChk=false; uraSwap(b,uraWepFor(E.P.distanceTo(E.T.pos),false,0,uraBook(E.T).hp)); uraStat('edge:local'); return; } }
   const plan=(U.pstep>0 && U.plan)?U.plan:uraPlan(b,H);
   U.pstep++;
   const ang=(T,opt,next)=>{ const A=uraAngle(b,T,H,opt); if(!A) return false; U.tgt=T; U.ang=A; U.lastBear=A.bear; uraGo(b,A.C,next||'set',{aim:A.aim,sneak:opt&&opt.sneak,route:A.expo!==undefined?null:H});
-    const d=A.P.distanceTo(T.pos), crowd=H.length>=2 && H.some(h=>h!==T && h.pos.distanceTo(A.P)<32); uraSwap(b,uraWepFor(d,crowd)); return true; };
+    const d=A.P.distanceTo(T.pos), crowd=H.filter(h=>h.pos.distanceTo(A.P)<32).length; uraSwap(b,uraWepFor(d,crowd,0,uraBook(T).hp)); return true; };
   switch(plan){
     case 'pick': { U.pstep=0; const T=uraTarget(b,H,'iso'); if(ang(T,{r:[7,30],from:U.lastT===T?U.lastBear:undefined})) { U.lastT=T; return; } break; }
     case 'snipe': { if(U.pstep>=3) U.pstep=0; const T=uraTarget(b,H,'iso');
@@ -29570,7 +30224,7 @@ function uraThink(b,H){
       U.pstep=0; const T=U.baitT&&U.baitT.alive?U.baitT:uraTarget(b,H); if(ang(T,{r:[6,24],from:U.lastBear,sneak:true})){ uraStat('bait:strike'); return; } break; }
     case 'ambush': { U.pstep=0;
       const T=uraTarget(b,H,Math.random()<0.5?'still':'iso'); const pr=uraPredict(T), hs=uraHoldSpot(b,H,pr);
-      if(hs){ U.tgt=T; uraStat('ambush:'+pr.why); U.hold=hs; uraGo(b,hs.p,'hold',{aim:hs.aim,sneak:true,route:H}); uraSwap(b,uraWepFor(hs.p.distanceTo(hs.aim),H.length>2)); return; } break; }
+      if(hs){ U.tgt=T; uraStat('ambush:'+pr.why); U.hold=hs; uraGo(b,hs.p,'hold',{aim:hs.aim,sneak:true,route:H}); uraSwap(b,uraWepFor(hs.p.distanceTo(hs.aim),H.filter(h=>h.pos.distanceTo(hs.p)<40).length)); return; } break; }
     case 'stalk': { U.pstep=0; const T=uraTarget(b,H,'still'); if(ang(T,{r:[5,16],behind:true,sneak:true},'peek')) return; break; }
     case 'rush': { U.pstep=0; uraSwap(b,'smg'); const T=uraTarget(b,H,'wounded'); U.tgt=T; uraGo(b,T.pos,'rush',{run:true}); U.T=8; return; }
     case 'split': {
@@ -29616,7 +30270,7 @@ function uraUpdate(dt){
   for(const h of H) uraTrack(h,b,dt);
   if(U.tgt && (!U.tgt.alive||U.tgt.gone||U.tgt.spectator)) U.tgt=null;
   // ---- lines: who it could shoot right now, who could shoot it
-  const vis=[]; for(const h of H) if(uraLine(b,h,_uX)) vis.push(h);
+  const vis=[]; for(const h of H) if(uraLine(b,h,_uX)) vis.push(h); U.visN=vis.length;
   let threat=null, tc=0.975, lines=0;
   for(const h of vis){ lines++; const c=uraAimedBy(b,h); if(c>tc){ tc=c; threat=h; } }
   b.visible=vis.length>0;
@@ -29637,11 +30291,13 @@ function uraUpdate(dt){
   if(URA.pulseT!==undefined && U.pulseSeen!==URA.pulseT && GAME.time-URA.pulseT<0.5){ U.pulseSeen=URA.pulseT;
     if((U.st==='hold'||U.st==='lurk'||U.st==='wait'||U.st==='set'||U.st==='recover') && !vis.length && H.length){ uraStat('pulse:move');
       const c=uraCover(b,H,18,6); if(c) uraGo(b,c,U.st==='recover'?'recover':'think',{run:true}); else U.st='think'; } }
+  U.puT=(U.puT||0)-dt;
+  if(U.puT<=0 && H.length && !vis.length && !(U.seenN>0) && !(U.st==='go' && (U.retreatUntil>GAME.time || U.next==='rush')) && U.st!=='rush' && U.st!=='fight'){ U.puT=0.15; uraPunish(b,H); }
   switch(U.st){
     case 'think': if(H.length) uraThink(b,H); break;
     case 'go': {
       if(U.via && Math.hypot(U.via.x-b.pos.x,U.via.z-b.pos.z)<1.6){ U.via=null; U.repath=0; }
-      U.repath-=dt; if(U.repath<=0){ U.repath=0.8; b.setDest(U.via||U.goal,true); }
+      U.repath-=dt; if(U.repath<=0){ U.repath=1.5; uraSetPath(b,U.via||U.goal,H); }
       const dg=Math.hypot(U.goal.x-b.pos.x,U.goal.z-b.pos.z);
       let dmin=99; for(const h of H) dmin=Math.min(dmin,h.pos.distanceTo(b.pos));
       sprint=(U.run && !(U.sneak && dmin<22)) || GAME.time<(U.runX||0); crouch=U.sneak && dmin<22 && !(GAME.time<(U.runX||0));
@@ -29650,12 +30306,15 @@ function uraUpdate(dt){
       // the route ahead: a stretch someone could see (or shoot) from where they stand is not walked into -
       // it stops in the cover it has, crosshair on that stretch, and lets them come (or thinks again)
       U.safeT=(U.safeT||0)-dt;
-      if(U.safeT<=0 && !retreating && U.next!=='rush' && !vis.length && dg>2){ U.safeT=0.3;
+      const slack=U.next!=='rush' || GAME.timer>uraClockNeed(b,H)+6;
+      if(U.safeT<=0 && !retreating && (U.next!=='rush' || slack) && !vis.length && dg>2){ U.safeT=0.3;
         const P=b.path; let bad=null;
         for(let k=b.pathI;k<Math.min(P.length,b.pathI+4) && !bad;k++){ const n=P[k]; if(Math.hypot(n.x-b.pos.x,n.z-b.pos.z)>10) break;
-          for(const h of H){ if(h.pos.distanceTo(n)<45 && uraSeesSpot(h,n,false)){
-            uraView(h,_uVe,_uVd); _uG.set(n.x,n.y+1.4,n.z); if(uraCosFrom(_uVe,_uVd,_uG)<0.5){ U.blindX=true; continue; }   // looking elsewhere: it runs across now
-            bad=n; break; } } }
+          let ns=0, blind=false, eyes=false;
+          for(const h of H){ if(h.pos.distanceTo(n)<45 && uraSeesSpot(h,n,false)){ ns++;
+            uraView(h,_uVe,_uVd); _uG.set(n.x,n.y+1.4,n.z); if(uraCosFrom(_uVe,_uVd,_uG)<0.5) blind=true; else eyes=true; } }   // looking elsewhere: it runs across now
+          if(ns>=2 || (eyes && U.next!=='rush') || (ns && (b.reloading>0 || b.swapT>0))) bad=n;   // and nothing in a line with the gun not ready      // two of you on one stretch: not even while you look away; the clock's run takes one line - the duel it came for
+          else if(blind) U.blindX=true; }
         if(!bad && U.blindX){ U.blindX=false; uraStat('route:crossBlind'); U.runX=GAME.time+1.2; }
         if(bad){ uraStat('routeHeld'); U.heldGo={goal:U.goal.clone(),next:U.next,aim:U.aimPt,sneak:U.sneak}; U.waitAim=new THREE.Vector3(bad.x,bad.y+1.6,bad.z); U.st='wait'; U.T=rand(1.2,2.6); break; } }
       // the rush: a straight line to the target, as soon as one is walkable
@@ -29667,7 +30326,7 @@ function uraUpdate(dt){
       if(retreating && vis.length){ const T=threat||vis[0]; uraShootAt(b,T,dt); shotNow=true;
         // still in a line after a moment: turn and fight with the rifle, or find a nearer break
         U.retExp=(U.retExp||0)+dt;
-        if(U.retExp>0.4){ U.retExp=0; if(b.weapon.id==='ar' && b.mag>0 && b.reloading<=0 && b.hp>=35){ uraStat('turnFight'); U.retreatUntil=0; U.st='fight'; U.fightT=0; U.exposeT=0; break; }
+        if(U.retExp>0.4){ U.retExp=0; if(b.weapon.id==='ar' && b.mag>0 && b.reloading<=0 && b.hp>=35 && vis.length<2 && !(U.seenN>1)){ uraStat('turnFight'); U.retreatUntil=0; U.st='fight'; U.fightT=0; U.exposeT=0; break; }
           const br=uraBreak(b,vis); if(br){ if(br.p.distanceTo(b.pos)<0.3){ U.st='wait'; U.T=rand(0.5,1); U.waitAim=null; uraStat('dropBreak'); break; } U.goal.copy(br.p); b.setDest(U.goal,true); } } }
       break; }
     case 'set': {
@@ -29676,7 +30335,10 @@ function uraUpdate(dt){
       if(b.reloading>0||b.swapT>0) break;
       if(b.mag<b.weapon.mag*0.7 && uraReload(b,'safe')) break;
       const sT=U.ang&&U.ang.T, sE=sT&&uraBook(sT), held=sT&&sT.alive&&(uraView(sT,_uVe,_uVd),_uG.set(U.ang.P.x,U.ang.P.y+1.5,U.ang.P.z),uraCosFrom(_uVe,_uVd,_uG)>0.96);
-      if(U.setT>0.1 && (!held || (sE&&sE.weak) || U.setT>2.5)){ if(sE&&sE.weak) uraStat('exploit:peek:'+sE.weak); U.st='peek'; U.T=1.6; U.peekT=0; if(U.ang) uraUse(U.ang.P);
+      const race=sT&&sT.alive&&U.ang?uraRace(b,sT,U.ang.P):1;
+      const down=sE&&(sE.weak==='reload'||sE.weak==='swap'||sE.rounds===0);   // in the air or sprinting a hand still fires: only a reload, a swap or an empty gun is a real gap
+      if(U.setT>0.1 && race<=0 && !down){ if(U.setT>4){ uraStat('race:rethink'); U.st='think'; U.pstep=0; } else uraStat('race:wait'); break; }
+      if(U.setT>0.1 && (!held || down || U.setT>2.5 || race>0)){ if(down) uraStat('exploit:peek:'+sE.weak); U.st='peek'; U.T=1.6; U.peekT=0; if(U.ang) uraUse(U.ang.P);
         const A=U.ang, T=A&&A.T; if(T && T.alive && !A.rise){ uraView(T,_uVe,_uVd); _uG.set(A.P.x,A.P.y+1.5,A.P.z);
           const held=uraCosFrom(_uVe,_uVd,_uG)>0.96, bolt=T.weapon&&T.weapon.id==='dmr', far=A.P.distanceTo(T.pos)>30, watch=held && uraBook(T).still>1.5;
           U.pk0=GAME.time; U.pkPh=0; U.glimpse=0;
@@ -29730,7 +30392,7 @@ function uraUpdate(dt){
       else { const h=H.reduce((m,x)=>!m||x.pos.distanceTo(b.pos)<m.pos.distanceTo(b.pos)?x:m,null);
         if(h){ const tmp=[]; findPath(b.pos,h.pos,tmp); const q=tmp[Math.min(3,tmp.length-1)]; U.waitAim=q?new THREE.Vector3(q.x,q.y+1.6,q.z):new THREE.Vector3(b.pos.x+Math.sin(b.aimYaw)*5,b.pos.y+1.6,b.pos.z+Math.cos(b.aimYaw)*5); } }
       if(b.mag<b.weapon.mag*(U.st==='recover'?1:0.6) && b.reloading<=0) uraReload(b,'safe');
-      if(U.st==='recover' && b.hp>=96 && b.reloading<=0){ U.st='think'; U.waitAim=null; uraStat('recovered'); }
+      if(U.st==='recover' && b.reloading<=0 && (b.hp>=96 || GAME.timer<=Math.max(10+22*H.length,uraClockNeed(b,H))+4)){ U.st='think'; U.waitAim=null; uraStat(b.hp>=96?'recovered':'recover:clock'); }
       else if(U.st!=='recover' && U.T<=0){ U.waitAim=null;
         // held on the way: the same destination again, by the least seen way there is now (a few times, then it rethinks)
         if(U.st==='wait' && U.heldGo && (U.heldN||0)<3){ const g=U.heldGo; U.heldGo=null; U.heldN=(U.heldN||0)+1; uraStat('route:resume'); uraGo(b,g.goal,g.next,{aim:g.aim,sneak:g.sneak,route:H}); break; } if(U.st==='lurk'){ U.plan='pick'; U.pstep=0; const T=uraTarget(b,H,'moved'); uraStat('lurk:strike'); if(T){ const A=uraAngle(b,T,H,{r:[6,28]}); if(A){ U.tgt=T; U.ang=A; uraGo(b,A.C,'set',{aim:A.aim}); break; } } } U.st='think'; }
@@ -29806,7 +30468,7 @@ function uraUpdate(dt){
       for(const t of [0.1,0.2,0.35,0.5]){ if(t>=bt) break; _uF.set(_uX.x+e.vx*t,_uX.y,_uX.z+e.vz*t); if(shotClear(_uY,_uF)&&eyeSees(_uY,_uF)){ bt=t; best=_uG.copy(_uF); break; } } }
     if(best) uraSnap(b,best); }
   // ---- the guard: lines onto it, from anyone, in any state
-  uraSeenBy(b,H,_uSeen);
+  uraSeenBy(b,H,_uSeen); U.seenN=_uSeen.length;
   const g=(_uSeen.length||vis.length)?uraGuard(b,H,vis,_uSeen,wish,dt):null;
   for(const h of H){ const e=uraBook(h), on=_uSeen.includes(h), aim=on && (GAME.time-(e.shotT||-9)<0.15 || uraAimedBy(b,h)>0.985);
     if(aim && !e.aimAt) e.aimAt=GAME.time;
@@ -29815,19 +30477,32 @@ function uraUpdate(dt){
   else { U.seenAt=0; (U.hidP||(U.hidP=new THREE.Vector3())).copy(b.pos); U.hidCr=b.crouch>0.5; }
   if(!_uSeen.length && !vis.length && H.length && b.swapT<=0 && b.reloading<=0 && (U.kitT=(U.kitT||0)-dt)<=0){ U.kitT=0.3;
     let dn=1e9, n20=0; for(const h of H){ const d=h.pos.distanceTo(b.pos); dn=Math.min(dn,d); if(d<32) n20++; }
-    const w=uraWepFor(Math.max(dn,6),n20>=2); if(w!==b.weapon.id){ uraSwap(b,w); uraStat('kit:swap'); }
-    else if(b.mag<b.weapon.mag*0.5 && dn>12) uraReload(b,'kit'); }
-  if(g==='settle'){ sprint=false; crouch=b.crouch>0.5; uraStat('guard:settle'); }
+    const w=uraWepFor(Math.max(dn,6),n20,0.3); if(w!==b.weapon.id){ uraSwap(b,w); uraStat('kit:swap'); }
+    else if(b.mag<b.weapon.mag*0.5 && dn>b.weapon.reload*MOVE.sprint+4) uraReload(b,'kit'); }   // only where nobody can reach a line before it is done
+  if(g==='settle') U.gT=(U.g==='settle'?(U.gT||0):0)+dt; else if(U.g==='settle'){ uraStat(g==='shot'?'settle:shot':'settle:abort:'+g); uraStat('settleLen:'+Math.min(10,Math.round((U.gT||0)*10))); }
+  U.g=g;
+  if(g==='settle'){ sprint=false; crouch=b.crouch>0.5 || !!U.setCr; uraStat('guard:settle'); }
   else if(g==='cut'){ uraStat('guard:cut');
-    const P=U.hidP, d=P?Math.hypot(P.x-b.pos.x,P.z-b.pos.z):0;
-    if(P && d>0.08){ wish.set((P.x-b.pos.x)/d,0,(P.z-b.pos.z)/d); sprint=d>1.5; crouch=U.hidCr; }
-    else { if(!(U.st==='go' && U.retreatUntil>GAME.time) && GAME.time>(U.outT||0)){ U.outT=GAME.time+0.25; uraGetOut(b,_uSeen,H,'think','guard:out'); } uraDodge(b,_uSeen[0],dt,wish); if(wish.lengthSq()<0.01) wish.set(b.pos.x-_uSeen[0].pos.x,0,b.pos.z-_uSeen[0].pos.z).normalize(); crouch=true; }
+    const P=U.hidP, d=P?Math.hypot(P.x-b.pos.x,P.z-b.pos.z):0, ret=U.st==='go' && U.retreatUntil>GAME.time;
+    // the step back has not broken it in 0.3 s (or there is no step back): real cover, by the path
+    if(!ret && (!(P && d>0.08) || (U.seenAt>0 && GAME.time-U.seenAt>0.3)) && GAME.time>(U.outT||0)){ U.outT=GAME.time+0.25; uraGetOut(b,_uSeen,H,'think','guard:out'); }
+    if(U.st==='go' && U.retreatUntil>GAME.time){ sprint=true; if(wish.lengthSq()<0.01 && b.path.length){ b.followPath(wish); b.steer(wish,dt); } }
+    if(wish.lengthSq()>0.01 && U.st==='go' && U.retreatUntil>GAME.time){}
+    else if(P && d>0.08){ wish.set((P.x-b.pos.x)/d,0,(P.z-b.pos.z)/d); sprint=d>1.2; crouch=U.hidCr && d<0.8; }   // full speed to the break, ducking only on arrival
+    // no shot this frame: the fastest way out of the line is a sprint, and a sprint faces the way it runs (the view turns back in a frame
+    // the moment a round has somewhere to go - the guard fires before it gets here)
+    if(sprint && wish.lengthSq()>0.01 && b.reloading<=0){ b.eyePos(_uX); _uX.x+=wish.x*10; _uX.z+=wish.z*10; uraSnap(b,_uX); uraStat('guard:sprintOut'); }
+    else { uraDodge(b,_uSeen[0],dt,wish); if(wish.lengthSq()<0.01) wish.set(b.pos.x-_uSeen[0].pos.x,0,b.pos.z-_uSeen[0].pos.z).normalize(); crouch=true; }
     if(U.st==='set'||U.st==='peek'||U.st==='hold'||U.st==='wait'||U.st==='lurk') U.st='think'; }
   if(URA.audit && _uSeen.length){ URA.audit.seenF=(URA.audit.seenF||0)+1; }
   // fairness audit
   if(URA.audit){ const sp=Math.hypot(b.vel.x,b.vel.z); if(sp>URA.audit.vmax) URA.audit.vmax=sp; if(b.vel.y>URA.audit.vy) URA.audit.vy=b.vel.y; }
   b._px=b.pos.x; b._pz=b.pos.z;
   const still=wish.lengthSq()<0.01;
+  // the player's own rules for the legs and the sights: no sprint while reloading, nor other than forward (the view within ~45 deg
+  // of the way it runs, as W with A or D); aiming in at 15/s whenever it is not sprinting, swapping or reloading
+  if(sprint){ const L=Math.hypot(wish.x,wish.z); if(b.reloading>0 || (L>0.01 && (wish.x*Math.sin(b.aimYaw)+wish.z*Math.cos(b.aimYaw))/L<0.7)) sprint=false; }
+  b.ads=damp(b.ads||0,(!sprint && b.reloading<=0 && b.swapT<=0)?1:0,15,dt);
   b.move(wish,sprint,crouch,!!b.wantJump,dt);
   { const v=Math.hypot(b.vel.x,b.vel.z); if(v>MOVE.sprint){ b.vel.x*=MOVE.sprint/v; b.vel.z*=MOVE.sprint/v; } }   // never faster than your sprint (it does not slide)
   if(URA.audit && _uSeen.length && !U_fired && g!=='settle' && still && Math.hypot(b.vel.x,b.vel.z)<0.3)URA.audit.seenStill=(URA.audit.seenStill||0)+1;
@@ -29877,7 +30552,14 @@ function uraFace(){
     if(GAME.ura && was){ $('vsplash').classList.remove('ura'); if(GAME.phase==='intro' && !(NET.match && NET.role==='guest')){ URA.endOk=true; endIntro(); URA.endOk=false; } }
     return r; }; }
 // the shared cinematic cannot be clicked away on one computer (the room's clock ends it)
-{ const f=endIntro; endIntro=function(){ if(GAME.ura && URA.noSkip && !URA.endOk && !(NET.match && NET.role==='guest') && (URA.cine || VS.active)) return; return f.apply(this,arguments); }; }
+// the room's entrance and face-off hold everybody's round: the host ends them (URA.endOk), a guest follows the host
+{ const f=endIntro; endIntro=function(){
+    if(GAME.ura && URA.netCine && NET.match && GAME.phase==='intro'){
+      if(NET.role==='guest'){ const g=NET.hostG; if(!g || g.rd<GAME.round || (g.rd===GAME.round && g.ph==='intro')) return;
+        URA.faceAt=URA.faceAt||performance.now(); clearTimeout(URA.netTO); if(URA.cine) uraCineEnd(); if(VS.active){ const n=URA.noSkip; URA.noSkip=false; try{ VS.hide(); }finally{ URA.noSkip=n; } } }
+      else if(!URA.endOk) return; }
+    else if(GAME.ura && URA.noSkip && !URA.endOk && !(NET.match && NET.role==='guest') && (URA.cine || VS.active)) return;
+    return f.apply(this,arguments); }; }
 { const f=introBanner; introBanner=function(){ if(GAME.ura){ $('lbox').classList.add('on'); return; } return f.apply(this,arguments); }; }
 
 /* ---- team version: the host of a room presses SPACE 20 times in the lobby (or taps its background 20 times) ----
@@ -29909,13 +30591,46 @@ function uraNetSetup(cfg){
   b.weapon=WEAPONS.ar; b.mag=30; b.reserve=b.weapon.reserve; b.ammoU={}; b.hp=100;
   uraSkin(b); document.body.classList.add('uramode');
   try{ el.tmode.textContent='陬� · '+MAPS[GAME.stage].name; }catch(e){}
-  // one timeline: everything is scheduled from the host's t0 on the shared clock
-  const wait=clamp((+cfg.t0||0)-netNow(),0,2500);
-  URA.noSkip=true; URA.netCine=true;
+  // one timeline, decided by the host: it waits until every computer in the match has built the stage and is talking
+  // (at most 5 s), then names the start on the shared clock; everybody plays the same entrance from that instant (a
+  // late one joins it part-way through), the host says when it is over, and until then nobody's round can start
+  stageTitle(false);                                     // the stage's lower third was dealt before this was a hidden battle
+  URA.noSkip=true; URA.netCine=true; URA.t0=0; URA.cineGo=false; URA.faceAt=0; URA.hb=performance.now();
   uraMusic('intro'); try{ Audio3D.bgmStop(); }catch(e){}
-  setTimeout(()=>{ if(!GAME.ura||!NET.match) return; uraTeamCine(); },wait);
+  clearTimeout(URA.netTO);
+  if(NET.role==='host') URA.netTO=setTimeout(uraTeamWait,100);
+  else URA.netTO=setTimeout(()=>{ URA.t0=netNow(); uraTeamCine(); },9000);   // only if the host's word never comes
 }
-function uraTeamCine(){ const C=uraDoom(true); C.at(URA_DOOM*1000+250,()=>{ uraCineEnd(); if(GAME.phase==='intro') uraFace(); }); }
+/** host: everybody ready (their state reaches us with this match's id), or 5 s gone -> the start, for all */
+function uraTeamWait(){
+  if(!GAME.ura || !NET.match || !URA.netCine || URA.cineGo || NET.role!=='host') return;
+  const wait=(URA.slots||[]).filter(s=>s && (s.k==='p'||s.k==='s') && typeof s.u==='string' && s.u!==NET.uid).map(s=>s.u)
+    .filter(u=>{ const a=NET.byId[NET.uidSlot[u]]; return !(a && a.gone) && !((NET.heard[u]||0)>URA.hb); });
+  if(wait.length && performance.now()-URA.hb<5000){ URA.netTO=setTimeout(uraTeamWait,100); return; }
+  URA.t0=netNow()+400; nsend({t:'ura',mid:NET.mid,e:'cine',ts:Math.round(URA.t0)},null,true);
+  URA.netTO=setTimeout(uraTeamCine,400);
+}
+function uraTeamCine(){
+  if(!GAME.ura || !NET.match || !URA.netCine || URA.cineGo || URA.faceAt) return; URA.cineGo=true; clearTimeout(URA.netTO);
+  const host=NET.role==='host', end=URA_DOOM*1000+1300;
+  const C=uraDoom(true,clamp((netNow()-URA.t0)/1000,0,end/1000));
+  if(host) C.at(end,()=>{ nsend({t:'ura',mid:NET.mid,e:'face',ts:Math.round(netNow())},null,true); uraTeamFace(); });
+  else C.at(end+4000,uraTeamFace);                       // the host's word comes first; this only covers a lost message
+}
+/** the entrance is over (the host's call): the face-off card, then the host starts the round for everybody */
+function uraTeamFace(){
+  if(!GAME.ura || !URA.netCine || URA.faceAt) return; URA.faceAt=performance.now(); clearTimeout(URA.netTO);
+  if(URA.cine) uraCineEnd();
+  if(GAME.phase==='intro'){ try{ uraFace(); }catch(e){ if(NET.role==='host'){ URA.endOk=true; endIntro(); URA.endOk=false; } } }
+}
+// the host's 'cine' (start time) and 'face' (it is over) words reach every guest in the room
+{ const f=uraNetEv; uraNetEv=function(m){
+    if(m && (m.e==='cine'||m.e==='face')){
+      if(!NET.match || m.mid!==NET.mid || !GAME.ura || NET.role!=='guest' || !URA.netCine) return;
+      if(m.e==='face'){ uraTeamFace(); return; }
+      if(!URA.cineGo && typeof m.ts==='number'){ URA.t0=m.ts; clearTimeout(URA.netTO); URA.netTO=setTimeout(uraTeamCine,clamp(URA.t0-netNow(),0,2500)); }
+      return; }
+    return f.apply(this,arguments); }; }
 /* host lobby: 20 fast presses of SPACE (nothing for guests, nothing while typing) */
 const URA_N=20;
 function uraCount(fire,win){
@@ -30054,9 +30769,10 @@ function frame(now){
   // REPLAY PLAYBACK: an entirely separate render path driven by recorded snapshots
   if(GAME.phase==='replay'){
     syncLockUi(false);
-    if(pointerLocked) updateReplay(dt);
+    if(pointerLocked) updateReplay(dt); else replayBgm(true);
     FX.update(pointerLocked?dt:0);
-    renderer.render(scene,camera);
+    const g=REPLAY._povOn ? REPLAY.ghosts.get(REPLAY.pov) : null;
+    if(g) povDraw(g.model.root,true); else renderer.render(scene,camera);
     return;
   }
 
@@ -30071,7 +30787,7 @@ function frame(now){
   $('clickplay').classList.toggle('on', needLock && !pointerLocked && firstLock);
   if(GAME.phase!=='over' && !pointerLocked && !NET.match){
     if(GAME.phase==='intro') updateIntro(0);
-    renderer.render(scene,camera);
+    povFrame();
     if(player.alive && !player.spectator && GAME.phase!=='intro'){
       renderer.autoClear=false; renderer.clearDepth(); renderer.render(gunScene,gunCam); renderer.autoClear=true;
     }
@@ -30230,14 +30946,15 @@ function frame(now){
     }
   }
 
-  // shadow frustum follows the action; the map is refreshed every other frame in combat
-  sun.position.set(player.pos.x-70, 92, player.pos.z+44);
-  sun.target.position.set(player.pos.x, 0, player.pos.z);
+  // shadow frustum follows the action (the camera when you are down); the map is refreshed every other frame in combat
+  const sfp=player.alive?player.pos:camera.position;
+  sun.position.set(sfp.x-70, 92, sfp.z+44);
+  sun.target.position.set(sfp.x, 0, sfp.z);
   sun.target.updateMatrixWorld();
   shadowN++;
   if(GAME.phase!=='live' || (shadowN&1)===0) renderer.shadowMap.needsUpdate=true;
 
-  renderer.render(scene,camera);
+  povFrame();
   if(player.alive && GAME.phase!=='over'){
     renderer.autoClear=false;
     renderer.clearDepth();
@@ -30377,8 +31094,8 @@ const TCTL=[
   {id:'up',      jp:'上昇',          short:'上昇',   icon:'up',     ctx:'watch replay', s:.85, pos:g=>[g.R-0.65*g.B, g.D-2.3*g.B]},
   {id:'down',    jp:'下降',          short:'下降',   icon:'down',   ctx:'watch replay', s:.85, pos:g=>[g.R-0.65*g.B, g.D-0.85*g.B]},
   {id:'fast',    jp:'高速移動',      short:'高速',   icon:'fast',   ctx:'watch replay', s:.72, opt:1, pos:g=>[g.R-1.95*g.B, g.D-0.72*g.B]},
-  {id:'specNext',jp:'次の選手を見る', short:'次の選手', icon:'specNext', ctx:'watch', s:.85, pos:g=>[g.R-2.1*g.B, g.D-2.1*g.B]},
-  {id:'specFree',jp:'自由視点',      short:'自由視点', icon:'specFree', ctx:'watch', s:.85, pos:g=>[g.R-3.35*g.B, g.D-1.35*g.B]}
+  {id:'specNext',jp:'次の選手を見る', short:'次の選手', icon:'specNext', ctx:'watch replay', s:.85, pos:g=>[g.R-2.1*g.B, g.D-2.1*g.B]},
+  {id:'specFree',jp:'自由視点',      short:'自由視点', icon:'specFree', ctx:'watch replay', s:.85, pos:g=>[g.R-3.35*g.B, g.D-1.35*g.B]}
 ];
 const TCTL_BY={}; for(const c of TCTL) TCTL_BY[c.id]=c;
 
@@ -30499,6 +31216,8 @@ function tCtxOk(c,ctx){
   if(c.id==='fire' && TSET.autoFire) return false;
   if(c.id==='ping' && GAME.mode==='range') return false;
   if(c.id==='specNext' && SPEC.free) return false;
+  // down in a match: no free camera, so nothing to fly one with
+  if(ctx==='watch' && !specCanFree() && (c.id==='specFree'||c.id==='stick'||c.id==='up'||c.id==='down'||c.id==='fast')) return false;
   if(c.id==='score' && GAME.mode==='range') return false;
   return c.ctx.split(' ').indexOf(ctx)>=0;
 }
@@ -30778,8 +31497,8 @@ function tPress(id,down,w){
     case 'up': inputState.up=down?1:0; break;
     case 'down': inputState.down=down?1:0; break;
     case 'fast': if(down) setCrouch(!inputState.crouch); break;
-    case 'specNext': if(down) player.cycleAlly(); break;
-    case 'specFree': if(down) player.goFreeRoam(); break;
+    case 'specNext': if(down){ if(GAME.phase==='replay') replayNextPov(); else player.cycleAlly(); } break;
+    case 'specFree': if(down){ if(GAME.phase==='replay') replayToggleFree(); else player.goFreeRoam(); } break;
     case 'rush': if(down) startTargetRush(); break;
     case 'spar': if(down) toggleSpar(); break;
   }
