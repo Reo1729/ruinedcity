@@ -24757,6 +24757,19 @@ document.addEventListener('keydown',e=>{
     if(enter) menuGo();
   }
 });
+// the room screen, not in a room yet: a digit typed anywhere goes into the room-number box
+// (before every other key handler, so it neither switches menu tabs nor reaches the weapon keys)
+addEventListener('keydown',e=>{
+  if(!/^(Digit|Numpad)[0-9]$/.test(e.code||'') || e.ctrlKey || e.metaKey || e.altKey) return;
+  if(GAME.phase!=='menu' || $('menu').classList.contains('hide') || PLAYSEL!=='online' || NET.rn) return;
+  if($('settings').classList.contains('on') || $('leaveDlg').classList.contains('on') || KB.wait) return;
+  if(!$('onlinePane').classList.contains('on')) return;
+  const t=e.target; if(t && (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.isContentEditable)) return;
+  const c=$('onCode'); if(!c || c.offsetParent===null) return;
+  e.preventDefault(); e.stopImmediatePropagation();
+  try{ c.focus(); }catch(x){}
+  if(c.value.length<4){ c.value+=e.code.slice(-1); c.dispatchEvent(new Event('input')); }
+},true);
 // 1 / 2 / 3 switch the menu tabs
 document.addEventListener('keydown',e=>{
   if(GAME.phase!=='menu' || $('menu').classList.contains('hide')) return;
@@ -25138,17 +25151,35 @@ function peerAdapter(peer,isHost){
   return a;
 }
 const PEER_PREFIX='ruinedcity-rc4-';
-const PEER_OPTS={debug:0,config:{iceServers:[{urls:'stun:stun.l.google.com:19302'},{urls:'stun:stun1.l.google.com:19302'},{urls:'stun:global.stun.twilio.com:3478'}]}};
-function peerKeepAlive(peer){ peer.on('disconnected',()=>{ if(!peer.destroyed) try{ peer.reconnect(); }catch(e){} }); }
+/* STUN tells each side its public address; that is enough unless both networks are strict (then only a TURN relay helps).
+   No TURN relay is bundled: the free ones need an account and a key of their own. Add one here as
+   {urls:'turn:host:3478',username:'…',credential:'…'} and every connection may use it. */
+const PEER_TURN=[];
+const PEER_OPTS={debug:0,config:{iceServers:[{urls:'stun:stun.l.google.com:19302'},{urls:'stun:stun1.l.google.com:19302'},{urls:'stun:global.stun.twilio.com:3478'}].concat(PEER_TURN)}};
+function peerKeepAlive(peer){
+  const pid=peer.id; let lastT=-1e9;
+  const again=()=>{ if(peer.destroyed || !peer.disconnected) return; const n=performance.now(); if(n-lastT<2500) return; lastT=n; try{ peer.reconnect(); }catch(e){} };
+  const mine=()=>!!(NET.rn && NET.role==='host' && NET.rn.selfId===pid);
+  const vis=()=>{ if(!document.hidden) again(); };
+  const stop=()=>{ clearInterval(iv); document.removeEventListener('visibilitychange',vis); };
+  // a moment later, not at once: destroy() raises 'disconnected' before it marks the peer destroyed, and
+  // reconnecting right there put a left room's number back on the server (a dead room that answered "full")
+  peer.on('disconnected',()=>setTimeout(()=>{ if(peer.destroyed) return; if(mine()) $('onErr').textContent=NET_RECON; again(); },0));
+  peer.on('open',()=>{ if(mine() && $('onErr').textContent===NET_RECON) $('onErr').textContent=''; });
+  peer.on('close',stop);
+  const iv=setInterval(()=>{ if(peer.destroyed){ stop(); return; } again(); },3000);   // a reconnect that failed is tried again
+  document.addEventListener('visibilitychange',vis);                                  // a phone back from another app
+}
 /** 部屋を作る: pick a free 4-digit number, become its host */
 function peerCreate(tries){
   if(!window.Peer){ $('onErr').textContent='通信用の部品を読み込めませんでした。'; return; }
   tries=tries||0; $('onErr').textContent=''; NET.joining=true; renderOnline();
   let code=String(Math.floor(1000+Math.random()*9000)); if(code==='8128') code='8127';
-  const host=new Peer(PEER_PREFIX+code,PEER_OPTS); let done=false;
+  const host=new Peer(PEER_PREFIX+code,PEER_OPTS); let done=false, ad=null;
   host.on('open',()=>{
+    if(done) return;                      // reconnected to the signalling server: nothing to rebuild
     done=true; NET.joining=false;
-    const ad=peerAdapter(host,true);
+    ad=peerAdapter(host,true);
     host.on('connection',c=>{
       if(c.label==='u'){ c.on('open',()=>{ if(NET.rn===ad) ad.attach(c); else try{ c.close(); }catch(e){} }); return; }
       if(NET.rn!==ad || ad.conns.size>=NET_MAX-1){            // full (or this room was left): tell them, then hang up
@@ -25161,7 +25192,7 @@ function peerCreate(tries){
     netAttach(ad,code,'host',ad.selfId);
   });
   host.on('error',e=>{
-    if(done){ return; }
+    if(done){ if(e && e.type==='unavailable-id' && ad && NET.rn===ad) $('onErr').textContent='通信サーバーで部屋番号が使えなくなりました。いったん部屋を出て、作り直してください。'; return; }
     try{ host.destroy(); }catch(x){}
     if(e.type==='unavailable-id' && tries<6){ peerCreate(tries+1); return; }   // number in use: draw another
     NET.joining=false; renderOnline();
@@ -25169,7 +25200,8 @@ function peerCreate(tries){
   });
 }
 /** 番号で入る */
-function peerJoin(code){
+function peerJoin(code){ return peerJoin2(code); }
+function peerJoinV1(code){   // the earlier version, no longer called
   if(!window.Peer){ $('onErr').textContent='通信用の部品を読み込めませんでした。'; return; }
   $('onErr').textContent=''; NET.joining=true; renderOnline();
   const g=new Peer(PEER_OPTS); let settled=false;
@@ -25190,6 +25222,98 @@ function peerJoin(code){
     if(e.type==='peer-unavailable'){ clearTimeout(to); fail('部屋 '+code+' が見つかりません。番号を確かめてください。'); }
     else if(!NET.rn){ clearTimeout(to); fail('つながりませんでした（'+e.type+'）。少し待ってから、もう一度押してください。'); }
   });
+}
+
+/* ---- 番号で入る, the sturdy way ----
+   The number may come typed with the Japanese input on (full-width), pasted from a chat ("部屋番号：１２-３４"),
+   or with the number pad. Joining says WHERE it stopped: the signalling server, the room (the host's page must be
+   open and in front), or the direct link between the two computers (a network that lets no peer-to-peer through). */
+const NET_RECON='通信サーバーとの接続が切れました。つなぎ直しています…';
+function netRoomCode(s){
+  let t=String(s||'');
+  try{ t=t.normalize('NFKC'); }catch(e){ t=t.replace(/[０-９]/g,x=>String.fromCharCode(x.charCodeAt(0)-65248)); }
+  t=t.replace(/零/g,'〇').replace(/[〇一二三四五六七八九]/g,x=>String('〇一二三四五六七八九'.indexOf(x)));
+  const d=t.replace(/[^0-9]/g,'');
+  if(d.length<=4) return d;
+  const m=/(?:^|[^0-9])([0-9]{4})(?![0-9])/.exec(t);       // a pasted sentence with other numbers in it: the 4-digit one
+  return m?m[1]:d;
+}
+function netCodeTidy(){
+  const c=$('onCode'); if(!c) return;
+  const v=c.value, n=netRoomCode(v).slice(0,4);
+  if(n!==v){ c.value=n; try{ c.setSelectionRange(n.length,n.length); }catch(e){} }
+}
+function peerJoin2(code){
+  if(!window.Peer){ $('onErr').textContent='通信用の部品を読み込めませんでした。'; return; }
+  const M={
+    srv:'通信サーバーにつながりませんでした。インターネット接続を確かめてください。学校・会社などのネットワークでは通信が制限されていることがあります（スマホのテザリングなど、別の回線で試してください）。',
+    gone:'部屋 '+code+' が見つかりません。番号が合っているか確かめてください。部屋主がスマホなら、ゲームの画面を開いたままにしてもらってください（別のアプリに切り替えている間は入れません）。',
+    mute:'部屋 '+code+' から応答がありません。部屋主の画面が開いたままか（スマホなら別のアプリに切り替えていないか）確かめて、もう一度「入る」を押してください。',
+    net:'接続に失敗しました：ネットワークの制限の可能性があります。部屋は見つかりましたが、2台が直接つながれませんでした（学校・会社・ホテルのWi‑Fi、スマホの回線どうし など）。両方を同じWi‑Fiにつなぐか、ノートPCを部屋主のスマホのテザリングにつないで、もう一度「入る」を押してください。',
+    old:'このブラウザでは通信機能を使えません。Chrome・Edge・Safari・Firefox の新しい版で開いてください。',
+    full:'部屋 '+code+' には今は入れません（部屋が閉じられたか、満員です）。'};
+  let settled=false, ad=null, c=null, tries=0, iceTries=0, stage='server', askT=0, srvLost=false, iv=0;
+  const T0=performance.now();
+  const say=t=>{ if(!settled) $('onErr').textContent=t; };
+  const fail=msg=>{ if(settled) return; settled=true; clearInterval(iv);
+    try{ if(ad && NET.rn===ad) leaveRoom(); }catch(x){} try{ g.destroy(); }catch(x){}
+    NET.joining=false; renderOnline(); $('onErr').textContent=msg; };
+  const answered=()=>{ try{ const pc=c&&c.peerConnection; return !!(pc && pc.remoteDescription); }catch(e){ return false; } };
+  const iceFail=()=>{ if(settled) return; if(iceTries<1){ iceTries++; say('つながりにくいため、もう一度試しています…'); ask(); } else fail(M.net); };
+  const ask=()=>{
+    if(settled) return;
+    if(c){ const o=c; c=null; try{ o.close(); }catch(x){} }
+    tries++; stage='room'; askT=performance.now();
+    let cc=null; try{ cc=g.connect(PEER_PREFIX+code,{reliable:true}); }catch(x){}
+    if(!cc){ fail(M.srv); return; }
+    c=cc; const buf=[]; let took=false;
+    cc.on('data',m=>{ if(took) return; if(m && m.t==='_full'){ if(ad && ad.onFull) ad.onFull(); return; } buf.push(m); });
+    cc.on('iceStateChanged',s=>{ if(cc!==c || settled) return;
+      if(s==='checking' && stage==='room'){ stage='ice'; say('部屋が見つかりました。接続しています…'); }
+      else if(s==='failed') iceFail(); });
+    cc.on('error',e=>{ if(cc!==c || settled) return; if(e && e.type==='negotiation-failed') iceFail(); });
+    cc.on('open',()=>{
+      if(settled || cc!==c) return;
+      // wait a moment: a closed room answers with _full right away (whatever else comes meanwhile is kept for the room)
+      setTimeout(()=>{ if(settled || cc!==c) return; settled=true; clearInterval(iv); NET.joining=false;
+        $('onErr').textContent=''; took=true; ad.attach(cc); for(const m of buf){ try{ cc.emit('data',m); }catch(x){} }
+        ad.openFast(); peerKeepAlive(g); netAttach(ad,code,'guest',ad.selfId); },250);
+    });
+  };
+  NET.joining=true; renderOnline(); $('onErr').textContent='通信サーバーに接続しています…';
+  let g=null;
+  try{ g=new Peer(PEER_OPTS); }catch(e){ NET.joining=false; renderOnline(); $('onErr').textContent=M.old; return; }
+  g.on('open',()=>{
+    if(ad) return;                       // back on the signalling server later: the room link is already made
+    ad=peerAdapter(g,false);
+    ad.onFull=()=>{ if(NET.rn===ad) leaveRoom(); settled=false; fail(M.full); };
+    say('部屋 '+code+' を探しています…'); ask();
+  });
+  g.on('error',e=>{
+    if(settled) return;
+    const t=e && e.type;
+    if(t==='peer-unavailable'){        // no such number on the server (or the host's phone is away for a moment): look once more
+      if(tries<2){ stage='wait'; say('部屋 '+code+' を探しています…（'+(tries+1)+'回目）'); setTimeout(()=>{ if(!settled) ask(); },1500); }
+      else fail(M.gone);
+      return;
+    }
+    if(t==='browser-incompatible'){ fail(M.old); return; }
+    if(/^(network|server-error|socket-error|socket-closed|disconnected|ssl-unavailable|invalid-key|unavailable-id|invalid-id)$/.test(t||'')){
+      if(stage==='server' || stage==='wait') fail(M.srv); else srvLost=true;
+    }
+  });
+  iv=setInterval(()=>{
+    if(settled){ clearInterval(iv); return; }
+    const now=performance.now(), t=now-askT;
+    if(stage==='server'){ if(now-T0>15000) fail(M.srv); return; }
+    if(stage==='room' && answered()){ stage='ice'; say('部屋が見つかりました。接続しています…'); }
+    if(stage==='room' && t>8000){
+      if(srvLost) fail(M.srv);
+      else if(tries<2){ say('部屋 '+code+' からの応答を待っています…'); ask(); }
+      else fail(M.mute);
+    } else if(stage==='ice' && t>15000) iceFail();
+    if(!settled && now-T0>60000) fail(stage==='ice'?M.net:M.mute);
+  },500);
 }
 
 /* ---- 8128: build the stand-alone HTML file (PeerJS version) ---- */
@@ -25462,7 +25586,7 @@ function renderOnline(){
   $('onIdle').style.display=inR?'none':'';
   $('onIn').style.display=inR?'':'none';
   const code=$('onCode');
-  code.placeholder='1234'; code.maxLength=4; code.inputMode='numeric'; code.classList.remove('word');
+  code.placeholder='1234'; code.maxLength=24; code.inputMode='numeric'; code.classList.remove('word');
   $('onJoinT').textContent='番号で入る';
   $('onJoinP').textContent='';
   $('onJoin').textContent=NET.joining?'接続中…':'入る';
@@ -25532,7 +25656,18 @@ $('onName').addEventListener('input',()=>{
   if(NET.rn){ if(NET.role==='host'){ const h=NET.mem.find(m=>m.u==='h'); if(h){ h.n=NET.myName; netPublishLobby(); } } else netSetPresence({j:netMyJoin()}); }
 });
 $('onName').addEventListener('keydown',e=>e.stopPropagation());
-$('onCode').addEventListener('keydown',e=>{ e.stopPropagation(); if(e.key==='Enter') $('onJoin').click(); });
+$('onCode').addEventListener('keydown',e=>{ e.stopPropagation();
+  if(e.key==='Enter' && !e.isComposing && e.keyCode!==229){ e.preventDefault(); $('onJoin').click(); return; }
+  // the number pad with Num Lock off (many laptops start that way) sends End / arrows / Home: the box takes the digit anyway
+  if(/^Numpad[0-9]$/.test(e.code||'') && !/^[0-9]$/.test(e.key||'') && !e.ctrlKey && !e.metaKey && !e.altKey && !e.isComposing){
+    e.preventDefault(); const c=$('onCode'), d=e.code.slice(-1);
+    try{ c.setRangeText(d,c.selectionStart,c.selectionEnd,'end'); }catch(x){ c.value+=d; }
+    c.dispatchEvent(new Event('input'));
+  }
+});
+$('onCode').addEventListener('keyup',e=>e.stopPropagation());
+$('onCode').addEventListener('input',e=>{ if(!e.isComposing) netCodeTidy(); });
+$('onCode').addEventListener('compositionend',()=>setTimeout(netCodeTidy,0));
 $('onCode').addEventListener('input',()=>{ $('onErr').textContent=''; });
 $('onMake').addEventListener('click',()=>{
   Audio3D.init(); Audio3D.ui(700);
@@ -25542,8 +25677,8 @@ $('onMake').addEventListener('click',()=>{
   enterRoom(String(Math.floor(1000+Math.random()*9000)),'host');
 });
 $('onJoin').addEventListener('click',()=>{
-  Audio3D.init(); Audio3D.ui(700);
-  const c=$('onCode').value.replace(/[０-９]/g,x=>String.fromCharCode(x.charCodeAt(0)-65248)).replace(/[^0-9]/g,'');
+  try{ Audio3D.init(); Audio3D.ui(700); }catch(e){}
+  const c=netRoomCode($('onCode').value);
   if(c==='8128'){ $('onCode').value=''; netDownload(); return; }
   if(NETSA){ if(!/^\d{4}$/.test(c)){ $('onErr').textContent='4桁の部屋番号を入れてください。'; return; } peerJoin(c); return; }
   if(!/^\d{4}$/.test(c)){ $('onErr').textContent='4桁の部屋番号を入れてください。'; return; }
