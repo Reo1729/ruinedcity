@@ -39328,7 +39328,7 @@ function S(id,name,kw,tier,series,pat,c,o,d){
   SKIN_LIST.push({id,name,kind,w:kind==='weapon'?kw:kind==='all'?'*':undefined,tier,series,pat,c,
     g:o.g!=null?o.g:c[2], gi:o.gi||0, sp:o.sp!=null?o.sp:1, v:o.v||0, sc:o.sc||1,
     m:o.m||[0.35,0.45,0.82,0.34], e:o.e||[1,tier>=1?1:0], fx:o.fx||null, gv:o.gv!=null?o.gv:null,
-    src:o.src||{t:'shop'}, d:d||''});
+    src:o.src||{t:'shop'}, d:d||'', cc:o.cc||null});
 }
 /* ---------------- RCW-1 (ar) ---------------- */
 S('ar_gunmetal','砲金','ar',0,'base','solid',[0x4c5258,0x25282b,0x8a6a3c],{v:1,m:[0.78,0.36,0.88,0.3],e:[1,1]},'磨き上げた砲金。角にだけ、使い込んだ光が出る。');
@@ -39399,8 +39399,8 @@ S('ch_urban','市街迷彩','char',0,'base','camo',[0x737a82,0x50575e,0xa5abaf],
 S('ch_crimson','紅迷彩','char',0,'base','camo',[0x7c3c37,0x4c2c29,0xb2948b],{v:1},'赤錆色の電子迷彩。');
 S('ch_desert','砂塵迷彩','char',0,'base','camo',[0xaa936c,0x7e6745,0xd4c39d],{},'乾いた砂の色の装備。');
 S('ch_porcelain','白磁装甲','char',0,'base','solid',[0xddd9d1,0x2d2f31,0x3b609b],{m:[0.05,0.22,0.8,0.32],e:[1,2]},'白い装甲板に藍の縁。');
-S('ch_tetsukon','鉄紺','char',0,'base','solid',[0x31405e,0x22252a,0x9ba5af],{v:1,m:[0.55,0.4,0.85,0.3],e:[1,1]},'紺に焼いた鉄の装具。');
-S('ch_rubble','瓦礫の歩哨','char',0,'ruin','ruin',[0x6b6f67,0x7b4121,0xc6c0b2],{},'崩れた街で拾い集めた装備。');
+S('ch_tetsukon','鉄紺','char',0,'base','solid',[0x4d5b72,0x22252a,0x9ba5af],{v:1,m:[0.55,0.4,0.85,0.3],e:[1,1]},'紺に焼いた鉄の装具。');
+S('ch_rubble','瓦礫の歩哨','char',0,'ruin','ruin',[0x6a6450,0x7b4121,0xc6c0b2],{},'崩れた街で拾い集めた装備。');
 S('ch_cordon','封鎖線','char',1,'ruin','stripe',[0xd5a119,0x1d1d1e,0x1c1c1d],{m:[0.15,0.55,0.82,0.34],e:[1,1]},'封鎖線の黄と黒を背負う。');
 S('ch_jinbaori','紺青の陣羽織','char',1,'wagara','seigaiha',[0x23375b,0x2a2622,0xe7ddc3],{e:[1,2]},'青海波を染めた陣羽織。');
 S('ch_uroko','竜鱗','char',1,'wagara','scale',[0x2c4b3f,0x3b6b57,0xcaa54b],{m:[0.65,0.34,0.85,0.3],e:[1,2]},'翠の鱗を重ねた甲冑。');
@@ -39409,15 +39409,15 @@ S('ch_yozakura','夜桜','char',2,'wagara','sakura',[0x26203c,0x2a2530,0xf5bdd3]
 S('ch_tourouban','灯籠番','char',2,'lantern','lantern',[0xebd3a1,0x2a1712,0x7f1b13],{v:1,g:0xffb35c,gi:0.4,sp:1,src:{t:'story',ch:'3'}},'灯籠の番人。背の格子に灯がともる。');
 S('ch_hotaru','蛍守','char',2,'lantern','firefly',[0x223c35,0x1a2320,0xcfff7a],{g:0xd8ff6a,gi:0.65,sp:1,e:[1,2]},'夏の夜の見回り。装備に蛍がとまる。');
 S('ch_diver','深潜スーツ','char',2,'abyss','caustic',[0x164553,0x1e5969,0x90f5ff],{g:0x5fe6ff,gi:0.6,sp:1,e:[1,2]},'深海作業員の耐圧服。水の光が揺れる。');
-S('ch_sentinel','極北の哨兵','char',2,'polar','aurora',[0xd1dde5,0x5effb9,0x90b1ff],{g:0x6fffc8,gi:0.55,sp:1,src:{t:'story',ch:'10'},e:[1,1]},'極地の見張り。外套にオーロラが映る。');
+S('ch_sentinel','極北の哨兵','char',2,'polar','aurora',[0x5d7385,0x5effb9,0x90b1ff],{g:0x6fffc8,gi:0.55,sp:1,src:{t:'story',ch:'10'},e:[1,1]},'極地の見張り。外套にオーロラが映る。');
 S('ch_navigator','星間航法士','char',3,'orbit','galaxy',[0x151d3b,0x7141c1,0x31a1e1],{g:0xffffff,gi:0.7,sp:1,e:[1,3],fx:{k:'kill',s:'stars'}},'星図を纏う航法士。倒した相手は星屑になる。');
 S('ch_dreamwalker','夢渡り','char',2,'dream','dream',[0xe3ddf3,0x34333c,0xffffff],{g:0xf0d0ff,gi:0.3,sp:1,src:{t:'story',ch:'12'},e:[1,2]},'夢と夢のあいだを渡る者の装い。');
-S('ch_runner','ネオン走者','char',2,'neon','neon',[0x23273b,0x17181e,0x40f1ff],{g:0x40f1ff,gi:0.8,sp:1,e:[1,3]},'光る縁取りの走者。');
-S('ch_ghost','回路の亡霊','char',3,'neon','circuit',[0x11312f,0xd1a949,0x4dffd9],{g:0x4dffd9,gi:0.8,sp:1,e:[1,3],fx:{k:'kill',s:'data'}},'回路に宿った亡霊。倒した相手は光の粒に分解される。');
-S('ch_kintsugi','金継ぎの鎧','char',2,'craft','kintsugi',[0x243147,0x1a1c1f,0xdcab3d],{v:1,g:0xffcf6a,gi:0.4,sp:1,m:[0.05,0.16,0.82,0.3]},'割れた装甲を金で継いだ。');
+S('ch_runner','ネオン走者','char',2,'neon','neon',[0x2b2433,0x17141c,0xff48d8],{g:0xff48d8,gi:0.8,sp:1,e:[1,3]},'夜の街を駆ける走者。バイザーと鉢金に桃色の光。');
+S('ch_ghost','回路の亡霊','char',3,'neon','circuit',[0x16201d,0xd1a949,0x4dffd9],{g:0x4dffd9,gi:0.8,sp:1,e:[1,3],fx:{k:'kill',s:'data'}},'回路に宿った亡霊。倒した相手は光の粒に分解される。');
+S('ch_kintsugi','金継ぎの鎧','char',2,'craft','kintsugi',[0x1f1c1e,0x1a1c1f,0xdcab3d],{v:1,g:0xffcf6a,gi:0.4,sp:1,m:[0.05,0.16,0.82,0.3]},'割れた装甲を金で継いだ。');
 S('ch_crystal','結晶の騎士','char',2,'crystal','crystal',[0x6b3b97,0xc59be9,0xf3e2ff],{g:0xe2b8ff,gi:0.55,sp:1,e:[1,2]},'紫水晶の装甲。');
-S('ch_hikeshi','火消し','char',2,'flame','flame',[0x3a2f2b,0xff5b1b,0xffd04b],{gi:0.6,sp:1,e:[1,1]},'炎をくぐる火消しの半纏。');
-S('ch_raimei','雷鳴','char',3,'thunder','lightning',[0x2b3447,0x1c212b,0xb9ddff],{g:0xbfe4ff,gi:1,sp:1.1,src:{t:'ach',k:'wins',n:100},e:[1,3],fx:{k:'kill',s:'bolt'}},'雷を背負う者。勝ち続けた証。');
+S('ch_hikeshi','火消し','char',2,'flame','flame',[0x1f2a44,0xff5b1b,0xffd04b],{gi:0.6,sp:1,e:[1,1]},'炎をくぐる火消しの半纏。');
+S('ch_raimei','雷鳴','char',3,'thunder','lightning',[0x26272b,0x1c1d21,0xffe36a],{g:0xfff09a,gi:1,sp:1.1,src:{t:'ach',k:'wins',n:100},e:[1,3],fx:{k:'kill',s:'bolt'}},'雷を背負う者。勝ち続けた証。');
 S('ch_void','虚無の影','char',3,'null','void',[0x2a2a30,0x3e0e13,0xff2b3b],{g:0xff2236,gi:0.8,sp:1,m:[0.5,0.22,0.85,0.25],src:{t:'ach',k:'uraWins',n:1},e:[1,3],fx:{k:'kill',s:'void'}},'Ω-NULL を退けた者だけが着られる、黒と赤の影。');
 S('ch_hazard2','警告色','char',0,'ruin','grad',[0x3a3d42,0x24262a,0xd8a21a],{v:0,e:[1,2]},'灰から黄へ。現場作業員の装具。');
 /* ---------------- 灯の道: the level rewards (lv05 .. lv100). Weapon ones fit every weapon. ---------------- */
@@ -39429,19 +39429,19 @@ S('lv20','篝','char',1,'path','hex',[0x3b3431,0x262321,0xd28b3b],{m:[0.3,0.45,0
 S('lv25','行灯','*',1,'path','lantern',[0xe9d9b1,0x2a1a12,0x4b2d1b],{src:LV(25)},'和紙を張った行灯の格子。');
 S('lv30','提灯行列','char',1,'path','lantern',[0xc53b23,0x231a16,0x241b17],{src:LV(30),e:[1,1]},'祭りの夜の提灯。赤い紙と黒い骨。');
 S('lv35','灯台守','*',1,'path','stripe',[0xebe8e2,0x25272a,0xb5281f],{m:[0.1,0.32,0.85,0.3],e:[1,2],src:LV(35)},'岬の灯台の、白と赤の帯。');
-S('lv40','蛍火','char',2,'path','firefly',[0x25392f,0x1b231f,0xd4ff70],{g:0xd4ff70,gi:0.7,sp:1,e:[1,2],src:LV(40)},'蛍がまとわりつく外套。');
+S('lv40','蛍火','char',2,'path','firefly',[0x3e2c20,0x241a13,0xffc45e],{g:0xffc45e,gi:0.7,sp:1,e:[1,2],src:LV(40)},'蛍がまとわりつく外套。');
 S('lv45','漁火','*',2,'path','caustic',[0x11293b,0x1d4b5d,0xffd07b],{g:0xffc46a,gi:0.6,sp:0.8,e:[0.8,2],src:LV(45)},'夜の海に揺れる、漁り火の金色。');
 S('lv50','狐火','char',2,'path','flame',[0xe6e1da,0x3a7cff,0xc0e7ff],{v:1,gi:0.6,sp:1,e:[1,2],m:[0.06,0.22,0.8,0.3],src:LV(50)},'白い装束に、青い狐火が灯る。');
-S('lv55','送り火','char',2,'path','kintsugi',[0x2c2422,0x1d1a19,0xff9b3b],{v:1,g:0xff9b3b,gi:0.55,sp:1,src:LV(55)},'送り火の熾が、装甲の継ぎ目に残っている。');
+S('lv55','送り火','char',2,'path','kintsugi',[0x5a5c60,0x2a2b2e,0xff9b3b],{v:1,g:0xff9b3b,gi:0.55,sp:1,src:LV(55)},'送り火の熾が、装甲の継ぎ目に残っている。');
 S('lv60','不知火','*',2,'path','seigaiha',[0x14263f,0x1b1d22,0xffb35b],{v:1,g:0xffa040,gi:0.6,sp:1,e:[0.8,2],src:LV(60)},'沖の波間に灯る、正体の知れない火。');
-S('lv65','天灯','char',3,'path','lantern',[0xf1daa9,0x2a1810,0x7b2b17],{v:1,g:0xffb050,gi:0.5,sp:1,e:[1,2],fx:{k:'kill',s:'lantern'},src:LV(65)},'空へ放つ灯籠。倒した相手は灯になって昇っていく。');
+S('lv65','天灯','char',3,'path','dream',[0x28314d,0x2a1810,0xffb050],{v:1,g:0xffb050,gi:0.5,sp:1,e:[1,2],fx:{k:'kill',s:'lantern'},src:LV(65)},'夜空へ昇る灯籠の群れ。倒した相手は灯になって昇っていく。');
 S('lv70','鬼火','*',3,'path','flame',[0x1e2531,0x2fd7c9,0xd9fff7],{v:1,gi:0.9,sp:1.1,e:[0.8,3],fx:{k:'kill',s:'wisp'},src:LV(70)},'青白い鬼火が銃を這う。倒した相手から鬼火が抜け出す。');
 S('lv75','灯明','char',3,'path','filigree',[0x4b1517,0x221213,0xe1b151],{v:1,g:0xffcf70,gi:0.5,sp:1,m:[0.2,0.3,0.85,0.3],e:[1,2],fx:{k:'kill',s:'lantern'},src:LV(75)},'社の灯明。深紅に金の唐草が浮かぶ。');
 S('lv80','星火','*',3,'path','galaxy',[0x1b1121,0xff7b3b,0xffd17b],{g:0xffe0a0,gi:0.8,sp:1,e:[0.8,3],fx:{k:'reload',s:'stars'},src:LV(80)},'夜空に散った火の粉。弾を込めると星が流れる。');
 S('lv85','篝火の陣','char',3,'path','flame',[0x2f2725,0xff5d1c,0xffd24c],{gi:0.8,sp:1.1,e:[1,3],fx:{k:'kill',s:'ember'},src:LV(85)},'陣を照らす篝火。倒した相手は火の粉に変わる。');
 S('lv90','陽炎','*',3,'path','dream',[0xd9b66d,0x2c2620,0xfff0c8],{v:1,g:0xffd27a,gi:0.55,sp:1,m:[0.75,0.25,0.85,0.3],e:[0.8,2],fx:{k:'swap',s:'ember'},src:LV(90)},'熱で揺らぐ金色。持ち替えるたび、陽炎が立つ。');
-S('lv95','灯守','char',3,'path','ember',[0x2d2723,0xff7b2b,0xe8c16b],{gi:0.8,sp:1,e:[1,2],fx:{k:'kill',s:'tomo'},src:LV(95)},'灯を守る者。装甲の奥で熾が脈打つ。');
-S('lv100','灯火','all',3,'path','ember',[0x2b221d,0xff8b2b,0xf3d07b],{v:1,gi:1,sp:1,e:[1,3],fx:{k:['kill','reload','swap'],s:'tomo'},src:LV(100)},'灯の道の果て。消えない灯を、装備にも、すべての武器にも。撃破・装填・持ち替えのすべてに灯がともる。');
+S('lv95','灯守','char',3,'path','ember',[0x2c3542,0xff7b2b,0xe8c16b],{gi:0.8,sp:1,e:[1,2],fx:{k:'kill',s:'tomo'},src:LV(95)},'灯を守る者。装甲の奥で熾が脈打つ。');
+S('lv100','灯火','all',3,'path','ember',[0x2b221d,0xff8b2b,0xf3d07b],{cc:[0xe6dccb,0xff8b2b,0xf3d07b],v:1,gi:1,sp:1,e:[1,3],fx:{k:['kill','reload','swap'],s:'tomo'},src:LV(100)},'灯の道の果て。消えない灯を、装備にも、すべての武器にも。撃破・装填・持ち替えのすべてに灯がともる。');
 
 const SKINS={};
 SKIN_LIST.forEach(s=>{ s.patN=SKIN_PATS.indexOf(s.pat); SKINS[s.id]=s; });
@@ -39707,10 +39707,13 @@ void skShade(inout vec3 dc){
   vec2 uv=skUV();
   float ew=min(skE.x*skX.y,.3*min(vSkFace.z,vSkFace.w));
   float ed=min(min(vSkFace.x,vSkFace.z-vSkFace.x),min(vSkFace.y,vSkFace.w-vSkFace.y));
-  float e=(1.-smoothstep(ew*.55,ew+skW(ed)*.5,ed));
+  float e=skE.w>.5?0.:(1.-smoothstep(ew*.55,ew+skW(ed)*.5,ed));   // operators: no outlines on every box
   vec3 col; float mt=skM.x, rf=skM.y; vec3 ge=vec3(0.);
   if(abs(part-4.)<.1){ dc=mix(dc,skC3*.25,.3); return; }
   if(abs(part-10.)<.1){ dc=mix(dc,skC3*.35,.45); skGe=skGl*skP.w*.45; skMt=.6; skRf=.15; skMk=1.; return; }
+  // operator kit pieces: 11 metal trim, 12 a small lit part (visor, crest, lamp), 13 cloth
+  if(abs(part-11.)<.1){ dc=skC3*(.86+.14*skF(uv*5.)); skMt=.88; skRf=.3; skMk=1.; return; }
+  if(abs(part-12.)<.1){ float pu=.8+.2*sin(skT*2.2*skP.y+vSkP.y*4.); dc=mix(skC3,skGl,.65); skGe=skGl*(.16+skP.w*1.25)*pu; skMt=.15; skRf=.22; skMk=1.; return; }
   float role=abs(part-2.)<.1?1.:abs(part-3.)<.1?2.:0.;
   if(role>.5 && role<1.5){
     col=skC2*(.92+.12*skF(uv*6.)); mt=skM.z; rf=skM.w;
@@ -39718,16 +39721,17 @@ void skShade(inout vec3 dc){
     vec3 skc0=col; float skm0=mt, skr0=rf; skPat(uv,0.,ed,col,mt,rf,ge); col=mix(skc0,col*.55,.6); mt=skm0; rf=skr0; ge*=.5;
 #endif
   } else skPat(uv,role,ed,col,mt,rf,ge);
+  if(abs(part-13.)<.1){ dc=col; skGe=min(ge,vec3(1.))*.45; skMt=.02; skRf=.88; skMk=1.; return; }
   float em=skE.y; vec3 col0=col, ge0=ge;
   if(em>.5 && em<1.5){ col=mix(col,col*1.55+.035,e*.8); mt=mix(mt,.95,e); rf=mix(rf,.3,e); }
   else if(em>1.5 && em<2.5){ col=mix(col,skC3,e); mt=mix(mt,.9,e); rf=mix(rf,.28,e); }
   else if(em>2.5){ col=mix(col,skC3,e); ge+=skGl*skP.w*e*.85; }
   if(abs(part-6.)<.1){ // the team's clothes: the skin's pattern, drawn in the team's own hue (plus some of the skin's colour)
-    col=mix(col0,col,em>2.5?.55:.3); ge=mix(ge0,ge,.5);
+    // the skin's own colour, with a little of the team's hue; never darker than the standard clothes
     float Lt=max(skLum(dc),1e-3); vec3 th=dc/Lt; float Lc=skLum(col);
-    vec3 c=mix(th*Lc,col,.6*skE.z); float Lx=max(skLum(c),1e-4); c*=clamp(Lx,Lt*.62,Lt*2.1)/Lx;
-    dc=c; skGe=min(ge,vec3(1.25))*.55; return; }
-  dc=col; skGe=min(ge,vec3(1.25)); skMt=mt; skRf=rf; skMk=1.;
+    vec3 c=mix(col,th*Lc,.18); float Lx=max(skLum(c),1e-4); c*=clamp(Lx,Lt*.8,Lt*4.)/Lx;
+    dc=c; skGe=min(ge,vec3(1.25))*.35; skMt=min(mt,.35); skRf=max(rf,.55); skMk=1.; return; }
+  dc=col; skGe=min(ge,vec3(1.25))*(skE.w>.5?.6:1.); skMt=mt; skRf=rf; skMk=1.;
 #endif
 }
 `;
@@ -39824,13 +39828,14 @@ function skMat(sk,ctx,r,glove){
   m=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.84,metalness:.05});
   if(env){ m.envMap=env; m.envMapIntensity=ctx==='vm'?0.85:0.5; }
   const lin=h=>skLinHex(h==null?0:h);
+  const cc=sk?(ctx==='body'&&sk.cc?sk.cc:sk.c):null;
   const gl=sk?lin(sk.g):new THREE.Color(0);
   const gv=glove&&glove.gv!=null?lin(glove.gv):glove?lin(glove.c[1]):new THREE.Color(0);
   const U={skT:SKU.t, skAds:ctx==='vm'?SKU.ads:SKU.zero,
-    skC1:{value:lin(sk?sk.c[0]:0)}, skC2:{value:lin(sk?sk.c[1]:0)}, skC3:{value:lin(sk?sk.c[2]:0)}, skGl:{value:gl}, skGv:{value:gv},
+    skC1:{value:lin(sk?cc[0]:0)}, skC2:{value:lin(sk?cc[1]:0)}, skC3:{value:lin(sk?cc[2]:0)}, skGl:{value:gl}, skGv:{value:gv},
     skP:{value:new THREE.Vector4(sk?sk.sc:1, sk?sk.sp:1, sk?sk.v:0, sk?sk.gi:0)},
     skM:{value:new THREE.Vector4(...(sk?sk.m:[0,1,0,1]))},
-    skE:{value:new THREE.Vector4(sk?sk.e[0]:1, sk?sk.e[1]:0, 0.5, 0)},
+    skE:{value:new THREE.Vector4(sk?sk.e[0]:1, sk?sk.e[1]:0, 0.5, ctx==='body'?1:0)},
     skX:{value:new THREE.Vector4(C[0],C[1],C[2],glove?0.85:0)}};
   if(pat===18||pat===27) U.skTex={value:skScrollTex()};
   const fw=skFW(r);
@@ -39888,6 +39893,61 @@ function skEqOf(a){
     if(m&&m.equip){ if(!a.__skMeta||a.__skMeta.m!==m) a.__skMeta={m,eq:skClean(m.equip)}; return a.__skMeta.eq; } }
   return null;
 }
+/* ---------------- operator kits: thin pieces that give each look its own outline details ----------------
+   Every piece hugs the body: it stands out at most 0.05 from the soldier's own boxes, in any direction, and the hit
+   boxes are computed from the actor's position (never from meshes), so nothing here changes what can be hit.
+   [anchor, part (11 metal trim / 12 lit / 13 cloth / 8 armour), w, h, d, x, y, z, rotX] in the anchor's own space */
+const SK_KITP={
+  crest:[['head',11,.04,.04,.26,0,.20,0]],
+  visor:[['head',12,.28,.09,.03,0,-.01,.165]],
+  ears:[['head',11,.03,.10,.11,.165,.06,0],['head',11,.03,.10,.11,-.165,.06,0]],
+  antH:[['head',11,.02,.05,.02,.12,.205,-.08],['head',12,.03,.02,.03,.12,.22,-.08]],
+  mask:[['head',8,.22,.08,.03,0,-.08,.135]],
+  band:[['head',12,.31,.025,.32,0,.05,0]],
+  chest:[['torso',8,.40,.30,.03,0,1.44,.215],['torso',11,.40,.025,.035,0,1.595,.215]],
+  emblem:[['torso',12,.10,.10,.015,0,1.47,.2075]],
+  paul:[['armL',8,.24,.06,.24,0,.05,.03],['armL',11,.25,.015,.25,0,.015,.03],['armR',8,.24,.06,.24,0,.05,.03],['armR',11,.25,.015,.25,0,.015,.03]],
+  lantern:[['torso',12,.14,.18,.05,0,1.32,-.365],['torso',11,.17,.025,.055,0,1.42,-.365],['torso',11,.17,.025,.055,0,1.22,-.365]],
+  tanks:[['torso',11,.08,.24,.05,.09,1.30,-.365],['torso',11,.08,.24,.05,-.09,1.30,-.365],['torso',12,.03,.03,.01,.09,1.40,-.385],['torso',12,.03,.03,.01,-.09,1.40,-.385]],
+  antenna:[['torso',11,.02,.20,.02,.12,1.50,-.235],['torso',12,.03,.03,.03,.12,1.61,-.235]],
+  scarf:[['torso',13,.34,.06,.30,0,1.66,0]],
+  tail:[['torso',13,.10,.22,.02,.08,1.51,-.215]],
+  belt:[['torso',11,.60,.05,.42,0,1.15,0]],
+  waistF:[['legs',13,.28,.30,.02,0,.76,.18]],
+  waistB:[['legs',13,.32,.34,.02,0,.75,-.18]],
+  waistS:[['legs',13,.02,.28,.22,.27,.80,0],['legs',13,.02,.28,.22,-.27,.80,0]],
+  shin:[['kneeL',8,.20,.24,.02,0,-.26,.155],['kneeR',8,.20,.24,.02,0,-.26,.155]]
+};
+const SK_KITS={
+  ch_urban:'ears belt shin', ch_crimson:'mask belt waistB', ch_desert:'scarf tail ears', ch_porcelain:'chest paul visor',
+  ch_tetsukon:'crest chest belt', ch_rubble:'scarf mask waistB', ch_hazard2:'chest ears antenna', lv10:'scarf tail waistB waistS',
+  ch_cordon:'chest belt shin antH', ch_jinbaori:'paul waistF waistB waistS crest', ch_uroko:'paul chest waistF crest',
+  ch_damascus:'paul chest crest shin belt', lv20:'ears belt waistF paul', lv30:'lantern belt waistF scarf',
+  ch_yozakura:'scarf tail waistS waistB band', ch_tourouban:'lantern mask waistF paul', ch_hotaru:'antenna visor scarf tail',
+  ch_diver:'visor tanks ears chest', ch_sentinel:'scarf tail mask paul ears', ch_dreamwalker:'band scarf waistF waistB emblem',
+  ch_runner:'visor band shin antH', ch_kintsugi:'chest paul crest belt emblem', ch_crystal:'paul chest emblem crest shin',
+  ch_hikeshi:'waistS waistB mask crest belt', lv40:'visor scarf antenna shin', lv50:'mask crest waistF waistS band',
+  lv55:'lantern scarf tail waistB',
+  ch_navigator:'visor chest emblem tanks antenna paul', ch_ghost:'visor band emblem antenna shin belt',
+  ch_raimei:'crest paul antenna emblem shin waistB', ch_void:'visor mask chest emblem waistB paul',
+  lv65:'lantern paul crest emblem waistF', lv75:'chest emblem paul scarf waistS crest', lv85:'paul waistF waistS crest belt emblem',
+  lv95:'visor chest lantern paul shin emblem', lv100:'visor crest paul chest emblem lantern waistF waistS shin scarf'
+};
+function skKitClear(model){
+  if(!model.__skKit) return;
+  for(const m of model.__skKit){ if(m.parent) m.parent.remove(m); if(m.geometry) m.geometry.dispose(); }
+  model.__skKit=null; model.__skKitId='';
+}
+function skKitBuild(model,sk){
+  if(model.__skKitId===sk.id) return;
+  skKitClear(model);
+  const list=(SK_KITS[sk.id]||'').split(' ').filter(Boolean), chest=list.includes('chest'), by={};
+  for(const nm of list) for(const b of (SK_KITP[nm]||[])){ const q=b.slice(); if(nm==='emblem'&&chest) q[7]+=.03; (by[q[0]]=by[q[0]]||[]).push(q); }
+  model.__skKit=[]; model.__skKitId=sk.id;
+  for(const an in by){ const g=model[an]; if(!g||!g.add) continue; const gb=new GB(), roles=[];
+    for(const q of by[an]){ gb.add(0xffffff,q[2],q[3],q[4],q[5],q[6],q[7],q[8]||0); roles.push(q[1]); }
+    const m=gb.mesh(); skPrepGeo(m.geometry,'body',null,roles); m.userData.skKit=1; g.add(m); model.__skKit.push(m); }
+}
 /** dress one soldier model: gear by the operator skin, the gun in its hands by the weapon skin of wid */
 function skDress(model,eq,wid,r){
   if(!model||!model.root) return;
@@ -39897,6 +39957,7 @@ function skDress(model,eq,wid,r){
   let foreign=false;
   model.root.traverse(o=>{ if(o.isMesh&&o.material!==SOLDIER_MAT&&!(o.material&&o.material.userData&&o.material.userData.skin)&&!o.userData.uraVisor) foreign=true; });
   if(foreign){ model.__skK=k; return; }          // someone else's look (the secret boss): leave it
+  if(cs) skKitBuild(model,cs); else skKitClear(model);
   const gunMesh=model.gun&&model.gun.children.find(o=>o.isMesh);
   model.root.traverse(o=>{
     if(!o.isMesh||o.userData.uraVisor) return;
@@ -40479,7 +40540,7 @@ function skPose(m,s,cat,team){
 }
 function skFrame(m,cam,aspect,yaw,cat,thumb){
   cam.aspect=aspect; cam.fov=cat==='char'?30:26; cam.updateProjectionMatrix();
-  if(cat==='char'){ m.root.rotation.y=yaw; const d=thumb?3.95:4.45; cam.position.set(0,1.18,d); cam.lookAt(0,0.97,0); }
+  if(cat==='char'){ m.root.rotation.y=yaw; if(thumb){ cam.position.set(0.1,1.62,2.6); cam.lookAt(0,1.43,0); } else { cam.position.set(0,1.18,4.45); cam.lookAt(0,0.97,0); } }
   else { m.root.rotation.set(0.08,yaw+Math.PI/2,0); const d=m.h*(thumb?1.62:1.7)*Math.max(1,1.6/aspect); cam.position.set(0,d*0.2,d); cam.lookAt(0,0,0); }
 }
 function skViewLoop(now){
@@ -40496,7 +40557,7 @@ function skViewLoop(now){
     // one thumbnail a frame, drawn in the corner and copied out before the big view is drawn over it
     if(SKUI.q.length){ const key=SKUI.q.shift(); if(!SKUI.thumbs.has(key)){ const [id,cat]=key.split('|'); const s=id&&id!=='-'?SKINS[id]:null;
       const tw=Math.min(cv.width,192), th=Math.round(tw*10/16);
-      hideAll(); const m=skModel(cat,'A'); sc.add(m.root); skPose(m,s,cat,'A'); skFrame(m,cam,tw/th,cat==='char'?0.45:0.35,cat,true);
+      hideAll(); const m=skModel(cat,'A'); sc.add(m.root); skPose(m,s,cat,'A'); skFrame(m,cam,tw/th,cat==='char'?-0.5:0.35,cat,true);
       SKUI.fx.pts.visible=false; r.setScissorTest(true); r.setViewport(0,0,tw/pr,th/pr); r.setScissor(0,0,tw/pr,th/pr); r.clear(); r.render(sc,cam);
       r.setScissorTest(false); r.setViewport(0,0,W,H);
       const c2=document.createElement('canvas'); c2.width=tw; c2.height=th; const x2=c2.getContext('2d'), tc=s?SKIN_TIERS[s.tier].col:'#8a969c';
