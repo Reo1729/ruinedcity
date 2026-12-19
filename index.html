@@ -16819,8 +16819,11 @@ function mapNullKernel(){
   const M=NK_MAT, PI=Math.PI, anim=[];
   groundPlane(M.nkFloor); bounds(16);
   // both halves: (x,z) of team A's half and the same turned 180 degrees about the kernel
-  const B2=(x,y,z,w,h,d,m,rot)=>{ box(x,y,z,w,h,d,m,true,rot||0); box(-x,y,-z,w,h,d,m,true,rot||0); };
-  const D2=(m,x,y,z,w,h,d,ry,rx,rz)=>{ pushBox(m,x,y,z,w,h,d,ry||0,rx||0,rz||0,false); pushBox(m,-x,y,-z,w,h,d,ry||0,rx||0,rz||0,false); };
+  // v3: the east half (team B's: Ω-NULL's side) is its own ground - a maze of black racks round its boot bay (below). What the west
+  // half has there (the grove, the deck, the cold room, the forecourt) is built on the west side only
+  const MZ=(x,z)=>(x>8.5 && Math.abs(z)>16.5) || x>13.5;
+  const B2=(x,y,z,w,h,d,m,rot)=>{ box(x,y,z,w,h,d,m,true,rot||0); if(!MZ(-x,-z)) box(-x,y,-z,w,h,d,m,true,rot||0); };
+  const D2=(m,x,y,z,w,h,d,ry,rx,rz)=>{ pushBox(m,x,y,z,w,h,d,ry||0,rx||0,rz||0,false); if(!MZ(-x,-z)) pushBox(m,-x,y,-z,w,h,d,ry||0,rx||0,rz||0,false); };
   const both=f=>{ f(1); f(-1); };
   // ---------- the floor: tiles, a dim grid, the conduits that run into the kernel ----------
   for(let x=-44;x<=44;x+=8) for(let z=-28;z<=28;z+=8) if(((x+z)/8)%2===0) pushBox(M.nkTile,x,0.002,z,7.9,0.004,7.9,0,0,0,false);
@@ -16845,12 +16848,12 @@ function mapNullKernel(){
   B2(-29,0,0,1.2,5,16.8,M.nkMono);
   B2(-30.35,0,-8.0,1.5,5,0.8,M.nkMono); B2(-33.25,0,8.4,1.5,6,0.8,M.nkWall);   // the two ways out are set off: no lane runs across the forecourt
   both(s=>{ const X=v=>s*v;
-    pushBox(M.nkGlowC,X(-40.9),5.98,X(-7.99),13.8,0.05,0.03,0,0,0,false); pushBox(M.nkGlowC,X(-40.9),5.98,X(7.99),13.8,0.05,0.03,0,0,0,false);
-    pushBox(M.nkGlowC,X(-34.02),3,X(-8.4),0.03,6,0.05,0,0,0,false); pushBox(M.nkGlowC,X(-34.02),3,X(8.4),0.03,6,0.05,0,0,0,false);
+    if(s>0){ pushBox(M.nkGlowC,X(-40.9),5.98,X(-7.99),13.8,0.05,0.03,0,0,0,false); pushBox(M.nkGlowC,X(-40.9),5.98,X(7.99),13.8,0.05,0.03,0,0,0,false); }
+    if(s>0){ pushBox(M.nkGlowC,X(-34.02),3,X(-8.4),0.03,6,0.05,0,0,0,false); pushBox(M.nkGlowC,X(-34.02),3,X(8.4),0.03,6,0.05,0,0,0,false); }
     for(const r of [3.2,3.4]) for(let k=0;k<6;k++){ const a=k/6*PI*2+PI/6, a2=a+PI/3; const x0=-41+Math.cos(a)*r, z0=Math.sin(a)*r, x1=-41+Math.cos(a2)*r, z1=Math.sin(a2)*r;
       pushBox(M.nkGlowC,X((x0+x1)/2),0.008,X((z0+z1)/2),Math.hypot(x1-x0,z1-z0),0.006,0.06,Math.atan2(x1-x0,z1-z0)+PI/2,0,0,false); }
-    pushBox(M.nkGlowR,X(-28.38),4.6,0,0.03,0.06,16.2,0,0,0,false); pushBox(M.nkGlowR,X(-29.62),4.6,0,0.03,0.06,16.2,0,0,0,false);
-    pushBox(M.nkGlowR,X(-28.38),2.5,X(7.8),0.03,4.2,0.06,0,0,0,false); pushBox(M.nkGlowR,X(-28.38),2.5,X(-7.8),0.03,4.2,0.06,0,0,0,false);
+    if(s>0){ pushBox(M.nkGlowR,X(-28.38),4.6,0,0.03,0.06,16.2,0,0,0,false); pushBox(M.nkGlowR,X(-29.62),4.6,0,0.03,0.06,16.2,0,0,0,false); }
+    if(s>0){ pushBox(M.nkGlowR,X(-28.38),2.5,X(7.8),0.03,4.2,0.06,0,0,0,false); pushBox(M.nkGlowR,X(-28.38),2.5,X(-7.8),0.03,4.2,0.06,0,0,0,false); }
   });
   { const g=new THREE.PlaneGeometry(6,6), m=nk_sigil();
     for(const s of [1,-1]){ const p=new THREE.Mesh(g.clone(),m); p.position.set(s*(MAP.minx+0.04),5.2,0); p.rotation.y=s>0?PI/2:-PI/2; world.add(p); }
@@ -16873,7 +16876,7 @@ function mapNullKernel(){
   // set off the lattice on purpose: no lane runs straight through the grove
   for(const [gx,gz,h] of [[-28.9,-27.6,7],[-24.5,-27,7],[-17.5,-27.2,7],[-11.5,-24.5,6],[-28,-21.5,7],[-15.5,-20.5,7],[-28.8,-15.6,7],[-25,-15.5,7],[-19.5,-14.5,6.5]]){
     B2(gx,0,gz,2,h,2,M.nkMono);
-    both(s=>{ const x=s*gx, z=s*gz; pushBox(M.nkGlowR,x+1.005,h*0.45,z,0.02,h*0.7,0.07,0,0,0,false); pushBox(M.nkGlowR,x-1.005,h*0.45,z,0.02,h*0.7,0.07,0,0,0,false);
+    both(s=>{ const x=s*gx, z=s*gz; if(s<0 && MZ(x,z)) return; pushBox(M.nkGlowR,x+1.005,h*0.45,z,0.02,h*0.7,0.07,0,0,0,false); pushBox(M.nkGlowR,x-1.005,h*0.45,z,0.02,h*0.7,0.07,0,0,0,false);
       pushBox(M.nkGlowR,x,h*0.45,z+1.005,0.07,h*0.7,0.02,0,0,0,false); pushBox(M.nkGlowR,x,h*0.45,z-1.005,0.07,h*0.7,0.02,0,0,0,false); }); }
   B2(-21.5,0,-21.5,4.6,1.1,1.2,M.nkTrim,0.42);                       // a fallen monolith in the clearing: crouch cover
   B2(-40,0,-19.3,6,4,4,M.nkMono);                                  // the cooling block: against the cold room's front wall, it hides the room from its own doorway
@@ -16911,9 +16914,9 @@ function mapNullKernel(){
     B2((x0+x1)/2,0,(z0+z1)/2,x1-x0,DY,z1-z0,M.nkDeck);
     D2(M.nkGlowR,(x0+x1)/2,DY+0.004,z0+0.06,x1-x0,0.008,0.06); D2(M.nkGlowR,x1-0.06,DY+0.004,(z0+z1)/2,0.06,0.008,z1-z0);
     // the ramp (up the hull wall from the bay's south side), the north stairs, the east stairs
-    both(s=>ramp(s*(MAP.minx+1.75),s*8.8,s>0?0:PI,DY,9.2,3.5,M.nkDeck));
-    both(s=>nk_stair(s*-18,s*12.2,s>0?0:PI,10,0.3,0.58,2.4));
-    both(s=>nk_stair(s*-8.2,s*28.0,s>0?-PI/2:PI/2,10,0.3,0.58,2.4));
+    ramp(MAP.minx+1.75,8.8,0,DY,9.2,3.5,M.nkDeck);                 // (west only: the east half has no deck)
+    nk_stair(-18,12.2,0,10,0.3,0.58,2.4);
+    nk_stair(-8.2,28.0,-PI/2,10,0.3,0.58,2.4);
     // parapets (crouch-high, gaps at the three heads) and cover on the deck
     const P=(xa,xb,za,zb)=>B2((xa+xb)/2,DY,(za+zb)/2,xb-xa,1.05,zb-za,M.nkTrim);
     P(-44.1,-19.4,18,18.4); P(-16.6,-14,18,18.4); P(-14.4,-14,18.4,26.6); P(-14.4,-14,29.4,MAP.maxz);
@@ -16941,6 +16944,18 @@ function mapNullKernel(){
     B2(-45,DY,26.4,2.4,1.05,0.9,M.nkTrim); E(-45,DY+1.05,26.4,2.4,0.05);
     // one more waist-high wall in the yard in front of the hall
     B2(-19.5,0,-8.6,2.4,1.05,0.9,M.nkTrim); E(-19.5,1.05,-8.6,2.4,0.05); }
+  // ---------- v3: Ω-NULL's maze (the east half): racks 5 m tall on a 4.8 m grid, lanes 3.8 m wide that turn every few cells, eight
+  //            ways in from the middle (five of them a single doorway), three rooms with a front door, a back door and waist-high cover
+  //            at the back. Its boot bay is a room in the middle of it with three doorways. Walls: [x,z,w,d]; pillars where walls end ----------
+  { const H=5, PH=5.3, G=M.nkGlowR;
+    const MW=[[8.8,-30.9,1,1.8],[8.8,-24.6,1,6],[8.8,24.6,1,6],[8.8,30.9,1,1.8],[13.6,-18.6,1,6],[13.6,-12,1,2.4],[13.6,-7.8,1,1.2],[13.6,7.8,1,1.2],[13.6,12,1,2.4],[13.6,18.6,1,6],[18.4,-24,1,4.8],[18.4,24.6,1,6],[18.4,30.9,1,1.8],[23.2,-29.1,1,5.4],[23.2,-2.4,1,38.4],[28,-19.2,1,4.8],[28,24.3,1,15],[32.8,-26.7,1,10.2],[32.8,-9,1,15.6],[32.8,9,1,15.6],[32.8,29.1,1,5.4],[37.6,17.4,1,1.2],[37.6,23.4,1,6],[42.4,-30.9,1,1.8],[42.4,-22.2,1,10.8],[11.2,-26.4,4.8,1],[25.6,-26.4,4.8,1],[16,-21.6,4.8,1],[30.4,-21.6,4.8,1],[42.7,-21.6,10.2,1],[11.2,-16.8,4.8,1],[20.8,-16.8,4.8,1],[32.8,-16.8,9.6,1],[16,-12,4.8,1],[25.6,-12,4.8,1],[37.6,-12,9.6,1],[20.8,-7.2,4.8,1],[33.4,-7.2,10.8,1],[44.5,-7.2,6.6,1],[16,-2.4,4.8,1],[25.6,-2.4,4.8,1],[25.6,2.4,14.4,1],[16,7.2,4.8,1],[25.6,7.2,4.8,1],[35.8,7.2,6,1],[44.5,7.2,6.6,1],[20.8,12,4.8,1],[37.6,12,9.6,1],[11.2,16.8,4.8,1],[20.8,16.8,4.8,1],[30.4,16.8,4.8,1],[40,16.8,4.8,1],[18.4,21.6,9.6,1],[30.4,21.6,4.8,1],[37.6,26.4,9.6,1],[14.1,-6.1,0.6,2.2],[14.1,6.1,0.6,2.2]];
+    const MP=[[8.8,-30],[8.8,-27.6],[8.8,-26.4],[8.8,-21.6],[8.8,-16.8],[8.8,16.8],[8.8,21.6],[8.8,27.6],[8.8,30],[13.6,-26.4],[13.6,-21.6],[13.6,-16.8],[13.6,-15.6],[13.6,-13.2],[13.6,-12],[13.6,-10.8],[13.6,-8.4],[13.6,-7.2],[13.6,-2.4],[13.6,7.2],[13.6,8.4],[13.6,10.8],[13.6,13.2],[13.6,15.6],[13.6,16.8],[13.6,21.6],[18.4,-26.4],[18.4,-21.6],[18.4,-16.8],[18.4,-12],[18.4,-7.2],[18.4,-2.4],[18.4,2.4],[18.4,7.2],[18.4,12],[18.4,16.8],[18.4,21.6],[18.4,27.6],[18.4,30],[23.2,-26.4],[23.2,-21.6],[23.2,-16.8],[23.2,-12],[23.2,-7.2],[23.2,-2.4],[23.2,7.2],[23.2,12],[23.2,16.8],[23.2,21.6],[28,-26.4],[28,-21.6],[28,-16.8],[28,-12],[28,-7.2],[28,-2.4],[28,7.2],[28,16.8],[28,21.6],[32.8,-21.6],[32.8,-16.8],[32.8,-12],[32.8,-1.2],[32.8,1.2],[32.8,2.4],[32.8,7.2],[32.8,12],[32.8,16.8],[32.8,21.6],[32.8,26.4],[37.6,-21.6],[37.6,-16.8],[37.6,16.8],[37.6,18],[37.6,20.4],[37.6,26.4],[38.8,-7.2],[38.8,7.2],[41.2,-7.2],[41.2,7.2],[42.4,-30],[42.4,-27.6],[42.4,-16.8],[42.4,-12],[42.4,12],[42.4,16.8],[42.4,26.4]];
+    for(const [x,z,w,d] of MW){ box(x,0,z,w,H,d,M.nkWall,true,0); const lx=w>d;
+      pushBox(G,x,H+0.004,z,lx?w:0.1,0.008,lx?0.1:d,0,0,0,false);
+      for(const sd of [-1,1]) pushBox(M.nkGlowGrid,x+(lx?0:sd*(w/2+0.012)),3.6,z+(lx?sd*(d/2+0.012):0),lx?w:0.02,0.06,lx?0.02:d,0,0,0,false); }
+    for(const [x,z] of MP){ box(x,0,z,1.2,PH,1.2,M.nkMono,true,0); pushBox(M.nkGlowPulse,x,PH+0.005,z,0.5,0.01,0.5,0,0,0,false); }
+    const CV=[[38.6,-26,2.4,0.9],[22.4,25.8,2.4,0.9],[43.2,20.6,2.4,0.9]];
+    for(const [x,z,w,d] of CV){ box(x,0,z,w,1.05,d,M.nkTrim,true,0); pushBox(G,x,1.055,z,w,0.01,0.05,0,0,0,false); } }
   // ---------- lights: a cold lamp in each bay, the kernel's red heart (they breathe) ----------
   const LK=new THREE.PointLight(0xff2a3a,1.0,42,1.5); LK.position.set(0,7,0); world.add(LK);
   const LA=[];
@@ -16957,12 +16972,12 @@ function mapNullKernel(){
   for(let i=0;i<6;i++){ const z=(i-2.5)*2.4, x=-42+(i%2)*2.4; SPAWN.A.push(new V3(x,0,z)); SPAWN.B.push(new V3(-x,0,-z)); }
   MAPVIEWS=[[[-40,34,26],[0,0,0]],[[-33,1.7,-30],[-18,2.5,-16]],[[-11,1.7,-3],[-2,2,-10]],[[-3.6,1.7,-25.6],[3,1.5,-18]],[[-45,4.7,29],[-15,3,20]],[[-32,1.7,-7],[-31,1.7,8]]];
   MAPZONES=[{n:'零の演算核',s:'演算核',x:0,z:0},{n:'西の起動槽',s:'西起動槽',x:-41,z:0},{n:'東の起動槽',s:'東起動槽',x:41,z:0},
-    {n:'西の前庭',s:'西前庭',x:-31.6,z:0},{n:'東の前庭',s:'東前庭',x:31.6,z:0},{n:'西の中庭',s:'西中庭',x:-19,z:0},{n:'東の中庭',s:'東中庭',x:19,z:0},
-    {n:'北西の演算柱の林',s:'北西の林',x:-22,z:-22},{n:'南東の演算柱の林',s:'南東の林',x:22,z:22},
+    {n:'西の前庭',s:'西前庭',x:-31.6,z:0},{n:'東の回路・中',s:'東回路',x:30.4,z:0},{n:'西の中庭',s:'西中庭',x:-19,z:0},{n:'東の中庭',s:'東中庭',x:19,z:0},
+    {n:'北西の演算柱の林',s:'北西の林',x:-22,z:-22},{n:'南東の回路',s:'南東回路',x:20.8,z:24},
     {n:'北の封印室',s:'北封印室',x:0,z:-22},{n:'南の封印室',s:'南封印室',x:0,z:22},{n:'北の回廊',s:'北回廊',x:0,z:-29.5},{n:'南の回廊',s:'南回廊',x:0,z:29.5},
-    {n:'南西の観測デッキ',s:'南西デッキ',x:-30,z:25,y:3},{n:'北東の観測デッキ',s:'北東デッキ',x:30,z:-25,y:3},{n:'南西デッキの下',s:'デッキ下西',x:-30,z:12},{n:'北東デッキの下',s:'デッキ下東',x:30,z:-12},
+    {n:'南西の観測デッキ',s:'南西デッキ',x:-30,z:25,y:3},{n:'北東の回路',s:'北東回路',x:25.6,z:-24},{n:'南西デッキの下',s:'デッキ下西',x:-30,z:12},{n:'東の回路・北',s:'回路北',x:30.4,z:-14.4},
     {n:'演算核の間・西',s:'核の西',x:-8,z:0},{n:'演算核の間・東',s:'核の東',x:8,z:0},{n:'演算核の間・北',s:'核の北',x:0,z:-8},{n:'演算核の間・南',s:'核の南',x:0,z:8},
-    {n:'西の冷却塊',s:'冷却塊西',x:-40,z:-20},{n:'東の冷却塊',s:'冷却塊東',x:40,z:20}];
+    {n:'西の冷却塊',s:'冷却塊西',x:-40,z:-20},{n:'南東の小部屋',s:'南東小部屋',x:42.4,z:21.6},{n:'北東の小部屋',s:'北東小部屋',x:37.6,z:-26.4}];
 }
 const NK_ATMO={sky:0x050206,fogC:0x10040a,fogN:22,fogF:125,sun:0x8a7aa8,sunI:0.55,hSky:0x7a6c96,hGnd:0x2a0a10,hI:1.65};
 /** the hidden stage's slot in MAPS (it sits right before the firing range) */
@@ -33694,7 +33709,8 @@ function uraUpdate(dt){
           let ns=0, blind=false, eyes=false;
           for(const h of H){ if(h.pos.distanceTo(n)<45 && uraSeesSpot(h,n,false)){ ns++;
             uraView(h,_uVe,_uVd); _uG.set(n.x,n.y+1.4,n.z); if(uraCosFrom(_uVe,_uVd,_uG)<0.5) blind=true; else eyes=true; } }   // looking elsewhere: it runs across now
-          if(ns>=2 || (eyes && U.next!=='rush') || (ns && (b.reloading>0 || b.swapT>0))) bad=n;   // and nothing in a line with the gun not ready      // two of you on one stretch: not even while you look away; the clock's run takes one line - the duel it came for
+          if(ns>=2 || (eyes && U.next!=='rush') || (ns && (b.reloading>0 || b.swapT>0))) bad=n;
+          else if(blind && U.next!=='rush' && H.some(h=>h.pos.distanceTo(n)<(URA.noBlind===undefined?30:URA.noBlind) && uraSeesSpot(h,n,false))) bad=n;   // and nothing in a line with the gun not ready      // two of you on one stretch: not even while you look away; the clock's run takes one line - the duel it came for
           else if(blind) U.blindX=true; }
         if(!bad && U.blindX){ U.blindX=false; uraStat('route:crossBlind'); U.runX=GAME.time+1.2; }
         if(bad){ uraStat('routeHeld'); U.heldGo={goal:U.goal.clone(),next:U.next,aim:U.aimPt,sneak:U.sneak}; U.waitAim=new THREE.Vector3(bad.x,bad.y+1.6,bad.z); U.st='wait'; U.T=rand(1.2,2.6); break; } }
