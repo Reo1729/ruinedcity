@@ -2,7 +2,7 @@
 
 `bgm/` フォルダの MP3 と、その出典・ライセンスです。
 ゲーム内では「設定 → BGMクレジット」に同じ内容が出ます（コードの `STAGE_BGM` 表から自動で作る）。
-取得日：2026-12-18。各曲は「ループ再生用に一部を切り出し、つなぎ目を約1秒クロスフェード、音量をそろえ（基本 -16 LUFS。ゲーム内の中域カット後に揃うよう、
+取得日：2026-12-18（極地の前線基地・夢見の回廊の曲は 2026-12-19）。各曲は「ループ再生用に一部を切り出し、つなぎ目を約1秒クロスフェード、音量をそろえ（基本 -16 LUFS。ゲーム内の中域カット後に揃うよう、
 巨人の家 -15、荒野の駅町 -14.7、低音が強く頭打ちが深くなる堀割の宿場町のみ -17）、44.1kHz ステレオ 128kbps の MP3 に変換」しています（＝改変あり。CC BY の「変更した旨の表示」）。
 
 ## ライセンスの確認方法
@@ -27,9 +27,9 @@
 | ORBITAL STATION 宇宙ステーション | orbital_station.mp3 | Space Fighter Loop | Kevin MacLeod | CC BY 4.0 | https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100672 | 22.00–92.74 | 70.7 s |
 | KARAKURI CASTLE 絡繰城 | karakuri_castle.mp3 | Blackmoor Ninjas (Battle Theme)（声なし版） | Matthew Pablo（http://www.matthewpablo.com） | CC BY 3.0 | https://opengameart.org/content/blackmoor-ninjas-battle-theme | 3.05–116.00 | 112.9 s |
 | CRUISE LINER 豪華客船 | cruise_liner.mp3 | Rollin at 5 | Kevin MacLeod | CC BY 4.0 | https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1400029 | 0.33–110.04 | 109.7 s |
-| SUMMIT OBSERVATORY 雪山の天文台（新） | summit_observatory.mp3 | Darkling | Kevin MacLeod | CC BY 4.0 | https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1700050 | 3.42–126.85 | 123.4 s |
-| MIDNIGHT FUNFAIR 真夜中の廃遊園地（新） | midnight_funfair.mp3 | Overriding Concern | Kevin MacLeod | CC BY 4.0 | https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100122 | 35.99–163.99 | 128.0 s |
+| POLAR OUTPOST 極地の前線基地（新） | polar_outpost.mp3 | The Complex | Kevin MacLeod | CC BY 4.0 | https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1300025 | 115.39–244.62 | 129.2 s |
 | FRONTIER JUNCTION 荒野の駅町（新） | frontier_junction.mp3 | Showdown（Battle の部分） | Eliot Corley（ChaosIsHarmony、OGA名 el-corleo） | CC BY 3.0 | https://opengameart.org/content/showdown | 2.19–60.99（Showdown - Battle.mp3）| 58.8 s |
+| LUCID HALLS 夢見の回廊（新） | lucid_halls.mp3 | Overcast | Kevin MacLeod | CC BY 4.0 | https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1200002 | 36.90–164.90 | 128.0 s |
 
 ライセンス本文：CC BY 4.0 https://creativecommons.org/licenses/by/4.0/ ／ CC BY 3.0 https://creativecommons.org/licenses/by/3.0/ ／ CC0 https://creativecommons.org/publicdomain/zero/1.0/
 
@@ -38,6 +38,12 @@
   一般的な表記「Music by Matthew Pablo (http://www.matthewpablo.com)」＋曲名＋CC BY 3.0 で載せています。
 - Showdown の帰属表記は曲ページの指示（Attribution Instructions: "Eliot Corley from ChaosIsHarmony"）どおりです。
 - CC0（Toy Soldiers）は表記不要ですが、載せています。
+- The Complex・Overcast も他の Kevin MacLeod の曲と同じく、公式ライセンスページのクレジット生成文（Creative Commons: By Attribution 4.0）を 2026-12-19 に再確認し、ISRC は公式カタログ（pieces.json）の値です。
+
+### 曲の選び方（新ステージ分）
+- **極地の前線基地**：南極の雪原に建つ鉄の基地で、屋内戦が中心。前の「雪山の天文台」で使っていた Darkling（弦と木管のオーケストラ）から、機械的な電子音と打楽器で進む暗めの曲 The Complex（作者の説明は「Mechanistic, electronic and organic」）に替えました。鉄の基地の無機質さと、孤立した基地の不穏さに合わせています。廃工場（In a Heartbeat。硬いインダストリアル・ダンス）とは別の手ざわりです。曲の盛り上がった後半を使い、途中に一度だけ音数が減る区間（約15秒）があります。
+- **夢見の回廊**（ドリームコア）：パステルの部屋・プール・空に浮かぶ目玉の「懐かしいのに少し落ち着かない」空気に、作者が「夢のような、水の中のようなディスコ。キックとスネアが普通のディスコから少しずれていて、午前3時のフロアから人がいなくなりそうな曲」と説明する Overcast を選びました。ずっと同じ強さで刻むビートとベースがあり、戦闘の勢いも保てます。
+- **荒野の駅町**：西部劇の町に作り直しても Showdown のままです。曲ページのタグが western / old west / showdown / Battle で、決闘の戦闘曲として作られています。ほかの西部劇の曲（下の次点）も、どれも使える長さが1分前後で Showdown と変わりません。
 
 ## 次点（取得済み・未使用。差し替え用）
 | ステージ | 次点 | 作者・ライセンス | 理由 |
@@ -53,9 +59,9 @@
 | ORBITAL STATION | Mesmerizing Galaxy（打楽器なし）| Kevin MacLeod | |
 | KARAKURI CASTLE | Revenge（TAD, CC BY 4.0, 和太鼓）| | |
 | CRUISE LINER | Hotrock / Private Eye（Kevin MacLeod）、Blue Chase（Matthew Pablo, CC BY 3.0）| | |
-| SUMMIT OBSERVATORY | Hitman（Kevin MacLeod。ループ点で拍が合う所が見つからず不採用）| | |
-| MIDNIGHT FUNFAIR | Waltz of the Carnies（Kevin MacLeod）、ring master（Bobjt, CC0。原盤が音割れ気味）| | |
-| FRONTIER JUNCTION | Western rock-metal song（ShggothSlave, CC0）、Neo Western / Smoking Gun（Kevin MacLeod）| | |
+| POLAR OUTPOST | Darkling（前に雪山の天文台で使用）／ Cephalopod・Club Diver（廃工場の曲と似た硬いインダストリアル系）／ Industrial Cinematic（途中に長い静かな区間）| Kevin MacLeod, CC BY 4.0 | |
+| FRONTIER JUNCTION | Western rock-metal song（ShggothSlave, CC0）、Neo Western / Smoking Gun（Kevin MacLeod）、Tequila Starter（Macro, CC BY 4.0, 65秒）、The Cowboy's Theme（Umplix, CC0, 使える部分が約55秒）| | |
+| LUCID HALLS | Unwritten Return（Kevin MacLeod。夢っぽく不穏だが 80 BPM で戦闘には勢いが弱い）、Old Mirrors（Tausdei, CC BY 4.0。逆再生の音が夢らしいが冒頭が静か）、Experimental Synth Beats（vandalorum, CC BY 4.0）、Free Surreal/Dream Music Pack（tricksntraps, CC0。低音ばかりで中高域が薄い）| | |
 
 ## 使わないと決めたもの
 - Modern Dojo Battle（quantumelle）：CC-BY-SA 3.0 のため不可。
@@ -63,6 +69,8 @@
 - Spaghetti Western Theme（linxiaoma）：既存の映画・ゲーム音楽の影響を明記しているため見送り。
 - Battle in the winter（jobromedia）：タグに既存ゲーム名があり、作風の模倣の可能性があるため見送り。
 - 既存曲の編曲（Hall of the Mountain King など）は選ばない。
+- Brain Dance（Kevin MacLeod）：曲の説明文が既存ゲームの世界観の用語で書かれているため見送り。
+- A Night on the Ice（Umplix）・Eyeless（Never Sleep）・Blueberries（Viktor Kraus）：タグや説明に既存ゲーム名があり、作風の模倣の可能性があるため見送り。
 - freepd.com はサイト閉鎖のため使えない。
 
 ## ステージを足すとき
