@@ -2102,7 +2102,7 @@ const Audio3D = (()=>{
     for(let i=0;i<len;i++) d[i]=Math.random()*2-1;
     ready=true;
   }
-  function resume(){ if(ctx&&ctx.state==='suspended') ctx.resume(); }
+  function resume(){ if(!ctx || (ctx.state!=='suspended' && ctx.state!=='interrupted')) return; try{ const p=ctx.resume(); if(p&&p.catch) p.catch(()=>{}); }catch(e){} }
 
   /* ===================== procedural battle BGM ===================== */
   let bgmGain=null, bgmTimer=null, bgmCurrent=null, bgmNextTime=0, bgmStep=0;
@@ -2483,31 +2483,49 @@ const Audio3D = (()=>{
     return {rms:+(10*Math.log10(sq/cnt)).toFixed(1), peak:+(20*Math.log10(pk)).toFixed(1), buf};
   }
   if(typeof window!=='undefined') window.__bgmTest=bgmRenderTest;
+  /* the music never stays silent by accident: a step that throws is skipped (it used to be retried every 25 ms for
+     ever - the sequencer stood still), a context the browser put to sleep is woken (once a second), and a bus that
+     sits far below its level for 3 s while a track is on and no change is under way is brought back up.
+     Silence that is meant (a section that rests, the 'end' of the hidden battle, a stop) never lowers the bus. */
+  let bgmLowT=0, bgmWakeT=0, bgmErr=0;
   function bgmTick(){
-    if(!bgmCurrent) return;
+    if(!bgmCurrent || ctx.startRendering) return;     // (an offline test render has borrowed ctx for a moment)
     const trk=bgmCurrent, spb=60/trk.bpm/4;
+    if(ctx.state!=='running' && ctx.state!=='closed' && performance.now()-bgmWakeT>1000){ bgmWakeT=performance.now(); resume(); }
     // if we fell far behind (throttled background tab), drop the backlog instead of
     // blasting every missed step at once - just resync cleanly to "now".
     if(bgmNextTime < ctx.currentTime-0.5) bgmNextTime = ctx.currentTime+0.02;
     while(bgmNextTime<ctx.currentTime+0.25){
-      trk.step(bgmStep,bgmNextTime);
+      try{ trk.step(bgmStep,bgmNextTime); }catch(e){ if(bgmErr++<3) console.error(e); }
       bgmNextTime+=spb; bgmStep++;
     }
+    const g=bgmGain.gain, want=trk.vol*bgmVolUser;
+    if(!bgmPend && g.value<want*0.4){ const n=performance.now();
+      if(!bgmLowT) bgmLowT=n;
+      else if(n-bgmLowT>3000){ bgmLowT=0; const t=ctx.currentTime; if(g.cancelAndHoldAtTime) g.cancelAndHoldAtTime(t); else g.cancelScheduledValues(t); g.setTargetAtTime(want,t,0.25); } }
+    else bgmLowT=0;
   }
-  let bgmStopSeq=0;
+  let bgmStopSeq=0, bgmPend=null;   // bgmPend: the track that is coming in (its fade-in has not begun yet)
   function bgmPlay(name){
     if(!ready) return; resume();
     const trk=BGM[name]; if(!trk) return;
-    if(bgmCurrent===trk) return;
+    if(bgmPend===trk) return;                    // already on its way in: asking again does not start the wait over
+    if(bgmCurrent===trk && !bgmPend) return;
     bgmStopSeq++;            // cancel any pending teardown from a previous stop
     bgmEnsure();
     const now=ctx.currentTime;
     bgmGain.gain.cancelScheduledValues(now);
     bgmGain.gain.setValueAtTime(bgmGain.gain.value,now);
+    if(bgmCurrent===trk){                        // a change to another track was under way: called off, this one comes back up
+      bgmPend=null; bgmLowT=0; bgmGain.gain.linearRampToValueAtTime(trk.vol*bgmVolUser,now+0.4);
+      if(!bgmTimer) bgmTimer=setInterval(bgmTick,25);
+      return; }
     bgmGain.gain.linearRampToValueAtTime(0.0001,now+0.45);
+    bgmPend=trk;
     const seq=bgmStopSeq;
     setTimeout(()=>{
       if(!ctx || seq!==bgmStopSeq) return;      // stopped (or another track asked for) while this one was coming in
+      bgmPend=null; bgmLowT=0;
       bgmFileOff(0); bgmCurrent=trk; bgmStep=0; bgmNextTime=ctx.currentTime+0.05;
       const t0=ctx.currentTime;
       bgmGain.gain.cancelScheduledValues(t0);
@@ -2517,6 +2535,7 @@ const Audio3D = (()=>{
     if(!bgmTimer) bgmTimer=setInterval(bgmTick,25);
   }
   function bgmStop(){
+    bgmPend=null;
     if(!bgmGain){ bgmCurrent=null; return; }
     const now=ctx.currentTime;
     bgmGain.gain.cancelScheduledValues(now);
@@ -2608,7 +2627,7 @@ const Audio3D = (()=>{
     bgmAt(name,step){
       if(!ready) return; resume();
       const trk=BGM[name]; if(!trk) return;
-      bgmStopSeq++; bgmEnsure(); bgmFileOff(0);
+      bgmStopSeq++; bgmPend=null; bgmLowT=0; bgmEnsure(); bgmFileOff(0);
       bgmCurrent=trk; bgmStep=Math.max(0,step|0); bgmNextTime=ctx.currentTime+0.04;
       const t0=ctx.currentTime;
       bgmGain.gain.cancelScheduledValues(t0); bgmGain.gain.setValueAtTime(0.0001,t0);
@@ -2647,6 +2666,12 @@ const Audio3D = (()=>{
 let _uiInputT=-1e9;
 for(const ev of ['pointerdown','mousedown','click','keydown','input','change','touchstart'])
   addEventListener(ev,e=>{ if(e.isTrusted) _uiInputT=performance.now(); },true);
+/* any real tap / click / key: the sound is made ready, or woken after the browser put it to sleep (a phone's call, a
+   locked screen) - the game's own context and the hidden battle's one. Nothing is played by it. A page entered by the
+   keyboard alone (the hidden battle's word) or a room joined by a guest has its sound ready from the first press. */
+for(const ev of ['pointerdown','keydown','touchend'])
+  addEventListener(ev,e=>{ if(!e.isTrusted) return; try{ Audio3D.init(); Audio3D.resume();
+    if(typeof URA!=='undefined' && URA.ac && (URA.ac.state==='suspended'||URA.ac.state==='interrupted')){ const p=URA.ac.resume(); if(p&&p.catch) p.catch(()=>{}); } }catch(err){} },true);
 (()=>{ const free={spat:1,setVolume:1,bgmPlay:1,bgmStop:1,bgmKick:1,bgmPreload:1,init:1,resume:1};
   for(const k of Object.keys(Audio3D)){
     const f=Audio3D[k]; if(typeof f!=='function' || free[k]) continue;
@@ -31104,7 +31129,7 @@ const URA_SFX={
   ctx(){ if(!URA.ac){ try{ URA.ac=new (window.AudioContext||window.webkitAudioContext)(); URA.out=URA.ac.createGain(); URA.out.gain.value=0.9;
       const comp=URA.ac.createDynamicsCompressor(); comp.threshold.value=-14; comp.ratio.value=4; URA.out.connect(comp); comp.connect(URA.ac.destination);
       const n=URA.ac.sampleRate*2, b=URA.ac.createBuffer(1,n,URA.ac.sampleRate), d=b.getChannelData(0); for(let i=0;i<n;i++) d[i]=Math.random()*2-1; URA.nb=b; }catch(e){ return null; } }
-    if(URA.ac.state==='suspended') URA.ac.resume(); return URA.ac; },
+    if(URA.ac.state==='suspended'||URA.ac.state==='interrupted'){ try{ const p=URA.ac.resume(); if(p&&p.catch) p.catch(()=>{}); }catch(e){} } return URA.ac; },
   vol(){ try{ return (typeof SET!=='undefined'&&SET.vol!==undefined)?SET.vol:1; }catch(e){ return 1; } },
   pan(node,p){ const ac=URA.ac; if(!p||!ac.createStereoPanner) return node; const s=ac.createStereoPanner(); s.pan.value=clamp(p,-1,1); node.connect(s); return s; },
   osc(type,f0,f1,dur,g,t,pan){ const ac=this.ctx(); if(!ac) return; t=t||ac.currentTime; const o=ac.createOscillator(), G=ac.createGain(); o.type=type; o.frequency.setValueAtTime(f0,t); if(f1) o.frequency.exponentialRampToValueAtTime(Math.max(20,f1),t+dur);
@@ -31311,7 +31336,7 @@ function uraDoom(team,off){ off=off||0;                       // off: seconds al
   uraScoreOff();
   const ac=URA_SFX.ctx(); if(ac){ try{ URA.score=uraScore(ac,URA.out,ac.currentTime+0.03-off,URA_SFX.vol()); }catch(e){}
     URA.scoreTO=setTimeout(uraScoreOff,Math.max(1,URA_DOOM+3.6-off)*1000); }       // its last tail has rung out: nothing is left connected
-  const t0=performance.now()+30-off*1000;
+  const t0=performance.now()+30-off*1000; C.doomAt=t0+URA_DOOM*1000;
   uraCamOff(); URA.cam={t0,ready:!!team,armed:false};                  // the camera is taken once the screen is black (see uraCamApply)
   C.at(URA_DOOM*1000,()=>{ uraMusic('intro'); try{ Audio3D.bgmPlay('ura'); }catch(e){} });
   const Q=s=>C.querySelector(s), bk=Q('.bk'), fl=Q('.fl'), tt=Q('.ttl');
@@ -31655,6 +31680,7 @@ function uraBegin(){
   C.addEventListener('pointerdown',enter); addEventListener('keydown',enter,true); URA.enter=enter;
 }
 function uraCineEnd(){ const C=URA.cine; if(!C) return; URA.cine=null; (URA.cineT||[]).forEach(clearTimeout); uraCamOff();
+  if(performance.now()<(C.doomAt||0)-60) uraScoreOff();      // cut before the hit (the host's word came first): the score stops with it
   C.style.transition='opacity .5s'; C.style.opacity=0; setTimeout(()=>C.remove(),550); }
 /* ---- the fight on the hidden stage feels wrong: a little darker, the edges closing in (heavier when it is near, has
    you in its sights, or you are hurt), grain, and the frame tearing now and then. Only while a hidden-stage round is on
@@ -31767,6 +31793,28 @@ function uraOff(){
 { const f=prepareMatch; prepareMatch=function(){ if(!URA.arming) uraOff(); return f.apply(this,arguments); }; }
 { const f=toMenu; toMenu=function(){ uraOff(); return f.apply(this,arguments); }; }
 { const f=currentBgmTrack; currentBgmTrack=function(){ if(URA.pre) return null; if(GAME.ura) return 'ura'; return f.apply(this,arguments); }; }
+/* the match's music is on whenever it should be. Its start used to hang on one moment only (the hidden battle: a timer
+   of the entrance at the hit; any match: startMatch), so whatever skipped that moment left a whole match without music -
+   a room's guest whose entrance was cut short by the host's word (it came in late), a sound that was not ready yet.
+   Twice a second: in a round (intro / prep / live / roundend / setbreak) that has had the wrong music (none; the hidden
+   battle: anything but 'ura', whose score follows URA_MUS) for 2 s on end, the match's track starts. A track that is
+   coming in counts as playing (bgmPlay does nothing then). Never during the entrance (its silence and its own sound),
+   the black before it, the replay, the result, the menu, the range or the battle royale. */
+let _bgmGuardT=0;
+function bgmGuard(){
+  try{
+    let want=null, now=null;
+    if(Audio3D.ready && !GAME.over && GAME.mode!=='br' && GAME.mode!=='range' && !(typeof REPLAY!=='undefined' && REPLAY.playing)
+       && /^(intro|prep|live|roundend|setbreak)$/.test(GAME.phase) && !URA.pre && !URA.cine && !URA.busy){
+      want=currentBgmTrack(); now=Audio3D.bgmNow();
+      if(GAME.ura && URA.ac && !document.hidden && (URA.ac.state==='suspended'||URA.ac.state==='interrupted')){ const p=URA.ac.resume(); if(p&&p.catch) p.catch(()=>{}); } }
+    const wrong=!!want && (GAME.ura ? !(now && now.n==='ura') : !now);
+    if(!wrong){ _bgmGuardT=0; return; }
+    const t=performance.now(); if(!_bgmGuardT){ _bgmGuardT=t; return; }
+    if(t-_bgmGuardT>=2000) Audio3D.bgmPlay(GAME.ura?'ura':want);
+  }catch(e){}
+}
+setInterval(bgmGuard,500);
 { const f=startRound; startRound=function(){ const r=f.apply(this,arguments); if(GAME.ura){ URA.roundT=0; const b=URA.bot; if(b){ b.U=null; b.weapon=WEAPONS.ar; b.mag=b.weapon.mag; b.reserve=b.weapon.reserve; b.ammoU={}; b.swapT=0; b.swapTo=null; b.reloading=0; b.hp=100; } } return r; }; }
 
 /* ---------------- Ω-NULL (v7.3) ----------------
