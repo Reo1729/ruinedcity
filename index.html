@@ -31722,7 +31722,7 @@ function uraSetup(){
   b.ura=true; b.name=URA_NAME; b.U=null; URA.bot=b;
   try{ const s={}; for(const k in (b.op.s||{})) s[k]=100; b.op=Object.assign({},b.op,{n:URA_NAME,tag:'LV100',s}); }catch(e){}
   try{ b.skill.hp=100; }catch(e){}
-  b.weapon=WEAPONS.ar; b.mag=b.weapon.mag; b.reserve=b.weapon.reserve; b.ammoU={}; b.hp=100;
+  b.weapon=WEAPONS.ar; b.mag=b.weapon.mag; b.reserve=b.weapon.reserve; b.ammoU={}; b.hp=100; b.swapT=0; b.swapTo=null; b.reloading=0; b.fireCd=0;
   uraSkin(b);
   try{ el.tmode.textContent='裏バトル · '+MAPS[GAME.stage].name; }catch(e){}
 }
@@ -32373,7 +32373,7 @@ function uraShootAt(b,T){ uraHeadPt(T,_uX); uraSnap(b,_uX); const d=uraReady(b)&
     not where the view has gone since */
 function uraNetAim(b,r){ if(b.uNetK>0){ b.uNetK--; r[3]=netR2(b.uShY); r[4]=netR2(b.uShP); } return r; }
 let U_fired=false;
-function uraReady(b){ return b.fireCd<=0 && b.mag>0 && b.reloading<=0 && b.swapT<=0; }
+function uraReady(b){ return !(b.fireCd>0) && b.mag>0 && !(b.reloading>0) && !(b.swapT>0); }   // (a clock never set reads as run down)
 function uraSnap(b,pt){ b.eyePos(_uY); const dx=pt.x-_uY.x, dy=pt.y-_uY.y, dz=pt.z-_uY.z; return uraLook(b,Math.atan2(dx,dz),Math.atan2(dy,Math.hypot(dx,dz))); }
 /** a direction from its eye that puts a round on T's head whatever the spread s throws it to: the centre ray and eight rays
     round the edge of the cone all meet that head before anything else (the player's own bullet trace); null if there is none */
@@ -33308,6 +33308,9 @@ function uraNetSetup(cfg){
   b.ura=true; b.name=URA_NAME; b.U=null; URA.bot=b;
   try{ const s={}; for(const k in (b.op.s||{})) s[k]=100; b.op=Object.assign({},b.op,{n:URA_NAME,tag:'LV100',s}); b.skill.hp=100; }catch(e){}
   b.weapon=WEAPONS.ar; b.mag=30; b.reserve=b.weapon.reserve; b.ammoU={}; b.hp=100;
+  // the room's first round was dealt (startRound) before this body was Ω-NULL, so the round-start reset never reached it: a CPU body
+  // has no swap clock at all (undefined), and with it uraReady() stayed false - round 1 without one shot, only running. Set it here
+  b.swapT=0; b.swapTo=null; b.reloading=0; b.fireCd=0;
   uraSkin(b); document.body.classList.add('uramode');
   try{ el.tmode.textContent='陬� · '+MAPS[GAME.stage].name; }catch(e){}
   // one timeline, decided by the host: it waits until every computer in the match has built the stage and is talking
