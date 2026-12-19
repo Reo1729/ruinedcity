@@ -24503,7 +24503,7 @@ const VS={active:false,t:0,dur:4.6,cutAt:0,
     $('vsListA').innerHTML=list(A); $('vsListB').innerHTML=list(B);
     $('vsStage').textContent=MAPS[GAME.stage].name;
     $('vsBar').style.width='0%';
-    $('vsplash').classList.add('on'); VS.active=true; VS.t=0;
+    $('vsplash').classList.add('on'); VS.active=true; VS.t=0; VS.w0=performance.now();
     hideBanner(); stageTitle(false);
     const ln=GAME.phase==='intro' && lineupStart();
     VS.dur=ln?LINEUP.dur:4.6;
@@ -34052,6 +34052,9 @@ function frame(now){
   const rawDt=dt;
   if(dt>0.06) dt=0.06;
   if(dt<0) dt=0;
+  // a room's hidden battle: the face-off card (and the line-up under it) and the host's countdowns keep to real time. They counted
+  // frames x min(dt,0.06), so a host whose page stalled for seconds held the whole room's face-off and countdown (guests wait for the host)
+  const uraRT=!!(GAME.ura && NET.match), rtDt=uraRT?clamp(rawDt,0,30):dt;
   GAME.time+=dt;
   if(SIGNFX.length) signTick(now);
   if(SMOKE.length) smokeTick(dt);
@@ -34126,12 +34129,13 @@ function frame(now){
     return;
   }
 
-  VS.tick(dt);
+  const vsDt=(uraRT && VS.active && VS.w0)?clamp((performance.now()-VS.w0)/1000-VS.t,0,30):dt;   // the card's clock: the time since it came up
+  VS.tick(vsDt);
   vrTick(dt);
   if(GAME.mode==='br'){ brFrame(dt); return; }
   // MAP INTRO: cinematic fly-over before round 1 (click / SPACE to skip)
   if(GAME.phase==='intro'){
-    if(VS.active && LINEUP.on) lineupTick(dt); else updateIntro(dt);   // the line-up first, then the fly-over
+    if(VS.active && LINEUP.on) lineupTick(vsDt); else updateIntro(dt);   // the line-up first, then the fly-over
     renderer.shadowMap.needsUpdate=true;
     FX.update(dt);
     renderer.render(scene,camera);
@@ -34142,7 +34146,7 @@ function frame(now){
   // phase timers (an online guest takes them from the host instead - see netGuestFlow)
   if(NET.match && NET.role==='guest'){ /* driven by the host */ }
   else if(GAME.phase==='prep'){
-    GAME.phaseT-=dt;
+    GAME.phaseT-=rtDt;
     if(GAME.phaseT<=0){ hideBanner(); goLive(); }
     else{
       const n=Math.ceil(GAME.phaseT);
@@ -34162,7 +34166,7 @@ function frame(now){
       if(GAME.timer<=0){ GAME.timer=0; endRound(timeoutWinner()); }
     }
   } else if(GAME.phase==='roundend'){
-    GAME.phaseT-=dt;
+    GAME.phaseT-=rtDt;
     if(GAME.phaseT<=0){
       hideBanner();
       // a set (= a normal match, or one point of the final) is first to GAME.target rounds.
