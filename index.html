@@ -17729,6 +17729,10 @@ function findPath(startPos,endPos,out){
    SOLDIER MODEL — every rigid part merged into a single mesh (7 draws/soldier)
    ===================================================================== */
 const SOLDIER_MAT = new THREE.MeshStandardMaterial({vertexColors:true, roughness:.84, metalness:.05});
+/** a body leaving the game for good: free its GPU buffers (each soldier has its own merged geometries); mats: also its own
+    materials (Ω-NULL's clones) - never the shared SOLDIER_MAT. Safe on a model that is drawn again: three.js re-uploads it. */
+function freeSoldier(m,mats){ try{ if(m&&m.root) m.root.traverse(o=>{ if(!o.isMesh) return; if(o.geometry) o.geometry.dispose();
+    if(mats && o.material && o.material!==SOLDIER_MAT && o.material.dispose) o.material.dispose(); }); }catch(e){} }
 const _sc = new THREE.Color();
 function GB(){ this.pos=[]; this.nrm=[]; this.col=[]; }
 GB.prototype.add=function(hex,w,h,d,x,y,z,rx,ry,rz){
@@ -20816,7 +20820,7 @@ class Player extends Actor{
     const saved=this.ammoState[id];
     this.mag = saved? saved.mag : this.weapon.mag;
     this.reserve = saved? saved.reserve : this.weapon.reserve;
-    if(this.vm) this.vmGroup.remove(this.vm.g);
+    if(this.vm){ this.vmGroup.remove(this.vm.g); freeSoldier({root:this.vm.g}); }
     this.vm=makeViewModel(this.weapon);
     this.vmGroup.add(this.vm.g);
   }
@@ -22251,7 +22255,7 @@ function roundTimeFor(){
 const RANGE_AMBIENT=[];
 function clearBots(){
   if(typeof DEMO!=='undefined' && DEMO.active) DEMO.stop(true);
-  for(const a of actors){ if(a!==player && a.model) scene.remove(a.model.root); }
+  for(const a of actors){ if(a!==player && a.model){ scene.remove(a.model.root); freeSoldier(a.model,a.ura); } }
   actors.length=0; actors.push(player);
   RANGE_AMBIENT.length=0;      // stale dummies must not survive into a real match
   if(typeof REPLAY!=='undefined' && REPLAY.clearGhosts) REPLAY.clearGhosts();
@@ -22419,7 +22423,7 @@ function startMatch(){
 /* ---------- firing range ---------- */
 function clearRangeAmbient(){
   for(const b of RANGE_AMBIENT){
-    scene.remove(b.model.root);
+    scene.remove(b.model.root); freeSoldier(b.model);
     b.isRangeDummy=false;        // any pending respawn timer for this bot becomes a no-op
     const i=actors.indexOf(b); if(i>=0) actors.splice(i,1);
   }
@@ -22467,7 +22471,7 @@ let sparBot=null;
 function toggleSpar(){
   if(GAME.mode!=='range') return;
   if(sparBot){
-    scene.remove(sparBot.model.root);
+    scene.remove(sparBot.model.root); freeSoldier(sparBot.model);
     const i=actors.indexOf(sparBot); if(i>=0) actors.splice(i,1);
     sparBot=null;
     pushNotice('スパーリング相手を撤収','');
@@ -24200,7 +24204,7 @@ function lineupEnd(quiet){
   const L=LINEUP;
   if(!L.on && !L.own.length && !L.list.length) return;
   if(L.fx){ try{ L.fx.off(); }catch(e){ console.error(e); } L.fx=null; }
-  for(const m of L.own) scene.remove(m.root);
+  for(const m of L.own){ scene.remove(m.root); freeSoldier(m); }
   L.own.length=0;
   for(const e of L.list){ const a=e.a; if(a.model===e.m){ const m=e.m; m.arms.rotation.x=0; m.head.rotation.y=0; m.torso.position.y=0;
       if(e.sv){ m.root.position.copy(e.sv.p); m.root.rotation.y=e.sv.ry; m.root.visible=e.sv.v; }
@@ -25480,7 +25484,7 @@ function netRemovePlayer(u,why){
   if(!a || a===player || a.gone) return;
   if(GAME.mode==='br' && a.alive) brKill(a,null,'left');
   a.gone=true; a.alive=false;
-  if(a.model) scene.remove(a.model.root);
+  if(a.model){ scene.remove(a.model.root); freeSoldier(a.model,a.ura); }
   const i=actors.indexOf(a); if(i>=0) actors.splice(i,1);
   for(const t of ['A','B']){ const k=ROSTER[t].indexOf(a); if(k>=0) ROSTER[t].splice(k,1); }
   rebuildTeams();
@@ -31791,6 +31795,83 @@ const URA_ZM=['\u0336','\u0337','\u0338','\u0335','\u0334','\u0321','\u0322','\u
 function uraZ(s,k){ k=k===undefined?0.6:k; let o=''; for(const c of String(s)){ o+=c; if(Math.random()<k) o+=URA_ZM[(Math.random()*URA_ZM.length)|0]; } return o; }
 const _uHd=new THREE.Vector3(), _uE=new THREE.Vector3(), _uF=new THREE.Vector3(), _uG=new THREE.Vector3(), _uVe=new THREE.Vector3(), _uVd=new THREE.Vector3(), _uX=new THREE.Vector3(), _uY=new THREE.Vector3();
 
+/* ---- one ray that answers "can it be seen and can a round get there" (eyeSees && shotClear; m: 1 the eye alone, 2 the round
+   alone, 3 both) exactly as those two answer it, in one walk over the stage's drawn surfaces instead of two - and the
+   surfaces that stopped the last rays are tried first: a body behind a wall is behind the same wall point after point ---- */
+/* what an eye makes out - the hiding test. A round stops at glass and an eye does not (the game's own eyes know that already);
+   and through a fence, a grate, a railing, a wire mesh, a cage, the holes of anything drawn cut-out, an eye still makes out a
+   shape, whatever a round may do there. Which drawn surface is which is read off its material (and its name) as the stage's
+   rays are laid down - any stage, the ones made later too: nothing here names a stage or a place. (A pane drawn see-through is
+   glass to an eye whatever its name; one drawn solid - a dark, mirrored window - hides what is behind it on the screen as well,
+   so it hides here too. Bars, rails and posts drawn as real thin parts let the eye through their gaps by themselves) */
+const URA_THRU=/fence|grate|grating|grille|lattice|chain|cage|railing|handrail|guardrail|mesh_|_mesh|wiremesh|net\b|louver|louvre|slat|bars\b/i;
+let _uK=null, _uKP=null;
+function uraThru(m,nm){ if(!m) return 0; const c=m._vrc|0; if(!c) return 0;
+  if(c===2) return 1;                                                   // glass, a window, a car's windows: drawn see-through
+  if(m.alphaTest>0 || m.alphaMap) return 1;                              // cut out: it has holes (a fence, a grate, leaves on a card)
+  if(m.transparent && (m.opacity<0.999 || m.map)) return 1;              // anything else drawn see-through
+  return URA_THRU.test(nm)?1:0; }
+function uraThruBuild(){ _uKP=VR.P; _uK=null; if(!VR.on||!VR.n) return; const K=new Uint8Array(VR.n);
+  const names=new Map(); for(const k in MAT){ const m=MAT[k]; if(m&&m.isMaterial) names.set(m,k); }
+  const nm=(m,o)=>(names.get(m)||m.name||'')+' '+(o.name||'')+' '+((o.parent&&o.parent.name)||'');
+  for(const w of VR.watch){ const o=w.o, mats=Array.isArray(o.material)?o.material:null;
+    if(!mats){ if(uraThru(o.material,nm(o.material,o))) K.fill(1,w.t0,w.t1); continue; }
+    const g=o.geometry, pa=g.attributes.position, idx=g.index, cnt=idx?idx.count:pa.count, reps=o.isInstancedMesh?o.count:1, kk=new Map(); let t=w.t0;
+    for(let r=0;r<reps && t<w.t1;r++) for(let i=0;i+2<cnt && t<w.t1;i+=3){ let mm=null; for(const gr of g.groups) if(i>=gr.start&&i<gr.start+gr.count){ mm=mats[gr.materialIndex]; break; }
+      if(!mm||!mm._vrc) continue; let k=kk.get(mm); if(k===undefined){ k=uraThru(mm,nm(mm,o)); kk.set(mm,k); } K[t++]=k; } }
+  _uK=K; let n=0; for(let t=0;t<K.length;t++) if(K[t]&&VR.C[t]!==2) n++; URA.thruN=n; }
+{ const f=vrBuild; vrBuild=function(){ const r=f.apply(this,arguments); try{ uraThruBuild(); }catch(e){ _uK=null; _uKP=VR.P; } return r; }; }
+const _uRc=new Int32Array(6).fill(-1); let _uRcP=null;
+function uraTriT(b,ox,oy,oz,dx,dy,dz){ const P=VR.P;
+  const e1x=P[b+3]-P[b],e1y=P[b+4]-P[b+1],e1z=P[b+5]-P[b+2], e2x=P[b+6]-P[b],e2y=P[b+7]-P[b+1],e2z=P[b+8]-P[b+2];
+  const qx=dy*e2z-dz*e2y, qy=dz*e2x-dx*e2z, qz=dx*e2y-dy*e2x;
+  const det=e1x*qx+e1y*qy+e1z*qz; if(det>-1e-10&&det<1e-10) return -1;
+  const inv=1/det, tx=ox-P[b], ty=oy-P[b+1], tz=oz-P[b+2];
+  const u=(tx*qx+ty*qy+tz*qz)*inv; if(u<0||u>1) return -1;
+  const rx=ty*e1z-tz*e1y, ry=tz*e1x-tx*e1z, rz=tx*e1y-ty*e1x;
+  const w=(dx*rx+dy*ry+dz*rz)*inv; if(w<0||u+w>1) return -1;
+  return (e2x*rx+e2y*ry+e2z*rz)*inv; }
+function uraVis(a,b,m){
+  if(m===undefined) m=3;
+  if(!VR.on) return m===4?eyeSees(a,b):((!(m&1)||eyeSees(a,b)) && (!(m&2)||shotClear(a,b)));
+  const ex=b.x-a.x, ey=b.y-a.y, ez=b.z-a.z, L=Math.hypot(ex,ey,ez); if(L<0.2) return true;
+  const dx=ex/L, dy=ey/L, dz=ez/L, ox=a.x, oy=a.y, oz=a.z, maxT=L-0.08, C=VR.C;
+  // from how far along the ray a surface of each kind stops it (solid: both; glass: the round; leaves and paper: the eye)
+  // (4: what an eye makes out - only what is drawn solid and whole stops it; glass and anything with holes in it do not)
+  const l1=(m&2)?0.05:0.12, l2=(m&2)?0.05:1e9, l3=(m&1)||m===4?0.12:1e9, K=m===4&&_uKP===VR.P?_uK:null;
+  if(_uRcP!==VR.P){ _uRcP=VR.P; _uRc.fill(-1); }
+  for(let k=0;k<6;k++){ const t=_uRc[k]; if(t<0) break; const c=C[t]; if(!c||(K&&K[t])) continue; const h=uraTriT(t*9,ox,oy,oz,dx,dy,dz);
+    if(h<maxT && h>=(c===1?l1:c===2?l2:l3)){ if(k){ _uRc[k]=_uRc[0]; _uRc[0]=t; } return false; } }
+  let tmin=(m&2)?0.05:0.12, tmax=maxT;
+  if(Math.abs(dx)<1e-12){ if(ox<VR.x0||ox>VR.x1) return true; } else { let t1=(VR.x0-ox)/dx, t2=(VR.x1-ox)/dx; if(t1>t2){ const q=t1; t1=t2; t2=q; } if(t1>tmin) tmin=t1; if(t2<tmax) tmax=t2; if(tmin>tmax) return true; }
+  if(Math.abs(dy)<1e-12){ if(oy<VR.y0||oy>VR.y1) return true; } else { let t1=(VR.y0-oy)/dy, t2=(VR.y1-oy)/dy; if(t1>t2){ const q=t1; t1=t2; t2=q; } if(t1>tmin) tmin=t1; if(t2<tmax) tmax=t2; if(tmin>tmax) return true; }
+  if(Math.abs(dz)<1e-12){ if(oz<VR.z0||oz>VR.z1) return true; } else { let t1=(VR.z0-oz)/dz, t2=(VR.z1-oz)/dz; if(t1>t2){ const q=t1; t1=t2; t2=q; } if(t1>tmin) tmin=t1; if(t2<tmax) tmax=t2; if(tmin>tmax) return true; }
+  const cs=VR.cs, nx=VR.nx, ny=VR.ny, nz=VR.nz, off=VR.off, lst=VR.lst, stamp=VR.stamp;
+  if(++VR.st>4e9){ stamp.fill(0); VR.st=1; } const st=VR.st;
+  const px=ox+dx*tmin-VR.x0, py=oy+dy*tmin-VR.y0, pz=oz+dz*tmin-VR.z0;
+  let ix=Math.min(nx-1,Math.max(0,Math.floor(px/cs))), iy=Math.min(ny-1,Math.max(0,Math.floor(py/cs))), iz=Math.min(nz-1,Math.max(0,Math.floor(pz/cs)));
+  const sx=dx>0?1:-1, sy=dy>0?1:-1, sz=dz>0?1:-1;
+  const tdx=Math.abs(dx)>1e-12?cs/Math.abs(dx):1e30, tdy=Math.abs(dy)>1e-12?cs/Math.abs(dy):1e30, tdz=Math.abs(dz)>1e-12?cs/Math.abs(dz):1e30;
+  let tmx=Math.abs(dx)>1e-12?tmin+((sx>0?(ix+1)*cs:ix*cs)-px)/dx:1e30;
+  let tmy=Math.abs(dy)>1e-12?tmin+((sy>0?(iy+1)*cs:iy*cs)-py)/dy:1e30;
+  let tmz=Math.abs(dz)>1e-12?tmin+((sz>0?(iz+1)*cs:iz*cs)-pz)/dz:1e30;
+  for(let guard=0;guard<4000;guard++){
+    const cell=(ix*ny+iy)*nz+iz;
+    for(let e=off[cell],e1=off[cell+1];e<e1;e++){
+      const t=lst[e]; if(stamp[t]===st) continue; stamp[t]=st;
+      const c=C[t]; if(!c||(K&&K[t])) continue;
+      const h=uraTriT(t*9,ox,oy,oz,dx,dy,dz);
+      if(h<maxT && h>=(c===1?l1:c===2?l2:l3)){ for(let k=5;k>0;k--) _uRc[k]=_uRc[k-1]; _uRc[0]=t; return false; }
+    }
+    const tn=Math.min(tmx,tmy,tmz);
+    if(maxT<=tn || tn>tmax) break;
+    if(tmx===tn){ ix+=sx; if(ix<0||ix>=nx) break; tmx+=tdx; }
+    else if(tmy===tn){ iy+=sy; if(iy<0||iy>=ny) break; tmy+=tdy; }
+    else { iz+=sz; if(iz<0||iz>=nz) break; tmz+=tdz; }
+  }
+  return true;
+}
+
 /* ---- who, where, what they see ---- */
 function uraHumans(b){ const o=[]; for(const a of actors){ if(a===b||a.team===b.team||!a.alive||a.spectator||a.gone||a.isRangeDummy) continue; o.push(a); } return o; }
 /** the world centre of a hit box (boxes are local to the body: cx/cz + a turn by rot) */
@@ -31816,31 +31897,101 @@ function uraAimT(b,h){ const e=uraBook(h), w=h.weapon||WEAPONS.ar;
   if(e.weak==='swap') busy=Math.max(busy,0.6-(GAME.time-(e.swT||GAME.time)));
   if(e.rounds===0 && e.weak!=='reload') busy=Math.max(busy,w.reload);
   uraView(h,_uVe,_uVd); const n=uraBodyPts(b.hitboxes(),_uVe); _uAc.length=0;
-  for(let i=0;i<n;i++) _uAc.push([uraCosFrom(_uVe,_uVd,_uBP[i]),i]); _uAc.sort((x,y)=>y[0]-x[0]);
-  for(const [c,i] of _uAc){ const p=_uBP[i]; if(eyeSees(_uVe,p)&&shotClear(_uVe,p)) return Math.max(busy,Math.acos(clamp(c,-1,1))/20); }
+  // the part nearest its crosshair first, then the next (no list built, no sort: the same order)
+  for(let i=0;i<n;i++){ _uAcC[i]=uraCosFrom(_uVe,_uVd,_uBP[i]); _uAcU[i]=0; }
+  for(let k=0;k<n;k++){ let bi=-1, bc=-9; for(let i=0;i<n;i++) if(!_uAcU[i] && _uAcC[i]>bc){ bc=_uAcC[i]; bi=i; } if(bi<0) break; _uAcU[bi]=1;
+    if(uraVis(_uVe,_uBP[bi])) return Math.max(busy,Math.acos(clamp(bc,-1,1))/20); }
   return 99; }
+const _uAcC=new Float64Array(64), _uAcU=new Uint8Array(64);
 /** how hard is h aiming at b: cosine of h's crosshair to b's chest/head (if h can see it), else -1 */
 function uraAimedBy(b,h){
   uraView(h,_uVe,_uVd); b.eyePos(_uG); _uG.y+=0.12;
-  let c=uraCosFrom(_uVe,_uVd,_uG); if(c>0.9 && eyeSees(_uVe,_uG)) return c;
-  b.chestPos(_uG); c=uraCosFrom(_uVe,_uVd,_uG); if(c>0.9 && eyeSees(_uVe,_uG)) return c;
+  let c=uraCosFrom(_uVe,_uVd,_uG); if(c>0.9 && uraVis(_uVe,_uG,1)) return c;
+  b.chestPos(_uG); c=uraCosFrom(_uVe,_uVd,_uG); if(c>0.9 && uraVis(_uVe,_uG,1)) return c;
   return -1;
 }
 /** could h see / shoot a body standing at p (whichever way h looks)? */
-function uraSeesSpot(h,p,cr){ uraEye(h,_uVe); const B=uraBoxesAt(p,cr); if(uraBoxesSeen(B,_uVe)) return true;
+function uraSeesSpot(h,p,cr){
+  // nobody moves inside a frame and a plan asks about the same spots again and again: each answer is worked out once a frame
+  if(_uSMt!==GAME.time){ _uSMt=GAME.time; _uSM.clear(); _uSMn=0; _uSMh.length=0; }
+  let hi=_uSMh.indexOf(h); if(hi<0 && _uSMh.length<15){ hi=_uSMh.length; _uSMh.push(h); }
+  let m=null, bit=0;
+  if(hi>=0){ bit=1<<(hi*2+(cr?1:0)); m=_uSM.get(p);
+    if(!m || m.x!==p.x || m.y!==p.y || m.z!==p.z){ m=_uSMp[_uSMn]||(_uSMp[_uSMn]={x:0,y:0,z:0,t:0,s:0}); _uSMn++; m.x=p.x; m.y=p.y; m.z=p.z; m.t=0; m.s=0; _uSM.set(p,m); }
+    else if(m.t&bit) return !!(m.s&bit); }
+  let r=false; uraEye(h,_uVe); const B=uraBoxesAt(p,cr); if(uraBoxesSeen(B,_uVe)) r=true;
   // half a second on: where its movement carries it (any of you can step out that far before it could react)
-  const e=URA.book&&URA.book.get(h); if(e && (Math.abs(e.vx||0)+Math.abs(e.vz||0))>1){ _uVe.x+=(e.vx||0)*0.5; _uVe.z+=(e.vz||0)*0.5; if(uraBoxesSeen(B,_uVe)) return true; }
-  return false; }
-function uraHidden(p,H,cr){ for(const h of H) if(uraSeesSpot(h,p,cr)) return false; return true; }
+  else { const e=URA.book&&URA.book.get(h); if(e && (Math.abs(e.vx||0)+Math.abs(e.vz||0))>1){ _uVe.x+=(e.vx||0)*0.5; _uVe.z+=(e.vz||0)*0.5; if(uraBoxesSeen(B,_uVe)) r=true; } }
+  if(m){ m.t|=bit; if(r) m.s|=bit; }
+  return r; }
+const _uSM=new Map(), _uSMp=[], _uSMh=[]; let _uSMt=-1, _uSMn=0, _uHsI=0;
+/** nobody of H could put a round on a body at p (the old test, kept for breaking a line under fire: there only rounds count) */
+function uraHiddenX(p,H,cr){ const n=H.length; if(_uHsI>=n) _uHsI=0; for(let k=0;k<n;k++){ const i=(k+_uHsI)%n; if(uraSeesSpot(H[i],p,cr)){ _uHsI=i; return false; } } return true; }
+/* ---- hiding: nothing of it shows. Not the hitboxes - what is drawn: crouched, the model drops its trunk 0.42 m and leans in, so
+   its helmet stays up to half a metre above its own eye (and the crouched hitbox) - an edge it cannot see over still shows its
+   head; and the rifle reaches a metre and a half ahead of it, to the muzzle. Both are read off the drawn model's own parts ---- */
+const _uVS=[0,1,2,3].map(()=>({minx:0,maxx:0,miny:0,maxy:0,minz:0,maxz:0})), _uGP=[0,1,2].map(()=>new THREE.Vector3()), _uCe=new THREE.Vector3(), _uCf=new THREE.Vector3(), _uCg=new THREE.Vector3();
+let _uFace=null;
+/** the drawn body standing (cr 0) or crouched (cr 1) at p, any way it faces */
+function uraShapeAt(p,cr){ const d=0.42*cr, w=0.16*cr, y=p.y, S=_uVS;
+  const set=(B,r,y0,y1)=>{ B.minx=p.x-r; B.maxx=p.x+r; B.minz=p.z-r; B.maxz=p.z+r; B.miny=y+y0; B.maxy=y+y1; };
+  set(S[0],0.18+w,1.66-d,2.02-d);              // head and helmet (leaning forward when low)
+  set(S[1],0.36+w*0.3,0.98-d,1.70-d);          // trunk, pack
+  set(S[2],0.31+w*0.6,0.02,1.00-d*0.8);        // legs (a knee forward when low)
+  set(S[3],0.46,1.08-d,1.62-d);                // arms and the gun's body, whichever way it faces
+  return S; }
+/** three points along the barrel (its end, the middle, the hands) for a body at (px,py,pz) facing yaw, sights pitched up by pitch,
+    crouched cr: the drawn model's chain (arms, gun, muzzle; the trunk dropped and leaning when low) */
+function uraGunPts(px,py,pz,yaw,pitch,cr){ const m=URA.bot&&URA.bot.model;
+  const Ay=m?m.arms.position.y:1.52, Az=m?m.arms.position.z:0, Gx=m?m.gun.position.x:-0.10, Gy=(m?m.gun.position.y:-0.30)+(m?m.muzzle.position.y:0.01), Gz=m?m.gun.position.z:0.30, L=(m?m.muzzle.position.z:1.24)+0.04;
+  const ca=Math.cos(pitch), sa=Math.sin(pitch), tt=cr*0.16, ct=Math.cos(tt), st=Math.sin(tt), cy=Math.cos(yaw), sy=Math.sin(yaw), dy=-0.42*cr;
+  for(let i=0;i<3;i++){ const z0=Gz+L*(i===0?1:i===1?0.72:0.42);
+    let y=Gy*ca+z0*sa+Ay, z=-Gy*sa+z0*ca+Az;                       // arms pitched with the sights, onto the trunk
+    const y2=y*ct-z*st+dy, z2=y*st+z*ct;                           // the trunk's lean and drop
+    _uGP[i].set(px+Gx*cy+z2*sy, py+y2, pz-Gx*sy+z2*cy); }
+  return _uGP; }
+/** does an eye at e make out anything of a body at p (crouched cr) facing yaw: the gun first (it reaches farthest), then the body */
+function uraShowsAt(p,cr,e,yaw,pitch){ const G=uraGunPts(p.x,p.y,p.z,yaw,pitch,cr);
+  for(let i=0;i<3;i++) if(uraVis(e,G[i],4)) return true;
+  const n=uraBodyPts(uraShapeAt(p,cr),e); for(let i=0;i<n;i++) if(uraVis(e,_uBP[i],4)) return true; return false; }
+const _uSS={M:new Map(),P:[],h:[],t:-1,n:0};
+/** could h make out a body at p (cr: crouched), now or half a second on - its gun held toward _uFace if set, else toward h (the worst
+    case: wherever it aims, the muzzle is what comes round a corner first) */
+function uraShowsSpot(h,p,cr){ const F=_uFace; let m=null, bit=0;
+  if(!F){ const S=_uSS; if(S.t!==GAME.time){ S.t=GAME.time; S.M.clear(); S.n=0; S.h.length=0; }
+    let hi=S.h.indexOf(h); if(hi<0 && S.h.length<15){ hi=S.h.length; S.h.push(h); }
+    if(hi>=0){ bit=1<<(hi*2+(cr?1:0)); m=S.M.get(p);
+      if(!m || m.x!==p.x || m.y!==p.y || m.z!==p.z){ m=S.P[S.n]||(S.P[S.n]={x:0,y:0,z:0,t:0,s:0}); S.n++; m.x=p.x; m.y=p.y; m.z=p.z; m.t=0; m.s=0; S.M.set(p,m); }
+      else if(m.t&bit) return !!(m.s&bit); } }
+  uraEye(h,_uCe); const c=cr?1:0, fx=F?F.x:_uCe.x, fy=F?F.y:_uCe.y, fz=F?F.z:_uCe.z, yaw=Math.atan2(fx-p.x,fz-p.z), pitch=Math.atan2(fy-(p.y+1.45-0.42*c),Math.hypot(fx-p.x,fz-p.z)||1);
+  let r=uraShowsAt(p,c,_uCe,yaw,pitch);
+  if(!r){ const e=URA.book&&URA.book.get(h); if(e && (Math.abs(e.vx||0)+Math.abs(e.vz||0))>1){ _uCe.x+=(e.vx||0)*0.5; _uCe.z+=(e.vz||0)*0.5; r=uraShowsAt(p,c,_uCe,yaw,pitch); } }
+  if(m){ m.t|=bit; if(r) m.s|=bit; }
+  return r; }
+/** nothing of a body at p (cr: crouched) shows to any of H: the one who made out the last spot asked about is asked first */
+function uraHidden(p,H,cr){ const n=H.length; if(_uHsI>=n) _uHsI=0; for(let k=0;k<n;k++){ const i=(k+_uHsI)%n; if(uraShowsSpot(H[i],p,cr)){ _uHsI=i; return false; } } return true; }
+/** as it stands now (its drawn body, its gun where it points): does h make out any of it - from h's eye now or where h will be in half a
+    second - while it has no line onto that eye itself (a line both ways is a fight, not a hiding place) */
+function uraShownTo(b,h){ const yaw=b.aimYaw, pitch=b.aimPitch||0, cr=b.crouch||0; b.eyePos(_uCf);
+  uraEye(h,_uCe); if(uraShowsAt(b.pos,cr,_uCe,yaw,pitch) && !uraVis(_uCf,_uCe,3)) return 1;
+  uraEyeAt(h,0.5,_uCe); if(uraShowsAt(b.pos,cr,_uCe,yaw,pitch) && !uraVis(_uCf,_uCe,3)) return 2;
+  return 0; }
+/** the nearest spot a short step away where nothing of it shows to anyone (gun toward F), crouched or not as cr says */
+function uraTuck(b,H,F,cr){ const p=b.pos, q=_uCf; let n=0; _uFace=F;
+  try{ for(const r of [0.45,0.8,1.2,1.7,2.3]) for(let k=0;k<12;k++){ const a=k/12*TAU+r*1.7; q.set(p.x+Math.sin(a)*r,p.y,p.z+Math.cos(a)*r);
+      if(!uraStandOk(q) || !b.bodyClear(p.x,p.z,q.x,q.z,0.36)) continue; if(++n>16) return null;
+      if(uraHidden(q,H,cr)) return q.clone(); } }
+  finally{ _uFace=null; }
+  return null; }
 /** a line from b's eye to h (head first, then chest): the point, or null */
-function uraLine(b,h,out){ b.eyePos(_uE); uraHeadPt(h,out); if(shotClear(_uE,out)&&eyeSees(_uE,out)) return out; uraBodyPt(h,out); if(shotClear(_uE,out)&&eyeSees(_uE,out)) return out; return null; }
+function uraLine(b,h,out){ b.eyePos(_uE); uraHeadPt(h,out); if(uraVis(_uE,out)) return out; uraBodyPt(h,out); if(uraVis(_uE,out)) return out; return null; }
 /** how soon h could bring a line onto spot p while T is being fought there: walk to where T stands (T sees p) or round to p */
 function uraSupT(h,T,p){ return Math.min(h.pos.distanceTo(T.pos),Math.max(0,h.pos.distanceTo(p)-6))/MOVE.sprint+0.35; }
 function uraSupMin(T,H,p){ let m=99; for(const h of H) if(h!==T) m=Math.min(m,uraSupT(h,T,p)); return m; }
 /** how much of a body at p (crouched scale c, facing f) the eye e could hit: the share of points on the player's own
     hitboxes (head, chest, arms, legs - Actor.prototype.hitboxes) with a clear line from e */
 const URA_EXPO=[[0,1.82,0],[0.13,1.8,0],[-0.13,1.8,0],[0,1.95,0],[0,1.35,0],[0.25,1.3,0],[-0.25,1.3,0],[0,1.05,0],[0.4,1.35,0.3],[-0.4,1.35,0.3],[0,0.55,0],[0.2,0.3,0],[-0.2,0.3,0]];
-function uraExpoAt(e,p,c,fx,fz){ let v=0; for(const q of URA_EXPO){ _uG.set(p.x+fz*q[0]+fx*q[2], p.y+q[1]*c, p.z-fx*q[0]+fz*q[2]); if(shotClear(e,_uG)) v++; } return v/URA_EXPO.length; }
+function uraExpoAt(e,p,c,fx,fz){ let v=0; for(const q of URA_EXPO){ _uG.set(p.x+fz*q[0]+fx*q[2], p.y+q[1]*c, p.z-fx*q[0]+fz*q[2]); if(uraVis(e,_uG,2)) v++; } return v/URA_EXPO.length; }
 /** the spots it has fought from lately: not shown again from the same edge (its enemies would pre-aim it) */
 function uraUsedPen(p){ let k=0; for(const u of (URA.used||[])) if(GAME.time-u.t<45 && Math.hypot(u.p.x-p.x,u.p.z-p.z)<3) k++; return k; }
 function uraUse(p){ const L=URA.used||(URA.used=[]); L.push({p:p.clone(),t:GAME.time}); if(L.length>8) L.shift(); }
@@ -31902,6 +32053,7 @@ function uraNodes(c,r0,r1,dy0,dy1){ const all=[]; navNear(c,r1,n=>{ const dx=n.p
 function uraShuffle(a,n){ for(let i=0;i<Math.min(n,a.length);i++){ const k=i+((Math.random()*(a.length-i))|0), t=a[k]; a[k]=a[i]; a[i]=t; } return a; }
 /** an angle on T: a peek spot P with a line to T's head, and a cover spot C next to it that nobody can see or shoot.
     opt: r:[min,max] distance, thin (prefer barely-open lines), behind (prefer T's back), from (avoid this bearing around T) */
+const _uO01=[0,1], _uO10=[1,0], _uLn=[0,0], _uBlk=[[0.55,0],[-0.55,0],[0,0.5],[0,-0.55]];
 function uraAngle(b,T,H,opt){
   opt=opt||{}; const R=opt.r||[8,32];
   uraHeadPt(T,_uHd); uraView(T,_uVe,_uVd); let fx=_uVd.x, fz=_uVd.z; const fl=Math.hypot(fx,fz)||1; fx/=fl; fz/=fl;
@@ -31913,33 +32065,43 @@ function uraAngle(b,T,H,opt){
     if(opt.behind && cosF>-0.1) continue;
     if(opt.from!==undefined){ let da=Math.abs(Math.atan2(dx,dz)-opt.from); if(da>Math.PI) da=TAU-da; if(da<1.1) continue; }
     tested++;
-    let cr=-1, ex0=9, ln=[0,0]; for(const c of (opt.thin&&Math.random()<0.5)?[1,0]:[0,1]){ _uE.set(p.x,p.y+(c?1.08:1.66),p.z); if(!(shotClear(_uE,_uHd)&&eyeSees(_uE,_uHd))) continue; ln[c]=1;
-      const dx2=_uE.x-_uHd.x, dz2=_uE.z-_uHd.z, L2=Math.hypot(dx2,dz2)||1, ex=uraExpoAt(_uHd,p,c?0.65:1,-dx2/L2,-dz2/L2); if(ex<ex0-0.01){ ex0=ex; cr=c; } if(!opt.thin && H.length<2) break; }
-    if(cr<0) continue;
-    // over a waist-high box: hidden crouched, the eye clears it standing - it rises into the shot (head first) and drops out
-    const rise=!!opt.thin && cr===0 && ln[0] && !ln[1] && (_uE.set(p.x,p.y+1.08,p.z),!shotClear(_uE,_uHd)) && (_uE.set(p.x,p.y+1.08,p.z),!eyeSees(_uE,_uHd));
+    // which stance has the line at all (a ray each)
+    const ord=(opt.thin&&Math.random()<0.5)?_uO10:_uO01, ln=_uLn; let cr=-1, ex0=9, nl=0; ln[0]=ln[1]=0;
+    for(let oi=0;oi<2;oi++){ const c=ord[oi]; _uE.set(p.x,p.y+(c?1.08:1.66),p.z); if(!uraVis(_uE,_uHd)) continue; ln[c]=1; nl++; if(!opt.thin && H.length<2) break; }
+    if(!nl) continue;
     if(opt.thin && Math.hypot(p.x-b.pos.x,p.z-b.pos.z)>22) continue;          // an edge near it: the long walk there is where it would be caught
     let s=Math.random()*0.6-Math.hypot(p.x-b.pos.x,p.z-b.pos.z)*(opt.thin?0.07:0.03);     // a far edge means a long walk through their lines
-    let others=0; for(const h of H){ if(h===T) continue; if(uraSeesSpot(h,p,cr)) others++; } s-=others*2.6;
     // several of you: one line only; nobody else may be able to bring one onto this spot before T is down and it is gone
-    let sup=99; if(H.length>1){ if(others>0 && !opt.any) continue; sup=uraSupMin(T,H,p); if(sup<URA_K.sup) s-=(URA_K.sup-sup)*2.5; }
+    let others=0, sup=99; if(H.length>1){ sup=uraSupMin(T,H,p); if(sup<URA_K.sup) s-=(URA_K.sup-sup)*2.5; }
     s-=uraUsedPen(p)*1.6;
-    if(ex0<9) s-=ex0*(opt.thin?6:1.5); if(rise) s+=1.2;
     s-=uraWepPen(opt.thin?'dmr':b.weapon.id,d)*0.04;                  // a fight at the range its gun is made for
-    if(p.y>T.pos.y+2.5 && !uraDownOk(n)) continue;
+    s+=(1-cosF)*0.5;                                          // off the way T is looking
+    // the most this spot can still come to (everything below only takes away, bar the edge's own bonuses): not in the running, not asked further
+    if(s+(opt.thin?((ln[0]&&!ln[1])?1.2:0)+2.8+clamp(p.y-T.pos.y,0,8)*0.2:0)<bs-1.5) continue;
+    // how much of it shows to T, each stance that has the line
+    for(let oi=0;oi<2;oi++){ const c=ord[oi]; if(!ln[c]) continue; _uE.set(p.x,p.y+(c?1.08:1.66),p.z);
+      const dx2=_uE.x-_uHd.x, dz2=_uE.z-_uHd.z, L2=Math.hypot(dx2,dz2)||1, ex=uraExpoAt(_uHd,p,c?0.65:1,-dx2/L2,-dz2/L2); if(ex<ex0-0.01){ ex0=ex; cr=c; } }
+    if(cr<0) continue;
+    // over a waist-high box: hidden crouched, the eye clears it standing - it rises into the shot (head first) and drops out
+    const rise=!!opt.thin && cr===0 && ln[0] && !ln[1] && (_uE.set(p.x,p.y+1.08,p.z),!uraVis(_uE,_uHd,2)) && !uraVis(_uE,_uHd,1);
+    if(ex0<9) s-=ex0*(opt.thin?6:1.5); if(rise) s+=1.2;
     if(opt.thin){ _uE.set(p.x,p.y+(cr?1.08:1.66),p.z);
       let lx=-(_uHd.z-_uE.z), lz=(_uHd.x-_uE.x); const ll=Math.hypot(lx,lz)||1; lx/=ll; lz/=ll; let blk=0;
-      for(const o of [[0.55,0],[-0.55,0],[0,0.5],[0,-0.55]]){ _uG.set(_uE.x+lx*o[0],_uE.y+o[1],_uE.z+lz*o[0]); if(!shotClear(_uG,_uHd)) blk++; }
+      for(const o of _uBlk){ _uG.set(_uE.x+lx*o[0],_uE.y+o[1],_uE.z+lz*o[0]); if(!uraVis(_uG,_uHd,2)) blk++; }
       s+=blk*0.7+clamp(p.y-T.pos.y,0,8)*0.2; }
-    s+=(1-cosF)*0.5;                                          // off the way T is looking
     if(s<bs-1.5) continue;
-    // cover: a spot right next to it, out of everybody's sight, a straight step away
-    let C=null, cs=-1e9;
+    // who else sees the spot (the costly question, so asked this late): against several a spot someone else sees is no spot at all
+    if(H.length>1){ if(opt.any){ for(const h of H){ if(h!==T && uraSeesSpot(h,p,cr)) others++; } s-=others*2.6; if(s<bs-1.5) continue; }
+      else { let sn=false; for(const h of H){ if(h!==T && uraSeesSpot(h,p,cr)){ sn=true; break; } } if(sn) continue; } }
+    if(p.y>T.pos.y+2.5 && !uraDownOk(n)) continue;
+    // cover: a spot right next to it, out of everybody's sight, a straight step away - tried from the best down, the first hidden one is it
+    // (nothing of it may show there: its drawn body, nor the rifle it holds on the angle - the gun is judged pointing at T's head)
+    let C=null; _uFace=_uHd;
     if(rise && uraHidden(p,H,true)) C=p;        // it waits crouched on the very spot
-    else for(const m of uraShuffle(uraNodes(p,1.3,4.2,-0.6,0.6),14)){ if(!uraOk(m)) continue;
-      if(!b.bodyClear(m.p.x,m.p.z,p.x,p.z,0.36)) continue;
-      if(!uraHidden(m.p,H,false)) continue;
-      const q=-Math.hypot(m.p.x-p.x,m.p.z-p.z)*0.2+Math.random()*0.2; if(q>cs){ cs=q; C=m.p; } }
+    else { const nb=uraNodes(p,1.3,4.2,-0.6,0.6); for(const m of nb) m._us=-Math.hypot(m.p.x-p.x,m.p.z-p.z)*0.2+Math.random()*0.2;
+      nb.sort((x,y)=>y._us-x._us);
+      for(const m of nb){ if(!uraOk(m)) continue; if(!b.bodyClear(m.p.x,m.p.z,p.x,p.z,0.36)) continue; if(uraHidden(m.p,H,false)){ C=m.p; break; } } }
+    _uFace=null;
     if(!C) continue;
     s+=1;
     if(s>bs) bs=s;
@@ -31995,31 +32157,36 @@ function uraEdge(A,T){
 }
 /** the nearest spot that breaks every line from V: dropping down where it stands, or a step or two to the side */
 function uraBreak(b,V){
-  if(uraHidden(b.pos,V,true)) return {p:b.pos.clone(),cr:true};
+  // a drop here a moment ago, and still seen: here is no break (the sight test and the eye disagree on it) - it moves, and not back onto it
+  const U=b.U, D=U && U.dropP && GAME.time-(U.dropT||-9)<1.5 ? U.dropP : null;
+  if(!(D && D.distanceTo(b.pos)<0.6) && uraHiddenX(b.pos,V,true)) return {p:b.pos.clone(),cr:true};
   const all=uraNodes(b.pos,0.6,7,-1.2,1.2); all.sort((x,y)=>x.p.distanceTo(b.pos)-y.p.distanceTo(b.pos));
   let tested=0;
-  for(const n of all){ if(tested>=28) break; if(!uraOk(n)) continue; tested++; if(!b.bodyClear(b.pos.x,b.pos.z,n.p.x,n.p.z,0.36)) continue;
-    if(uraHidden(n.p,V,false)) return {p:n.p.clone(),cr:false};
-    if(uraHidden(n.p,V,true)) return {p:n.p.clone(),cr:true}; }
+  for(const n of all){ if(tested>=28) break; if(!uraOk(n)) continue; if(D && n.p.distanceTo(D)<0.8) continue; tested++; if(!b.bodyClear(b.pos.x,b.pos.z,n.p.x,n.p.z,0.36)) continue;
+    if(uraHiddenX(n.p,V,false)) return {p:n.p.clone(),cr:false};
+    if(uraHiddenX(n.p,V,true)) return {p:n.p.clone(),cr:true}; }
   return null;
 }
 /** get out of these lines: drop, or the nearest break, else the nearest cover */
 function uraGetOut(b,V,H,next,why){
   const U=b.U, br=uraBreak(b,V);
-  if(br && br.p.distanceTo(b.pos)<0.3){ uraStat('dropBreak'); U.st=next==='recover'?'recover':'wait'; U.T=next==='recover'?30:rand(0.5,1.1); U.waitAim=null; return true; }
+  if(br && br.p.distanceTo(b.pos)<0.3){ uraStat('dropBreak'); U.dropT=GAME.time; (U.dropP||(U.dropP=new THREE.Vector3())).copy(b.pos); U.st=next==='recover'?'recover':'wait'; U.T=next==='recover'?30:rand(0.5,1.1); U.waitAim=null; return true; }
   const c=br?br.p:((U.ang && U.ang.C.distanceTo(b.pos)<6)?U.ang.C:uraCover(b,H,10));
   if(!c) return false;
-  uraStat(why); uraGo(b,c,next,{run:true,retreat:1.6}); U.retExp=0; return true;
+  uraStat(why); uraGo(b,c,next,{run:true,retreat:1.6,tight:!!br}); U.retExp=0; return true;
 }
 /** the closest place out of everybody's sight (to heal, to reload, to wait) */
 function uraCover(b,H,rmax,rmin,far){
-  const all=uraShuffle(uraNodes(b.pos,rmin||0,rmax||14,-3,3),60); let best=null, bs=-1e9;
-  for(const n of all){ if(!uraOk(n)) continue; if(!uraHidden(n.p,H,false)) continue;
-    let dmin=99; for(const h of H) dmin=Math.min(dmin,h.pos.distanceTo(n.p));
+  // the same choice as weighing every hidden spot: each spot's worth is worked out first (cheap), then they are tried from the
+  // best down and the first one nobody can see is it - the sight test (the costly part) is asked a handful of times, not of every spot
+  const all=uraNodes(b.pos,rmin||0,rmax||14,-3,3);
+  for(const n of all){ let dmin=99; for(const h of H) dmin=Math.min(dmin,h.pos.distanceTo(n.p));
     // far: to heal, away from where they saw it (that is where they come) - the farther from all of you the better
-    const s=far?-n.p.distanceTo(b.pos)*0.04+Math.min(dmin,40)*0.25+n.cover*0.08+Math.random()*0.3
-               :-n.p.distanceTo(b.pos)*0.35+Math.min(dmin,25)*0.12+n.cover*0.08+Math.random()*0.3; if(s>bs){ bs=s; best=n.p; } }
-  return best?best.clone():null;
+    n._us=far?-n.p.distanceTo(b.pos)*0.04+Math.min(dmin,40)*0.25+n.cover*0.08+Math.random()*0.3
+             :-n.p.distanceTo(b.pos)*0.35+Math.min(dmin,25)*0.12+n.cover*0.08+Math.random()*0.3; }
+  all.sort((x,y)=>y._us-x._us); let tested=0;
+  for(const n of all){ if(!uraOk(n)) continue; if(++tested>220) break; if(uraHidden(n.p,H,false)) return n.p.clone(); }
+  return null;
 }
 /** where will T show itself next? the exits of its cover, the path it runs along, a friend's body */
 function uraPredict(T){
@@ -32032,17 +32199,105 @@ function uraPredict(T){
   return {pts:uraShuffle(pts,14).slice(0,14),why};
 }
 /** a hidden corner covering as many of those points as possible */
-function uraHoldSpot(b,H,pr){
+function uraHoldSpot(b,H,pr,far){
   if(!pr.pts.length) return null;
-  const c=pr.pts[0]; const all=uraShuffle(uraNodes(c,6,22,-4,8),60);
+  const c=pr.pts[0]; let all=uraShuffle(uraNodes(c,6,22,-4,8),60);
+  if(far) all=all.filter(n=>Math.hypot(n.p.x-far.c.x,n.p.z-far.c.z)>=far.d);      // (a group coming: only spots back from it)
   let best=null, bs=-1e9, tested=0;
   for(const n of all){ if(tested>=40) break; if(!uraOk(n)) continue; const p=n.p; tested++;
-    if(!uraHidden(p,H,true)) continue; if(p.y>c.y+2.5 && !uraDownOk(n)) continue;
-    for(const cr of [1,0]){ if(!cr && !uraHidden(p,H,false)) continue; _uE.set(p.x,p.y+(cr?1.08:1.66),p.z); let cv=0, ax=0, ay=0, az=0;
-      for(const q of pr.pts){ _uG.set(q.x,q.y+1.75,q.z); if(shotClear(_uE,_uG)){ cv++; ax+=_uG.x; ay+=_uG.y; az+=_uG.z; } }
-      const s=cv+(cr?0.4:0)+Math.random()*0.5-p.distanceTo(b.pos)*0.02; if(cv>0 && s>bs){ bs=s; best={p:p.clone(),cr:!!cr,cov:cv,aim:new THREE.Vector3(ax/cv,ay/cv,az/cv)}; } } }
+    // what the spot covers is cheap to ask (a ray a point), whether anyone can see it is not: that is asked only of a spot that would be the new best
+    let hid=-1;
+    for(let cr=1;cr>=0;cr--){ _uE.set(p.x,p.y+(cr?1.08:1.66),p.z); let cv=0, ax=0, ay=0, az=0;
+      for(const q of pr.pts){ _uG.set(q.x,q.y+1.75,q.z); if(uraVis(_uE,_uG,2)){ cv++; ax+=_uG.x; ay+=_uG.y; az+=_uG.z; } }
+      const s=cv+(cr?0.4:0)+Math.random()*0.5-p.distanceTo(b.pos)*0.02; if(!(cv>0 && s>bs)) continue;
+      _uFace=_uCf.set(ax/cv,ay/cv,az/cv);                // nothing shows there, the gun on what it covers included
+      if(hid<0) hid=(uraHidden(p,H,true) && !(p.y>c.y+2.5 && !uraDownOk(n)))?1:0; if(!hid){ _uFace=null; break; }
+      if(!cr && !uraHidden(p,H,false)){ _uFace=null; continue; } _uFace=null;
+      bs=s; best={p:p.clone(),cr:!!cr,cov:cv,aim:new THREE.Vector3(ax/cv,ay/cv,az/cv)}; } }
   return best;
 }
+
+/* ---- the pulse (from half the round clock on, every PULSE.every s, everyone alive shows for PULSE.show s where they stood -
+   Ω-NULL too, outline and a column of light through the walls). After one, every one of you knows where it was: a CPU sets out
+   for it at once (the pulse hands it that spot), a person may push it or put a crosshair on it and wait. Ω-NULL knows the beat as
+   well as you do: before one it is not caught where a known spot costs it, after one it takes that spot as known to all and
+   chooses - away from it and from the ways you will come, or onto the ways you will come, or (nobody near) nothing - by what is
+   around, never the same way by rule. It still knows of you only what the pulse showed it, as before ---- */
+/** seconds to the next pulse (1e9: none this round) */
+function uraPulseIn(){ if(typeof PULSE==='undefined' || typeof pulseOn!=='function' || !pulseOn()) return 1e9;
+  const el=GAME.roundTime-GAME.timer, s=GAME.roundTime*0.5; if(el<s) return s-el;
+  return s+(Math.floor((el-s)/PULSE.every)+1)*PULSE.every-el; }
+/** the ways each of H would come to p0 (a CPU: the route it is given; anyone: the walk there) - points every ~2.5 m of the first 28 m,
+    with how many of you are within a short walk of it */
+function uraPushers(b,H,p0){ const R=[]; let near=0; const tmp=[];
+  for(const h of H){ if(!findPath(h.pos,p0,tmp) || !tmp.length){ if(h.pos.distanceTo(p0)<26) near++; continue; }
+    let L=0, x=h.pos.x, z=h.pos.z, acc=0, tot=0; for(const q of tmp){ const d=Math.hypot(q.x-x,q.z-z); tot+=d; x=q.x; z=q.z; }
+    if(tot<32) near++; x=h.pos.x; z=h.pos.z;
+    for(const q of tmp){ const d=Math.hypot(q.x-x,q.z-z); L+=d; acc+=d; x=q.x; z=q.z; if(acc>=2.5){ acc=0; R.push({p:q,h,L,tot}); } if(L>28) break; } }
+  return {R,near}; }
+/** a spot away from the shown one: hidden, not in sight of the shown spot (where you arrive), off the ways you come, a short run */
+function uraPulseSpot(b,H,p0,P){ const all=uraNodes(b.pos,5,22,-3,3);
+  for(const n of all){ const p=n.p; let s=Math.min(p.distanceTo(p0),16)*0.25-p.distanceTo(b.pos)*0.05+Math.random()*0.5;
+    _uE.set(p0.x,p0.y+1.6,p0.z); _uG.set(p.x,p.y+1.6,p.z); if(uraVis(_uE,_uG,4)) s-=2.5;
+    for(const r of P.R){ const d=Math.hypot(r.p.x-p.x,r.p.z-p.z); if(d<7) s-=(7-d)*0.25; }
+    n._us=s; }
+  all.sort((x,y)=>y._us-x._us); let tested=0;
+  for(const n of all){ if(!uraOk(n)) continue; if(++tested>40) break; if(uraHidden(n.p,H,false)) return n.p.clone(); }
+  return null; }
+/** right after a pulse, and a moment before the next: what it does about being known */
+function uraPulseAct(b,H,vis){ const U=b.U; if(URA.pulseAI===0) return false;
+  const waiting=U.st==='hold'||U.st==='lurk'||U.st==='wait'||U.st==='set'||U.st==='recover';
+  if(URA.pulseAI===1){ if(URA.pulseT!==undefined && U.pulseSeen!==URA.pulseT && GAME.time-URA.pulseT<0.5){ U.pulseSeen=URA.pulseT;   // the old answer: whatever, move
+      if(waiting && !vis.length && H.length){ uraStat('pulse:move'); const c=uraCover(b,H,18,6); if(c) uraGo(b,c,U.st==='recover'?'recover':'think',{run:true}); else U.st='think'; return true; } } return false; }
+  const busy=vis.length || U.st==='fight' || U.st==='rush' || U.st==='peek' || U.st==='jiggle' || U.st==='shoulder' || U.st==='jpeek' || (U.st==='go' && (U.retreatUntil>GAME.time || U.next==='rush')) || (H.length && GAME.timer<=uraClockAt(b,H)+4);   // the clock's hunt: it is going to them anyway
+  // just shown: the spot is known to all
+  if(URA.pulseT!==undefined && U.pulseSeen!==URA.pulseT && GAME.time-URA.pulseT<0.5){ U.pulseSeen=URA.pulseT;
+    const p0=b.pos.clone(); U.known={p:p0,t:GAME.time}; uraUse(p0); uraStat('pulse:shown');
+    if(busy || !H.length) return false;
+    // moving already, away from where it was shown and out of its sight: it goes on (what you were shown is behind it)
+    if(U.st==='go' && U.goal && U.goal.distanceTo(p0)>6){ _uE.set(p0.x,p0.y+1.6,p0.z); _uG.set(U.goal.x,U.goal.y+1.6,U.goal.z); if(!uraVis(_uE,_uG,4)){ uraStat('pulse:onTheMove'); return false; } }
+    const P=uraPushers(b,H,p0), low=b.hp<70 || b.mag<b.weapon.mag*0.4;
+    // the three answers, each weighed on what is around (how many of you come and how soon, its health, its magazine, what the ground offers)
+    let hs=null; if(P.near>=1 && P.near<=2 && !low){ const pts=[]; for(const r of P.R) if(r.tot-r.L>3 && r.tot-r.L<12) pts.push(r.p);
+      if(pts.length>=2){ hs=uraHoldSpot(b,H,{pts:uraShuffle(pts,14).slice(0,14),why:'pulse'}); if(hs && (hs.p.distanceTo(p0)<5 || hs.cov<2)) hs=null; } }
+    const wA=1+0.5*P.near+(low?1.2:0), wB=hs?1.1+hs.cov*0.12+(P.near===1?0.7:0)+(b.hp>=90?0.3:0):-9, wC=P.near===0?0.9:-9;
+    const eA=Math.exp(1.4*wA), eB=Math.exp(1.4*wB), eC=Math.exp(1.4*wC), r=Math.random()*(eA+eB+eC);
+    if(r<eB && hs){ uraStat('pulse:ambush'); U.hold=hs; const T=P.R.length?P.R[0].h:null; if(T) U.tgt=T; uraGo(b,hs.p,'hold',{aim:hs.aim,run:true}); return true; }
+    if(r>=eB+eA){ uraStat('pulse:stay'); return false; }
+    const q=uraPulseSpot(b,H,p0,P); if(q){ uraStat('pulse:away'); uraGo(b,q,Math.random()<0.5?'lurk':'think',{run:true}); return true; }
+    if(waiting){ uraStat('pulse:awayCover'); const c=uraCover(b,H,18,6); if(c){ uraGo(b,c,U.st==='recover'?'recover':'think',{run:true}); return true; } }
+    return false; }
+  // a moment before the next one: where it sits still, close to you, being shown costs it - it is on its way before the beat
+  const tn=uraPulseIn(); if(tn>3) { U.ppD=0; return false; }
+  if(!U.ppD){ U.ppD=1; U.ppL=rand(0.5,2.2); }
+  if(U.ppD===1 && tn<U.ppL){ U.ppD=2; if(busy || !waiting || !H.length) return false;
+    let near=0; for(const h of H) if(h.pos.distanceTo(b.pos)<28) near++;
+    if(!near || Math.random()>0.3+0.2*near) { uraStat('pulse:preStay'); return false; }
+    const P=uraPushers(b,H,b.pos), q=uraPulseSpot(b,H,b.pos,P); if(q){ uraStat('pulse:pre'); uraGo(b,q,Math.random()<0.5?'lurk':'think',{run:true}); return true; } }
+  return false; }
+
+/* ---- a group (three or more of you within a few strides of each other) coming at it. In front of a group every one of them has
+   a line at once, so it never takes that fight: it goes back before they arrive, to a spot hidden from all of you, farther from the
+   group than it is now, whose sight falls on the way the group is coming - the corner or the door they have to come through in a
+   line, the first one through it alone in the crosshair. Where they will come is read from the way to it (CPU or person, the same
+   walk), never from where they look through walls ---- */
+/** the group nearest to it closing in: members, centre, the front one, how many */
+function uraPack(b,H){ let best=null;
+  for(const h of H){ const d=h.pos.distanceTo(b.pos); if(d>45) continue; const M=[]; for(const g of H) if(g.pos.distanceTo(h.pos)<11) M.push(g);
+    if(M.length<3) continue; let cx=0, cz=0, cy=0, cl=0; for(const g of M){ cx+=g.pos.x; cy+=g.pos.y; cz+=g.pos.z; const e=uraBook(g), sp=Math.hypot(e.vx||0,e.vz||0), dg=g.pos.distanceTo(b.pos)||1;
+      if(sp>1 && ((b.pos.x-g.pos.x)*(e.vx||0)+(b.pos.z-g.pos.z)*(e.vz||0))/(dg*sp)>0.2) cl++; }
+    const c=new THREE.Vector3(cx/M.length,cy/M.length,cz/M.length), dc=c.distanceTo(b.pos);
+    if(!(cl*2>=M.length || dc<22)) continue;   // coming its way (or already close)
+    if(!best || dc<best.d){ let lead=M[0]; for(const g of M) if(g.pos.distanceTo(b.pos)<lead.pos.distanceTo(b.pos)) lead=g; best={M,c,d:dc,lead,n:M.length}; } }
+  return best; }
+/** back from the group to the corner of its way in; else just out of its way, farther back */
+function uraPackMove(b,H,P){ const U=b.U, tmp=[]; if(!findPath(P.lead.pos,b.pos,tmp) || tmp.length<2) return false;
+  const pts=[]; let L=0, x=P.lead.pos.x, z=P.lead.pos.z; for(const q of tmp){ L+=Math.hypot(q.x-x,q.z-z); x=q.x; z=q.z; if(L>3 && L<16) pts.push(q); if(L>=16) break; }
+  if(pts.length<2) return false;
+  const hs=uraHoldSpot(b,H,{pts:pts.slice(0,14),why:'pack'},{c:P.c,d:P.d+5});
+  if(hs){ uraStat('pack:corner'); hs.pack=true; U.tgt=P.lead; U.hold=hs; uraGo(b,hs.p,'hold',{aim:hs.aim,run:true}); return true; }
+  const c=uraCover(b,H,24,8,true); if(c && c.distanceTo(P.c)>P.d+4){ uraStat('pack:back'); uraGo(b,c,'lurk',{run:true}); return true; }
+  return false; }
 
 /* ---- HUD: a glitch over the screen, a few broken words ---- */
 let _uGlT=0;
@@ -32123,6 +32378,19 @@ function uraSnap(b,pt){ b.eyePos(_uY); const dx=pt.x-_uY.x, dy=pt.y-_uY.y, dz=pt
     round the edge of the cone all meet that head before anything else (the player's own bullet trace); null if there is none */
 const URA_HO=[[0,0],[0,0.05],[0.07,0],[-0.07,0],[0,-0.05]], _uHs=new THREE.Vector3(), _uO=new THREE.Vector3(), _uR=new THREE.Vector3(), _uU=new THREE.Vector3(), _uQ=new THREE.Vector3();
 function uraRayHead(b,T,d){ b.eyePos(_uO).addScaledVector(d,0.55); const r=traceShot(_uO,d,b.weapon.range,b); return r.actor===T && r.part==='head'; }
+/** the chest of T (the middle of the trunk hitbox, standing or low); can this gun, still and aimed as it is, keep its cone inside a trunk out there */
+function uraBodyPt(T,out){ const c=1-(T.crouch||0)*0.35; return out.set(T.pos.x,T.pos.y+1.22*c,T.pos.z); }
+function uraBodyOk(b,T){ const w=b.weapon; let s=w.ads; if(b.crouch>0.5) s*=0.62; return s*b.pos.distanceTo(T.pos)<0.24; }
+/** the answer with a body round: planted, crosshair on the chest, fired once the view is on it (uraLook), the cone fits inside a trunk
+    out there and the centre ray meets that body first - 'shot', 'settle' (still planting) or null (no one it can answer this way) */
+function uraBodyAns(b,C,vis,seen,wish,dt){ const U=b.U; if(URA.bodyOff || !(b.mag>0 && b.reloading<=0 && b.swapT<=0)) return null;
+  for(const T of C){ if(!vis.includes(T) || uraProt(T) || !uraBodyOk(b,T)) continue;
+    const dT=b.pos.distanceTo(T.pos); uraBodyPt(T,_uX); const on=uraSnap(b,_uX);
+    if(on!==false && uraReady(b) && uraSpread(b)*dT<0.24){ b.eyePos(_uO); _uR.subVectors(_uX,_uO).normalize(); _uO.addScaledVector(_uR,0.55); const r=traceShot(_uO,_uR,b.weapon.range,b);
+      if(r.actor===T){ uraStat('guard:bodyShot'); uraFireNow(b,T); return 'shot'; } }
+    if(U.g!=='settle' || U.plantT!==T){ U.plantT=T; U.plantN=Math.max(1,seen.length); U.plantUntil=GAME.time+0.5; }
+    const v=Math.hypot(b.vel.x,b.vel.z); if(v>MOVE.accel*dt) wish.set(-b.vel.x/v,0,-b.vel.z/v); else wish.set(0,0,0); uraStat('guard:bodyPlant'); return 'settle'; }
+  return null; }
 function uraHeadShot(b,T,s){
   b.eyePos(_uY); uraHeadPt(T,_uX); const c=1-T.crouch*0.35;
   const px=_uX.x-_uY.x, pz=_uX.z-_uY.z, pl=Math.hypot(px,pz)||1, lx=-pz/pl, lz=px/pl, dist=Math.hypot(px,_uX.y-_uY.y,pz);
@@ -32185,7 +32453,7 @@ function uraBodyPts(hb,e){ let n=0;
     if(h.cx!==undefined && h.cos!==undefined) for(let i=n0;i<n;i++){ const p=_uBP[i], lx=p.x, lz=p.z; p.x=h.cx+lx*h.cos+lz*h.sin; p.z=h.cz-lx*h.sin+lz*h.cos; } }   // a turned box (bots): local to world, as the shot test reads it
   return n; }
 /** does an eye at e have a line (to see and to shoot) onto any part of those boxes */
-function uraBoxesSeen(hb,e){ const n=uraBodyPts(hb,e); for(let i=0;i<n;i++){ const p=_uBP[i]; if(eyeSees(e,p)&&shotClear(e,p)) return true; } return false; }
+function uraBoxesSeen(hb,e,m){ const n=uraBodyPts(hb,e); for(let i=0;i<n;i++){ if(uraVis(e,_uBP[i],m)) return true; } return false; }
 const _uVB=[0,1,2,3].map(()=>({minx:0,maxx:0,miny:0,maxy:0,minz:0,maxz:0}));
 /** the hitboxes a body would have standing (or crouched) at p */
 function uraBoxesAt(p,cr){ const c=cr?0.65:1, y=p.y, B=_uVB;
@@ -32194,9 +32462,39 @@ function uraBoxesAt(p,cr){ const c=cr?0.65:1, y=p.y, B=_uVB;
   B[2].minx=p.x-0.30; B[2].maxx=p.x+0.30; B[2].minz=p.z-0.26; B[2].maxz=p.z+0.26; B[2].miny=y+0.02; B[2].maxy=y+1.00*c;
   B[3].minx=p.x-0.45; B[3].maxx=p.x+0.45; B[3].minz=p.z-0.45; B[3].maxz=p.z+0.45; B[3].miny=y+1.08*c; B[3].maxy=y+1.62*c; return B; }   // the arms and the gun, whichever way it will face
 /** everyone who has a line onto any part of it, wherever they look (behind it and beside it too) */
-function uraSeenBy(b,H,out){ out.length=0; const hb=b.hitboxes();
-  for(const h of H){ uraEye(h,_uVe); if(uraBoxesSeen(hb,_uVe)) out.push(h); }
+function uraSeenBy(b,H,out){ out.length=0; const hb=b.hitboxes(), many=H.length>6, f=URA.sbF=((URA.sbF||0)+1)%60000;
+  for(const h of H){ const e=uraBook(h);
+    // (many of you: one far off with no line the last time it was asked is asked every 2nd frame past 35 m, every 3rd past 60 m,
+    //  each on its own beat - a line there opens no faster than a body crosses a gap, and the rays saved are most of the frame's)
+    if(many && !e.sbOn){ const d=h.pos.distanceTo(b.pos), k=d>60?3:d>35?2:1; if(k>1){ if(e.sbK===undefined) e.sbK=(Math.random()*6)|0; if((f+e.sbK)%k) continue; } }
+    uraEye(h,_uVe); e.sbOn=uraBoxesSeen(hb,_uVe); if(e.sbOn) out.push(h); }
   return out; }
+/* ---- the others: while it is busy with one of you, who else can put a round on it there ---- */
+const _uWe=new THREE.Vector3();
+/** where h's eye will be in t seconds: a CPU along the route it is walking (at the pace it goes, never under a walk), anyone
+    else along the way its input is carrying it - nothing stops it, the worst case for Ω-NULL */
+function uraEyeAt(h,t,out){ uraEye(h,out); if(t<=0) return out; const e=uraBook(h), P=h.path, I=h.pathI|0;
+  if(!h.remote && h!==player && P && P.length>I && !h.isPlayer){ let L=Math.max(Math.hypot(e.vx||0,e.vz||0),MOVE.walk)*t, x=h.pos.x, z=h.pos.z;
+    for(let k=I;k<P.length && L>0;k++){ const dx=P[k].x-x, dz=P[k].z-z, d=Math.hypot(dx,dz); if(d>=L){ x+=dx/d*L; z+=dz/d*L; L=0; break; } x=P[k].x; z=P[k].z; L-=d; }
+    out.x+=x-h.pos.x; out.z+=z-h.pos.z; return out; }
+  out.x+=(e.vx||0)*t; out.z+=(e.vz||0)*t; return out; }
+/** the first of H but T that has a line onto a body at p (cr: crouched there) now or half a second on, or will have one within
+    W seconds on its way (a second and 1.6 s ahead); null when T is the only one who can */
+function uraOther(H,T,p,cr,W){
+  for(const h of H){ if(h!==T && uraSeesSpot(h,p,cr)) return h; }
+  return W>0.55?uraAhead(H,T,p,cr,W):null; }
+/** only the look ahead: the first of H but T whose eye, carried on along its way, has a line onto a body at p by W seconds
+    (checked at W, and halfway there when W is long). Kept a tenth of a second for the same spot (a few dozen rays a head) */
+function uraAhead(H,T,p,cr,W){
+  let c=_uWc.get(T); if(c && GAME.time>=c.t && GAME.time-c.t<0.1 && Math.abs(c.x-p.x)+Math.abs(c.z-p.z)<0.4 && c.cr===!!cr && Math.abs(c.W-W)<0.3) return (c.h && c.h.alive)?c.h:null;
+  let r=null; for(const h of H){ if(r) break; if(h===T || h.pos.distanceTo(p)>W*MOVE.sprint+80) continue; const B=uraBoxesAt(p,cr);
+    for(let k=(W>0.8?0:1);k<2;k++){ uraEyeAt(h,k?Math.min(W,1.6):W*0.5,_uWe); if(uraBoxesSeen(B,_uWe)){ r=h; break; } } }
+  if(!c){ if(_uWc.size>48) _uWc.clear(); c={}; _uWc.set(T,c); } c.t=GAME.time; c.x=p.x; c.z=p.z; c.cr=!!cr; c.W=W; c.h=r;
+  return r; }
+const _uWc=new Map();
+/** from p, how long T takes to go down: the hands (bolt, reload, swap), the sights as far as a certain head there needs, a stop, the rounds */
+function uraKillT(b,T,p){ const d=Math.max(1,p.distanceTo(T.pos)), w=b.weapon, n=Math.max(1,Math.ceil((uraBook(T).hp-0.5)/dmgAt(w,d,'head')));
+  return Math.max(b.fireCd,b.swapT,b.reloading)+Math.min(uraAdsT(w,d,b.ads||0),1)+0.12+(n-1)*60/w.rpm; }
 /** the guard, every frame and in every state: whoever has a line onto it is shot in the head now; if that round is not
     there yet it brakes for it (when that takes a breath at most), otherwise the line is cut now - it never stands in one */
 const _uSeen=[], _uCand=[];
@@ -32207,43 +32505,132 @@ function uraGuard(b,H,vis,seen,wish,dt){
   if(C.length>1){ for(const h of C){ uraRace(b,h); h._uDz=(seen.includes(h)?0:1)+_uRT; } C.sort((x,y)=>x._uDz-y._uDz); }
   // a round that cannot miss: fired the moment the view is on its line. One the view reaches this frame goes first; otherwise
   // the view swings onto the first of them (and stays with that one until it is there)
+  const pL=uraProt(b);
   if(uraReady(b)){ let tT=null;
-    for(const T of C){ const d=uraKillShot(b,T,uraSpread(b)); if(!d) continue;
+    for(const T of C){ if(uraProt(T)) continue; const d=uraKillShot(b,T,uraSpread(b)); if(!d) continue;
       if(uraSnap(b,_uF.copy(_uY).add(d))){ U.turnT=null; uraFireNow(b,T); return 'shot'; }
       if(!tT || T===U.turnT) tT=T; }
     if(tT){ U.turnT=tT; const d=uraKillShot(b,tT,uraSpread(b)); if(d) uraSnap(b,_uF.copy(_uY).add(d)); uraStat('guard:turn'); return 'turn'; } }
   U.turnT=null;
   if(!seen.length) return null;                                                     // nobody has a line on it: the plan goes on
+  if(pL>0){ const r=uraOpen(b,H,C,seen,wish,pL,dt); if(r) return r; }                // its own protection still on: nothing can touch it yet
   uraHeadPt(C[0],_uX); uraSnap(b,_uX);
   // the rush does not turn back, and a cut that has not broken the line in 0.3 s is not going to: it plants and answers
   const rush=U.st==='rush' || (U.st==='go' && U.next==='rush'), stuck=U.seenAt>0 && GAME.time-U.seenAt>0.3;
+  // one line, and its rounds are already landing (hit in the last 0.15 s) with the break still more than a stride away: every
+  // tenth spent running is one more round taken - it stops and answers now instead of waiting out the cut
+  const hitNow=seen.length===1 && U.hurtT<0.15 && U.seenAt>0 && GAME.time-U.seenAt>0.04 && !(U.hidP && Math.hypot(U.hidP.x-b.pos.x,U.hidP.z-b.pos.z)<0.3);
   let aimMin=99; for(const h of seen) aimMin=Math.min(aimMin,uraAimT(b,h)); U.aimMin=aimMin;
   // stuck in one line: it plants and answers - unless that crosshair already sits on it, then it keeps going for 0.6 s more first
   const onMe=aimMin<0.05 && GAME.time-U.seenAt<0.9;
-  const multi=seen.length>=2, cutT=(rush||(stuck&&!multi&&!onMe))?9:(stuck&&!multi)?0.25:(stuck&&multi)?0.3:U.hidP?Math.hypot(U.hidP.x-b.pos.x,U.hidP.z-b.pos.z)/MOVE.walk+0.05:0.5, lim=Math.max((seen.some(h=>uraAimedBy(b,h)>0.97) && !(rush && b.hp>88))?0.12:0.3,cutT);   // on the clock, with a body shot to spare, it takes the duel
+  const multi=seen.length>=2, cutT=(rush||hitNow||(stuck&&!multi&&!onMe))?9:(stuck&&!multi)?0.25:(stuck&&multi)?0.3:U.hidP?Math.hypot(U.hidP.x-b.pos.x,U.hidP.z-b.pos.z)/MOVE.walk+0.05:0.5, lim=Math.max((seen.some(h=>uraAimedBy(b,h)>0.97) && !(rush && b.hp>88))?0.12:0.3,cutT);   // on the clock, with a body shot to spare, it takes the duel
   // a bolt still cycling, a long reload or an empty gun with someone on it: the rifle (or the SMG) is out sooner than that
   // ...and a gun whose cone cannot hold a head out there, with no cover it reaches first, is changed for one that can
   if(b.swapT<=0 && (b.mag<=0 || GAME.time-(b.swapAt||-9)>1.2)){ const w=uraWepFor(b.pos.distanceTo(C[0].pos),Math.max(2,H.filter(h=>h.pos.distanceTo(b.pos)<32).length),0,uraBook(C[0]).hp);
-    if(w!==b.weapon.id && (b.fireCd>0.65 || b.reloading>0.65 || b.mag<=0 || (cutT>0.9 && (seen.length<2 || stuck) && uraSettleT(b,b.pos.distanceTo(C[0].pos))>=99))){ uraSwap(b,w,true); uraStat('guard:swap'); } }
+    if(w!==b.weapon.id && (b.fireCd>0.65 || b.reloading>0.65 || b.mag<=0 || b.mag<Math.ceil((uraBook(C[0]).hp-0.5)/dmgAt(b.weapon,b.pos.distanceTo(C[0].pos),'head')) || (cutT>0.9 && (seen.length<2 || stuck) && uraSettleT(b,b.pos.distanceTo(C[0].pos))>=99 && !((stuck||hitNow) && b.mag>0 && uraBodyOk(b,C[0]))))){ uraSwap(b,w,true); uraStat('guard:swap'); } }
   // planting for a sure round only when it lands before any of them can turn a crosshair onto it (their aim right now, their
   // hands, a perfect flick): otherwise the stop is only a target - it keeps moving. Stuck with nowhere to go, it answers
-  if(b.mag>0 && b.reloading<=0) for(const T of C){ const dT=b.pos.distanceTo(T.pos), sT=Math.max(b.fireCd,b.swapT,uraSettleT(b,dT,T),uraTurnT(b,T)); if(sT>=99 || !uraHeadShot(b,T,0)) continue;
+  // in a line both ways for a while (held: since that began, whatever was fired), a head plant that has run 0.35 s with no round: the chest
+  const held=U.lnS>0 && GAME.time-U.lnS>0.3;
+  if(held && U.g==='settle' && (U.gT||0)>0.35){ const r=uraBodyAns(b,C,vis,seen,wish,dt); if(r) return r; }
+  if(b.mag>0 && b.reloading<=0) for(const T of C){ if(uraProt(T)) continue; const dT=b.pos.distanceTo(T.pos), sT=Math.max(b.fireCd,b.swapT,uraSettleT(b,dT,T),uraTurnT(b,T)); if(sT>=99 || !uraHeadShot(b,T,0)) continue;
     const nT=Math.max(1,Math.ceil((uraBook(T).hp-0.5)/dmgAt(b.weapon,dT,'head'))), kT=sT+(nT-1)*60/b.weapon.rpm;
     // a plant under way is not dropped only because the clock on this one line ticked past a threshold (0.3 s, 0.9 s): it was
     // judged to land in time when it began, and stands while no new line opens and it is no later than that judgement said.
     // (a plant that holds on through new lines was tried: it takes more rounds than it saves)
     const keep=U.g==='settle' && U.plantT===T && seen.length<=U.plantN && GAME.time+sT<=U.plantUntil;
+    // T alone has the line: the stop for T is a stop for the others too - if someone else, on the way they are going, has a line
+    // onto it before T is down and it is out again, it does not stop here now (it cuts while there is one line, and takes T
+    // where T is the only one). Two lines already: the rules above (the duel or the cut). Stuck in the line, it answers anyway
+    if(H.length>1 && !stuck && !hitNow && !(rush && GAME.timer<15) && seen.length===1 && uraAhead(H,T,b.pos,!!U.setCr,kT+0.35)){ uraStat('guard:otherNoPlant'); continue; }
     if(!(sT<=lim || keep || (seen.length===1 && !rush && kT<=0.45 && kT+1/60<aimMin))){ uraStat('guard:noPlant'); continue; }
     if(U.g!=='settle' || U.plantT!==T){
       // (skipping a plant when their velocity says the head will be gone by then was tried: it costs more kills than stops it saves)
       U.plantT=T; U.plantN=Math.max(1,seen.length); U.plantUntil=GAME.time+sT+0.12; }
     uraHeadPt(T,_uX); uraSnap(b,_uX); const v=Math.hypot(b.vel.x,b.vel.z); if(v>MOVE.accel*dt) wish.set(-b.vel.x/v,0,-b.vel.z/v); else wish.set(0,0,0); return 'settle'; }
+  // seen for a while (or hit) and the cut is not getting it out: it answers. A body round where a head is not sure - planted, the
+  // crosshair on the chest, fired when the cone fits inside the trunk out there and the centre ray meets that body first (walls and
+  // glass stop it as they stop anyone's). The same gun, the same cone, the same rules as yours
+  if(hitNow || (U.lnS>0 && GAME.time-U.lnS>0.5) || (U.hurtT<0.5 && (stuck||held))){ const r=uraBodyAns(b,C,vis,seen,wish,dt); if(r) return r; }
   if(U.g==='settle' && U.plantT && U.plantT.alive){ const T=U.plantT; uraStat(!C.includes(T)?'ab:notInC':!uraHeadShot(b,T,0)?'ab:noHead':uraSettleT(b,b.pos.distanceTo(T.pos))>=99?'ab:sT99':'ab:rule'); }
   return (rush && ((b.hp>88 && seen.length<2) || GAME.timer<15))?null:'cut';   // the clock's rush keeps going through one line while it has a body shot to spare, and through anything at the very end
 }
+/* ---- the first seconds of a round ---- */
+/** the 3 s of protection everyone has from "GO" (inside 7 m of where they started, until they fire): how long h still has it
+    (0: none). Someone on another computer fires there - the shot counter in its stream says when that was */
+function uraProt(h){ if(!h.protUntil || !h.protPos) return 0; const L=h.protUntil+(h.remote?0.12:0)-GAME.time; if(L<=0 || h.pos.distanceTo(h.protPos)>=7) return 0;
+  if(h.remote && (uraBook(h).shotT||-9)>h.protUntil-3.05) return 0; return L; }
+/** the countdown before "GO": it may do what you may - look about, aim in, change guns. It starts the round with the gun for the
+    nearest of you in its hands (it used to pull that gun out as the round began: 0.6 s with nothing to fire), aimed in, and
+    where a line is already open from where it stands, with the crosshair on that head */
+function uraPrep(b,dt){ uraTickWeapon(b,dt); const H=uraHumans(b); if(!H.length) return;
+  if(b.U){ b.U.y0=b.aimYaw; b.U.p0=b.aimPitch; b.U.dt=dt; }   // the turn of this frame starts where the view is (uraLook), as in a live frame
+  let T=null, dn=1e9, dl=1e9, n32=0, N=null; for(const h of H){ const d=h.pos.distanceTo(b.pos); if(d<dn){ dn=d; N=h; } if(d<32) n32++; if(d<dl && uraLine(b,h,_uX)){ dl=d; T=h; } }
+  if(b.swapT<=0){ const w=uraWepFor(T?dl:Math.max(dn,6),Math.max(1,n32),0.3); if(w!==b.weapon.id){ uraSwap(b,w,true); uraStat('prep:swap'); } }
+  if(T){ uraHeadPt(T,_uX); uraSnap(b,_uX); }
+  else if(N){ // nobody in a line: the crosshair on the way the nearest of you will come (a few steps along the route), not on the wall
+    const P=URA.prepP||(URA.prepP={r:-1,p:new THREE.Vector3()}); if(P.r!==GAME.round){ P.r=GAME.round; const tmp=[]; findPath(b.pos,N.pos,tmp); const q=tmp[Math.min(3,tmp.length-1)];
+      if(q) P.p.set(q.x,q.y+1.6,q.z); else uraEye(N,P.p); }
+    uraTurn(b,P.p,dt); }
+  b.ads=damp(b.ads||0,(b.swapT<=0 && b.reloading<=0)?1:0,15,dt); }
+/** seen while its own protection is still on (inside the 7 m of its start, nothing fired): no round can touch it, so a line is
+    no reason to run out of that circle and throw the protection away. With the gun for that range it aims in on whoever it
+    has a line to: someone who gave their own protection up (they fired, or left their start) is shot the moment the round is
+    certain - a stop that ends inside its protection costs nothing. From those still protected it gets behind something
+    inside the circle before the 3 s are over; with one of them and nothing to get behind, it stays aimed in on that head and
+    fires in the frame the protection ends */
+function uraOpen(b,H,C,seen,wish,pL,dt){ const U=b.U;
+  let T=null, Tp=null; for(const h of C){ if(!uraLine(b,h,_uX)) continue; if(uraProt(h)){ if(!Tp) Tp=h; } else { T=h; break; } }
+  const A=T||Tp, brake=()=>{ const v=Math.hypot(b.vel.x,b.vel.z); if(v>MOVE.accel*dt) wish.set(-b.vel.x/v,0,-b.vel.z/v); else wish.set(0,0,0); };
+  if(A && b.swapT<=0 && b.reloading<=0){ const d=b.pos.distanceTo(A.pos), w=uraWepFor(d,1,0,uraBook(A).hp); if(w!==b.weapon.id && pL>0.6+uraAdsT(WEAPONS[w],d,0)+0.15){ uraSwap(b,w,true); uraStat('open:swap'); } }
+  if(T){ const d=b.pos.distanceTo(T.pos), sT=b.swapT>0?b.swapT+uraAdsT(b.swapTo?WEAPONS[b.swapTo]:b.weapon,d,0):Math.max(b.fireCd,b.reloading,uraSettleT(b,d,T));
+    if(sT+0.1<pL){ uraStat('open:plant'); uraHeadPt(T,_uX); uraSnap(b,_uX); brake(); return 'settle'; }
+    return null; }                                                                   // not inside its protection: the guard's own judgement
+  if(GAME.time>(U.opT||0)){ U.opT=GAME.time+0.35; U.opP=null; const P0=b.protPos, all=uraNodes(P0,0,6.2,-1.5,1.5); all.sort((x,y)=>x.p.distanceTo(b.pos)-y.p.distanceTo(b.pos)); let k=0;
+    for(const n of all){ if(k>=24) break; if(!uraOk(n)) continue; k++; if(n.p.distanceTo(b.pos)>0.5 && !b.bodyClear(b.pos.x,b.pos.z,n.p.x,n.p.z,0.36)) continue;
+      if(uraHidden(n.p,H,false)){ U.opP=n.p; U.opCr=false; break; } if(uraHidden(n.p,H,true)){ U.opP=n.p; U.opCr=true; break; } } }
+  if(A){ uraHeadPt(A,_uX); uraSnap(b,_uX); } else { uraHeadPt(C[0],_uX); uraSnap(b,_uX); }
+  if(U.opP){ const dx=U.opP.x-b.pos.x, dz=U.opP.z-b.pos.z, d=Math.hypot(dx,dz); uraStat('open:cover'); if(d>0.12) wish.set(dx/d,0,dz/d); else wish.set(0,0,0); U.setCr=!!U.opCr && d<0.8; return 'settle'; }
+  if(A && seen.length<2){ uraStat('open:hold'); brake(); U.setCr=false; return 'settle'; }
+  return null; }
 /** a reload it starts only where nobody can bring a line on it before the magazine is in (unless the gun is nearly dry) */
-function uraReloadSafe(b){ if(b.mag<=b.weapon.mag*0.25) return true; const t=b.weapon.reload*MOVE.sprint+4; for(const h of uraHumans(b)) if(h.pos.distanceTo(b.pos)<t) return false; return true; }
-function uraReload(b,why){ if(b.reloading>0||b.mag>=b.weapon.mag||b.reserve<=0) return false; if(why!=='empty' && !uraReloadSafe(b)) return false; b.reloading=b.weapon.reload; uraStat('reload:'+why); return true; }
+/* (the same reload times, magazines and gun change as yours; a change cancels a reload under way, as yours does.) Each of you is
+   followed to where its eye could be within the reload's time: one who knows where it is (had a line on it in the last 5 s, or a
+   pulse showed it) straight in at a run along the way there; anyone else along its own way at its own pace (a CPU: the route it
+   is walking). The reload starts only if no such eye gets a line onto it before the magazine is in. When it tops up is not a
+   fixed share either: every magazine draws its own point (about 55-85 %), so its reloads cannot be counted on */
+const _uLp=[];
+/** the soonest (s, up to T) h could have a line onto a body at p (cr: crouched); 99: not within T */
+function uraLineIn(p,cr,h,T){ uraEye(h,_uCe); if(uraBoxesSeen(uraBoxesAt(p,cr),_uCe)) return 0;
+  const e=uraBook(h), d=h.pos.distanceTo(p); if(d>MOVE.sprint*T+16) return 99;
+  const know=(GAME.time-(e.sawT||-99)<5) || (URA.pulseT!==undefined && GAME.time-URA.pulseT<4);
+  if(!know){ for(const t of URA_LT){ if(t>T) break; uraEyeAt(h,t,_uCe); if(uraBoxesSeen(uraBoxesAt(p,cr),_uCe)) return t; } return 99; }
+  if(!findPath(h.pos,p,_uLp) || !_uLp.length) return Math.max(0,d-4)/MOVE.sprint;
+  let x=h.pos.x, y=h.pos.y, z=h.pos.z, L=0, k=0;
+  for(const q of _uLp){ const dd=Math.hypot(q.x-x,q.z-z);
+    while(k<URA_LT.length && URA_LT[k]<=T && L+dd>=URA_LT[k]*MOVE.sprint){ const f=dd>1e-6?(URA_LT[k]*MOVE.sprint-L)/dd:1; _uCe.set(x+(q.x-x)*f,y+(q.y-y)*f+1.6,z+(q.z-z)*f);
+      if(uraBoxesSeen(uraBoxesAt(p,cr),_uCe)) return URA_LT[k]; k++; }
+    L+=dd; x=q.x; y=q.y; z=q.z; if(k>=URA_LT.length || URA_LT[k]>T) break; }
+  return 99; }
+const URA_LT=[0.5,1,1.6,2.3,3.1,4];
+/** a reload started now is done (and the sights back up) before anyone can bring a line onto it here (kept a quarter second) */
+function uraReloadSafe(b,p){ const U=b.U||{}, T=b.weapon.reload+0.3, at=p||b.pos, cr=b.crouch>0.5;
+  if(!p && U.rsT>GAME.time && U.rsP && U.rsP.distanceTo(at)<0.6) return U.rsV;
+  let m=99; for(const h of uraHumans(b)){ m=Math.min(m,uraLineIn(at,cr,h,T)); if(m<T) break; }
+  if(p) return m>=T;
+  U.rsV=m>=T; U.rsM=m; U.rsT=GAME.time+0.25; (U.rsP||(U.rsP=new THREE.Vector3())).copy(at); return U.rsV; }
+/** this magazine's top-up point (drawn anew at each reload) */
+function uraTopUp(b){ const U=b.U; if(!U) return 0.7; if(U.relQ===undefined) U.relQ=rand(0.55,0.85); return U.relQ; }
+/** the rounds it wants in hand before it starts a fight with T: what T's health takes in the head at that range, with misses and a
+    second one of you to spare when there is one */
+function uraNeedMag(b,T,H){ const d=b.pos.distanceTo(T.pos), n=Math.ceil((uraBook(T).hp-0.5)/dmgAt(b.weapon,d,'head'));
+  return Math.min(b.weapon.mag, Math.ceil(n*(b.weapon.id==='dmr'?1.5:1.6))+(H.length>1?(b.weapon.id==='dmr'?1:3):0)); }
+function uraReload(b,why){ if(b.reloading>0||b.mag>=b.weapon.mag||b.reserve<=0) return false; if(why!=='empty' && !uraReloadSafe(b)) return false; b.reloading=b.weapon.reload; if(b.U) b.U.relQ=rand(0.55,0.85); uraStat('reload:'+why); return true; }
+/** low, and nowhere here to reload: the nearest hidden spot farther from all of you where the reload would be done in time */
+function uraReloadSpot(b,H){ const all=uraNodes(b.pos,3,16,-2,2); for(const n of all){ let dm=99; for(const h of H) dm=Math.min(dm,h.pos.distanceTo(n.p)); n._us=Math.min(dm,40)*0.2-n.p.distanceTo(b.pos)*0.15+Math.random()*0.4; }
+  all.sort((x,y)=>y._us-x._us); let t=0, k=0;
+  for(const n of all){ if(!uraOk(n)) continue; if(++t>24) break; if(!uraHidden(n.p,H,true)) continue; if(++k>8) break; if(uraReloadSafe(b,n.p)) return n.p.clone(); }
+  return null; }
 /** a gun change: only out of every line and not straight back (0.6 s with no gun is a gift to anyone who comes round the corner);
     the guard's own change (force) is the one that is faster to the next shot than waiting */
 function uraSwap(b,id,force){ if(b.weapon.id===id||b.swapT>0) return; if(!force && ((b.U && (b.U.visN || b.U.seenN)) || GAME.time-(b.swapAt||-9)<1.5)) return; b.swapAt=GAME.time; const A=b.ammoU||(b.ammoU={}); A[b.weapon.id]={mag:b.mag,res:b.reserve};
@@ -32268,6 +32655,7 @@ function uraWepFor(d,crowd,hy,hp){ const b=URA.bot, cur=b&&b.weapon?b.weapon.id:
     const rel=own&&b&&b.reloading>0, mag=rel?w.mag:own&&b?b.mag:((b&&b.ammoU&&b.ammoU[id])?b.ammoU[id].mag:w.mag);   // a reload under way ends full (a swap would cancel it, as yours does)
     const t=(own?Math.max(b?b.fireCd:0,b?b.reloading:0,b?b.swapT:0,0):0.6+hy)+ta+(n-1)*cd+(mag<n?w.reload:0);
     if(t<bt-1e-6){ bt=t; best=id; } }
+  if(best==='dmr' && b && d<42 && !URA.wepOff){ let dn=1e9; for(const h of uraHumans(b)) dn=Math.min(dn,h.pos.distanceTo(b.pos)); if(dn<15){ best=(cur==='smg' && dn<12)?'smg':'ar'; uraStat('wep:keepClose'); } }
   return best; }
 function uraWepPen(id,d){ const r=URA_WR[id]||URA_WR.ar; return d<r[0]?r[0]-d:d>r[1]?d-r[1]:0; }
 /* ---- routes: from cover to cover. A route costs (open stretch) x (how many of you could see it); a detour through
@@ -32293,9 +32681,16 @@ function uraRoute(b,goal,H){
 }
 /* ---- the way there, priced by who could see each step of it: a stretch one of you sees costs, a stretch two see costs far more ---- */
 const _uXe=[];
-function uraExpoN(n,H){ const t=GAME.time; if(n._uxT!==undefined && t-n._uxT<0.6 && n._uxH===H.length) return n._ux; let k=0;
-  _uG.set(n.p.x,n.p.y+1.6,n.p.z); for(let i=0;i<H.length;i++){ const h=H[i]; if(Math.abs(h.pos.x-n.p.x)+Math.abs(h.pos.z-n.p.z)<90 && eyeSees(_uXe[i],_uG)) k++; }
-  n._uxT=t; n._uxH=H.length; n._ux=k; return k; }
+function uraExpoN(n,H){ let k=0, A=n._uxA;
+  // each one's answer for this step is kept for as long as that eye is within a stride and a half of where it was asked from
+  // (it used to be kept 0.6 s whatever they did: stale for a runner, thrown away for someone who has not moved)
+  _uG.set(n.p.x,n.p.y+1.6,n.p.z);
+  for(let i=0;i<H.length;i++){ const h=H[i]; if(!(Math.abs(h.pos.x-n.p.x)+Math.abs(h.pos.z-n.p.z)<90)) continue;
+    const e=_uXe[i], id=h._uxI||(h._uxI=++_uXid), j=(id&15)*5;
+    if(A && A[j]===id){ const dx=A[j+1]-e.x, dy=A[j+2]-e.y, dz=A[j+3]-e.z; if(dx*dx+dy*dy+dz*dz<2.25){ if(A[j+4]) k++; continue; } }
+    const v=uraVis(e,_uG,1); if(!A) A=n._uxA=new Float32Array(80); A[j]=id; A[j+1]=e.x; A[j+2]=e.y; A[j+3]=e.z; A[j+4]=v?1:0; if(v) k++; }
+  return k; }
+let _uXid=0;
 /** nav nodes it ran at for 1.6 s without getting a metre nearer (a lip it cannot step, a gap a collider now fills): routed round for 25 s */
 const _uBad=new Map();
 function uraBadN(i){ if(_uBad.stage!==GAME.stage){ _uBad.clear(); _uBad.stage=GAME.stage; return false; } const t=_uBad.get(i); if(t===undefined) return false; if(t<GAME.time){ _uBad.delete(i); return false; } return true; }
@@ -32319,6 +32714,7 @@ function uraSafePath(b,goal,H,out){
 }
 function uraSetPath(b,goal,H){ b.dest.copy(goal);
   const late=b.U && b.U.next==='rush' && H.length && GAME.timer<=uraClockNeed(b,H)+2;   // the clock's rush: the shortest way, not the hidden one
+  if(H.length>8){ const k=h=>Math.min(h.pos.distanceToSquared(b.pos),h.pos.distanceToSquared(goal)); H=H.slice().sort((x,y)=>k(x)-k(y)).slice(0,8); }
   if(late || !(H.length && uraSafePath(b,goal,H,b.path))){ if(!(_uBad.size && uraSafePath(b,goal,late?[]:H,b.path))) findPath(b.pos,b.dest,b.path); } else uraStat('route:safe');
   b.pathI=b.path.length>1?1:0; }
 /* ---- high ground only with a way down (a short walk to a spot at least 2 m lower) ---- */
@@ -32374,7 +32770,11 @@ function uraTarget(b,H,mode){
   return best;
 }
 /** go somewhere: the route, the pace, what to do on arrival */
-function uraGo(b,goal,next,o){ const U=b.U; o=o||{}; U.jig=0; U.jumped=false; U.edgeChk=false; U.via=null; U.goal=goal.clone(); U.next=next; U.st='go'; U.T=o.T||14; U.sneak=!!o.sneak; U.run=o.run!==false; U.repath=0; uraSetPath(b,U.via||U.goal,uraHumans(b)); U.aimPt=o.aim||null; U.retreatUntil=o.retreat?GAME.time+(o.retreat===true?2.6:o.retreat):0; }
+function uraGo(b,goal,next,o){ const U=b.U; o=o||{}; U.jig=0; U.jumped=false; U.edgeChk=false; U.via=null; U.goal=goal.clone(); U.next=next; U.st='go'; U.T=o.T||14; U.sneak=!!o.sneak; U.run=o.run!==false;
+  // (it used to be worked out here and again on the very next frame.) A move decided while thinking - out of every line, nothing
+  // pressing - has its route worked out on the next frame, so the search for the spot and the search for the way do not land in one
+  if(o.later){ b.dest.copy(U.goal); b.path.length=0; b.pathI=0; U.repath=0; } else { uraSetPath(b,U.via||U.goal,uraHumans(b)); U.repath=1.5; }
+  U.aimPt=o.aim||null; U.retreatUntil=o.retreat?GAME.time+(o.retreat===true?2.6:o.retreat):0; U.goTight=!!o.tight; }
 /** when the clock's rush starts: the time it needs (below), never later than 22 s a head, nor 40 s for a last one (a last one who
     waits in a corner takes finding) */
 function uraClockAt(b,H){ return Math.max(10+22*H.length,H.length===1?40:0,uraClockNeed(b,H)); }
@@ -32409,16 +32809,38 @@ function uraThink(b,H){
   const U=b.U; U.heldGo=null; U.heldN=0;
   const late=GAME.timer<=uraClockAt(b,H)+4;   // healing that outlasts the clock loses the round
   // hurt: back off and heal first; an empty-ish magazine is filled now, out of sight
-  if(b.hp<URA_K.retreatHp && !late){ const c=uraCover(b,H,24,6,true)||uraCover(b,H,16); if(U.plan!=='recover') uraStat('retreat'); if(U.lowPend){ U.lowPend=false; uraStat('lowHpRetreated'); } U.plan='recover'; if(c && c.distanceTo(b.pos)>1.2){ uraGo(b,c,'recover',{run:true,retreat:true}); } else { U.st='recover'; U.T=20; } return; }
-  if(b.reloading>0.05 || (b.mag<b.weapon.mag*0.7 && b.reserve>0 && uraReload(b,'safe'))){ U.st='wait'; U.T=b.reloading+0.05; U.waitAim=null; return; }   // a full magazine before it moves
+  if(b.hp<URA_K.retreatHp && !late){ if(U.plan!=='recover') uraStat('retreat'); if(U.lowPend){ U.lowPend=false; uraStat('lowHpRetreated'); } U.plan='recover';
+    // hurt. The way back is the same as yours (regenDelay s with no hit, then regenRate a second): who of you can bring a line onto it
+    // here within the next 4 s (from the way to it, at a run, for anyone who saw it lately). Nobody: it heals right here. One or two,
+    // its magazine full enough and health for one more exchange: it often meets them - a hidden corner close by, pre-aimed on the way
+    // they come, the first round its own - rather than run (a run with them on its heels is where most hurt ones died). Else it goes
+    let soon=99, ch=null, nCh=0; for(const h of H){ const t=uraLineIn(b.pos,b.crouch>0.5,h,4); if(t<4){ nCh++; if(t<soon){ soon=t; ch=h; } } }
+    if(!ch && uraHidden(b.pos,H,true)){ uraStat('hurt:stay'); U.st='recover'; U.T=20; return; }
+    // out of every line where it stands, and no more than two of you can be on it soon: it does not run - every run while hurt is a back
+    // shown to someone. It stays low, the crosshair where the nearest of you comes round, and heals (the one who comes walks into the
+    // first round). Three or more on their way: it goes, and not across anyone's sight (to the nearest spot nobody sees first)
+    if(URA.hurtV!==1 && nCh<=2 && uraHidden(b.pos,H,true)){ uraStat('hurt:hold'); U.st='recover'; U.T=20; U.waitAim=null;
+      if(ch){ const tmp=[]; if(findPath(ch.pos,b.pos,tmp) && tmp.length){ _uE.set(b.pos.x,b.pos.y+(b.crouch>0.5?1.08:1.6),b.pos.z); let q=null;
+          for(let i=tmp.length-1;i>=0;i--){ const n=tmp[i]; if(n.distanceTo(b.pos)<2.5) continue; _uG.set(n.x,n.y+1.4,n.z); if(uraVis(_uE,_uG,3)) q=n; else if(q) break; }   // where it comes round: the far end of the stretch it sees
+          if(q) U.waitAim=new THREE.Vector3(q.x,q.y+1.5,q.z); } }
+      return; }
+    if(URA.hurtV!==1){ const c=uraCover(b,H,9); if(c && c.distanceTo(b.pos)>1.2){ uraStat('hurt:near'); uraGo(b,c,'recover',{run:true,retreat:true}); return; } }
+    if(ch && nCh<=2 && b.hp>=30 && b.mag>=uraNeedMag(b,ch,H) && Math.random()<(nCh===1?0.7:0.45)){ const P=uraPushers(b,[ch],b.pos), pts=[]; for(const r of P.R) if(r.tot-r.L>2 && r.tot-r.L<12) pts.push(r.p);
+      if(pts.length>=2){ const hs=uraHoldSpot(b,H,{pts:uraShuffle(pts,14).slice(0,14),why:'hurt'}); if(hs && hs.p.distanceTo(b.pos)<14){ uraStat('hurt:ambush'); U.tgt=ch; U.hold=hs; uraGo(b,hs.p,'hold',{aim:hs.aim,run:true}); return; } } }
+    const c=uraCover(b,H,24,6,true)||uraCover(b,H,16); if(c && c.distanceTo(b.pos)>1.2){ uraGo(b,c,'recover',{run:true,retreat:true}); } else { U.st='recover'; U.T=20; } return; }
+  if(b.reloading>0.05 || (b.mag<b.weapon.mag*uraTopUp(b) && b.reserve>0 && uraReload(b,'safe'))){ U.st='wait'; U.T=b.reloading+0.05; U.waitAim=null; return; }   // a full magazine before it moves
+  // a group coming at it: never in front of it - back first, to a corner on the way they come, so they come round it one at a time
+  if(H.length>=3 && !late && !URA.packOff){ const P=uraPack(b,H); if(P && P.n>=3 && GAME.time>(U.packT||0)){ U.packT=GAME.time+rand(2.5,4.5); if(uraPackMove(b,H,P)) return; } }
   // the clock: more of them alive at the end wins - late in the round it goes and takes them, nearest-alone first
   if((H.length>1 || uraBook(H[0]).hp>=b.hp-1) && GAME.timer<=uraClockAt(b,H)){ const T=uraTarget(b,H,'iso'); uraStat('team:clock'); U.tgt=T; uraGo(b,T.pos,'rush',{run:true}); U.T=6; return; }
+  // (the plan's own search found nothing a frame or more ago: the searches after it go on from where they were, one a frame)
+  const F=(U.fb && GAME.time-U.fb.t<0.25)?U.fb:(U.fb=null);
   // an edge right here, hidden, with a thin line to one of you: it takes it
-  { const E=uraLocalEdge(b,H);
+  if(!F){ const E=uraLocalEdge(b,H);
     if(E){ U.tgt=E.T; U.ang=E; U.lastBear=E.bear; U.lastT=E.T; U.st='set'; U.setT=0; U.jig=0; U.jumped=false; U.edgeChk=false; uraSwap(b,uraWepFor(E.P.distanceTo(E.T.pos),false,0,uraBook(E.T).hp)); uraStat('edge:local'); return; } }
-  const plan=(U.pstep>0 && U.plan)?U.plan:uraPlan(b,H);
-  U.pstep++;
-  const ang=(T,opt,next)=>{ const A=uraAngle(b,T,H,opt); if(!A) return false; U.tgt=T; U.ang=A; U.lastBear=A.bear; uraGo(b,A.C,next||'set',{aim:A.aim,sneak:opt&&opt.sneak,route:A.expo!==undefined?null:H});
+  const plan=F?null:(U.pstep>0 && U.plan)?U.plan:uraPlan(b,H);
+  if(!F) U.pstep++;
+  const ang=(T,opt,next)=>{ const A=uraAngle(b,T,H,opt); if(!A) return false; U.tgt=T; U.ang=A; U.lastBear=A.bear; uraGo(b,A.C,next||'set',{aim:A.aim,sneak:opt&&opt.sneak,route:A.expo!==undefined?null:H,later:true});
     const d=A.P.distanceTo(T.pos), crowd=H.filter(h=>h.pos.distanceTo(A.P)<32).length; uraSwap(b,uraWepFor(d,crowd,0,uraBook(T).hp)); return true; };
   switch(plan){
     case 'pick': { U.pstep=0; const T=uraTarget(b,H,'iso'); if(ang(T,{r:[7,30],from:U.lastT===T?U.lastBear:undefined})) { U.lastT=T; return; } break; }
@@ -32443,9 +32865,15 @@ function uraThink(b,H){
   // nothing fitted: the plainest angle on anyone (against several: one where only that one sees it), else
   // against several, wait for them out of sight on the way they come; else walk toward them
   U.plan='pick'; U.pstep=0;
-  for(const T of uraShuffle(H.slice(),H.length)) if(ang(T,{r:[5,40]})) return;
+  // each of these is a whole sweep of the stage round one of you: one sweep a frame (it stands out of every line meanwhile, the
+  // guard running as ever), the next one on the next frame - not all of them in a single frame, which is what froze the screen
+  if(!F){ U.fb={L:uraShuffle(H.slice(),H.length),i:0,ph:0,t:GAME.time}; return; }
+  F.t=GAME.time;
+  if(F.ph===0){ while(F.i<F.L.length){ const T=F.L[F.i++]; if(!T.alive || !H.includes(T)) continue; if(ang(T,{r:[5,40]})) U.fb=null; return; }
+    F.ph=1; F.i=0; uraShuffle(F.L,F.L.length); if(H.length>1 && GAME.timer<=45) uraStat('team:late'); }
   // the clock is theirs if it waits too long (more of them alive at the end wins): late, the least bad angle there is
-  if(H.length>1 && GAME.timer<=45){ uraStat('team:late'); for(const T of uraShuffle(H.slice(),H.length)) if(ang(T,{r:[8,50],any:true})) return; }
+  if(F.ph===1 && H.length>1 && GAME.timer<=45){ while(F.i<F.L.length){ const T=F.L[F.i++]; if(!T.alive || !H.includes(T)) continue; if(ang(T,{r:[8,50],any:true})) U.fb=null; return; } }
+  U.fb=null;
   if(H.length>1 && GAME.timer>45){ const T=uraTarget(b,H,'iso'), pr=uraPredict(T), hs=uraHoldSpot(b,H,pr); uraStat('team:wait');
     if(hs){ U.tgt=T; U.hold=hs; uraGo(b,hs.p,'hold',{aim:hs.aim,sneak:true}); return; } const c=uraCover(b,H,12); if(c){ uraGo(b,c,'lurk',{sneak:true}); return; } }
   const T=H[0]; U.tgt=T; uraGo(b,T.pos,'rush',{run:true}); U.T=6;
@@ -32456,7 +32884,9 @@ function uraInit(b){ return {st:'think',T:0,plan:null,pstep:0,tgt:null,ang:null,
 /** something is aimed at it: get off that line (side-step, drop, hop) - a body's moves, nothing more */
 function uraDodge(b,th,dt,wish){
   const U=b.U; U.dodge-=dt;
-  if(U.dodge<=0){ U.dodge=rand(0.13,0.3); U.dodgeDir=Math.random()<0.5?1:-1; const r=Math.random(); U.dodgeJ=r<0.22; U.dodgeC=r>0.75; }
+  if(U.dodge<=0){ U.dodge=rand(0.13,0.3); U.dodgeDir=Math.random()<0.5?1:-1; const r=Math.random(); U.dodgeJ=r<0.22; U.dodgeC=r>0.75;
+    // against several a hop is a gift: head and shoulders over the cover it stood behind, for everyone, and no change of course until it lands
+    if(U.dodgeJ && (URA.nH||1)>1 && uraHumans(b).length>1){ U.dodgeJ=false; U.dodgeC=true; } }
   _ue.set(b.pos.x-th.pos.x,0,b.pos.z-th.pos.z).normalize(); wish.set(-_ue.z*U.dodgeDir,0,_ue.x*U.dodgeDir);
   if(!b.bodyClear(b.pos.x,b.pos.z,b.pos.x+wish.x*0.9,b.pos.z+wish.z*0.9,0.38)){ U.dodgeDir=-U.dodgeDir; wish.multiplyScalar(-1);
     if(!b.bodyClear(b.pos.x,b.pos.z,b.pos.x+wish.x*0.9,b.pos.z+wish.z*0.9,0.38)) wish.set(0,0,0); }
@@ -32479,7 +32909,7 @@ function uraUpdate(dt){
   for(const h of H) uraTrack(h,b,dt);
   if(U.tgt && (!U.tgt.alive||U.tgt.gone||U.tgt.spectator)) U.tgt=null;
   // ---- lines: who it could shoot right now, who could shoot it
-  const vis=[]; for(const h of H) if(uraLine(b,h,_uX)) vis.push(h); U.visN=vis.length;
+  const vis=[]; for(const h of H) if(!uraProt(h) && uraLine(b,h,_uX)) vis.push(h); U.visN=vis.length;   // (rounds do nothing to someone still under the start's protection)
   let threat=null, tc=0.975, lines=0;
   for(const h of vis){ lines++; const c=uraAimedBy(b,h); if(c>tc){ tc=c; threat=h; } }
   b.visible=vis.length>0;
@@ -32496,10 +32926,8 @@ function uraUpdate(dt){
     if(b.pos.y>ay+2.5){ let near=0, lns=0; for(const h of H){ if(h.pos.distanceTo(b.pos)<20) near++; if(uraSeesSpot(h,b.pos,false)) lns++; }
       if(near>=2 || lns>=2){ let best=null, bd=1e9; navNear(b.pos,12,n=>{ if(n.p.y>b.pos.y-2 || !uraOk(n)) return; const d=n.p.distanceTo(b.pos); if(d<bd && uraHidden(n.p,H,false)){ bd=d; best=n.p; } });
         if(best){ uraStat('high:down'); uraGo(b,best.clone(),'think',{run:true,retreat:1.5}); } } } }
-  // a pulse has just shown where it is: anywhere it sits still, it moves (it knows the beat as well as you do)
-  if(URA.pulseT!==undefined && U.pulseSeen!==URA.pulseT && GAME.time-URA.pulseT<0.5){ U.pulseSeen=URA.pulseT;
-    if((U.st==='hold'||U.st==='lurk'||U.st==='wait'||U.st==='set'||U.st==='recover') && !vis.length && H.length){ uraStat('pulse:move');
-      const c=uraCover(b,H,18,6); if(c) uraGo(b,c,U.st==='recover'?'recover':'think',{run:true}); else U.st='think'; } }
+  // the pulse: shown to all just now, or about to be (see uraPulseAct)
+  uraPulseAct(b,H,vis);
   U.puT=(U.puT||0)-dt;
   if(U.puT<=0 && H.length && !vis.length && !(U.seenN>0) && !(U.st==='go' && (U.retreatUntil>GAME.time || U.next==='rush')) && U.st!=='rush' && U.st!=='fight'){ U.puT=0.15; uraPunish(b,H); }
   switch(U.st){
@@ -32511,7 +32939,8 @@ function uraUpdate(dt){
       let dmin=99; for(const h of H) dmin=Math.min(dmin,h.pos.distanceTo(b.pos));
       sprint=(U.run && !(U.sneak && dmin<22)) || GAME.time<(U.runX||0); crouch=U.sneak && dmin<22 && !(GAME.time<(U.runX||0));
       if(U.next==='set' && U.ang && (U.ang.rise ? dg<3 : (U.ang.expo!==undefined && dg<6.5))){ crouch=true; sprint=false; }   // the last steps to an edge: low
-      if(dg<1.0 && Math.abs(U.goal.y-b.pos.y)<1.5){ U.st=U.next||'think'; U.T=U.st==='hold'?rand(6,11):U.st==='recover'?30:U.st==='lurk'?rand(3.5,6.5):U.st==='rush'?6:2.5; U.setT=0; break; }
+      if(U.goTight && dg>=0.25 && dg<2.4 && Math.abs(U.goal.y-b.pos.y)<1.5){ wish.set((U.goal.x-b.pos.x)/dg,0,(U.goal.z-b.pos.z)/dg); sprint=dg>1.2; }
+      if(dg<(U.goTight?0.25:1.0) && Math.abs(U.goal.y-b.pos.y)<1.5){ U.st=U.next||'think'; U.T=U.st==='hold'?rand(6,11):U.st==='recover'?30:U.st==='lurk'?rand(3.5,6.5):U.st==='rush'?6:2.5; U.setT=0; break; }
       // the route ahead: a stretch someone could see (or shoot) from where they stand is not walked into -
       // it stops in the cover it has, crosshair on that stretch, and lets them come (or thinks again)
       U.safeT=(U.safeT||0)-dt;
@@ -32529,6 +32958,11 @@ function uraUpdate(dt){
       // the rush: a straight line to the target, as soon as one is walkable
       if(U.next==='rush' && U.tgt){ U.goal.copy(U.tgt.pos); }
       if(U.T<=0){ U.st='think'; }
+      // the last stride: the route ends "arrived" a stride and a half from its last node, the spot itself counts from under a metre -
+      // walking or crouching it stopped in between and stood there, doing nothing, until the move timed out (up to 14 s, in a
+      // third of all its time). It walks that last stride straight onto the spot
+      if(U.st==='go' && dg>=1.0 && dg<2.4 && b.path.length && b.pathI>=b.path.length-1 && Math.abs(U.goal.y-b.pos.y)<1.5){ const q=b.path[b.path.length-1];
+        if(Math.hypot(q.x-b.pos.x,q.z-b.pos.z)<1.5) wish.set((U.goal.x-b.pos.x)/dg,0,(U.goal.z-b.pos.z)/dg); }
       // gaze: where it walks; near the end, the corner it is about to work
       if(U.aimPt && dg<6) aimPt=U.aimPt;
       // backing off with a line still open: it keeps the gun on whoever is there and fires if it can
@@ -32542,10 +32976,24 @@ function uraUpdate(dt){
       // at the cover beside its angle: full magazine, right weapon, crosshair already on the angle
       crouch=U.ang&&(U.ang.cr||U.ang.rise); aimPt=U.ang?U.ang.aim:null; U.setT=(U.setT||0)+dt;
       if(b.reloading>0||b.swapT>0) break;
-      if(b.mag<b.weapon.mag*0.7 && uraReload(b,'safe')) break;
+      if(b.mag<b.weapon.mag*uraTopUp(b) && uraReload(b,'safe')) break;
+      // not into a fight with too few rounds for it: it waits a moment for the reload to be safe, then takes them somewhere it is
+      { const lT=U.ang&&U.ang.T; if(lT && lT.alive && b.mag<uraNeedMag(b,lT,H) && !(GAME.timer<=uraClockAt(b,H))){ U.lowT=(U.lowT||0)+dt;
+        if(U.lowT<1.2){ uraStat('set:lowWait'); break; }
+        U.lowT=0; const q=uraReloadSpot(b,H); uraStat(q?'set:lowMove':'set:lowGo'); if(q){ if(U.ang) uraUse(U.ang.P); uraGo(b,q,'wait',{run:false}); break; } }
+      else U.lowT=0; }
       const sT=U.ang&&U.ang.T, sE=sT&&uraBook(sT), held=sT&&sT.alive&&(uraView(sT,_uVe,_uVd),_uG.set(U.ang.P.x,U.ang.P.y+1.5,U.ang.P.z),uraCosFrom(_uVe,_uVd,_uG)>0.96);
       const race=sT&&sT.alive&&U.ang?uraRace(b,sT,U.ang.P):1, onExit=sT&&sT.alive&&U.ang&&_uRA<0.06;   // their crosshair already sits on this exit
       const down=sE&&(sE.weak==='reload'||sE.weak==='swap'||sE.rounds===0);   // in the air or sprinting a hand still fires: only a reload, a swap or an empty gun is a real gap
+      // read past the shot: the step out, the kill and the step back - if anyone but T can bring a line onto that spot inside
+      // that time (from where they are, or on the way they are going), it does not step out now: it waits for that line to go
+      // (they look away, move on, reload) a varying while, then takes another angle. On the clock it waits less, and twice at most
+      if(U.setT>0.1 && H.length>1 && sT && sT.alive && U.ang){ const A=U.ang; U.gtT=(U.gtT||0)-dt;
+        if(U.gtT<=0){ U.gtT=0.1; U.gtO=uraOther(H,sT,A.P,A.cr,A.P.distanceTo(b.pos)/MOVE.sprint+uraKillT(b,sT,A.P)+0.4); }
+        const late=GAME.timer<=uraClockAt(b,H);
+        if(U.gtO && !(late && (U.gtN||0)>=2)){ if(!U.gtW) U.gtW=U.setT+(late?rand(0.3,0.8):rand(0.9,2.4));
+          if(U.setT>U.gtW){ uraStat('gate:rethink'); uraUse(A.P); U.gtN=(U.gtN||0)+1; U.gtW=0; U.st='think'; U.pstep=0; } else uraStat('gate:wait'); break; }
+        U.gtW=0; }
       if(U.setT>0.1 && race<=0 && !down){ if(U.setT>(onExit?1.2:4)){ uraStat(onExit?'race:exitHeld':'race:rethink'); if(U.ang) uraUse(U.ang.P); U.st='think'; U.pstep=0; } else uraStat('race:wait'); break; }
       if(U.setT>0.1 && (!held || down || U.setT>2.5 || race>0)){ if(down) uraStat('exploit:peek:'+sE.weak); U.st='peek'; U.T=1.6; U.peekT=0; if(U.ang) uraUse(U.ang.P);
         const A=U.ang, T=A&&A.T; if(T && T.alive && !A.rise){ uraView(T,_uVe,_uVd); _uG.set(A.P.x,A.P.y+1.5,A.P.z);
@@ -32594,13 +33042,16 @@ function uraUpdate(dt){
           else { U.st='peek'; U.T=1.6; U.peekT=0; } } }
       break; }
     case 'hold': case 'recover': case 'lurk': case 'wait': {
+      // a group closing on where it waits (and this is not already the corner it took against that group): it thinks again
+      if(H.length>=3 && !URA.packOff && !(U.st==='hold' && U.hold && U.hold.pack) && (U.pkT=(U.pkT||0)-dt)<=0){ U.pkT=0.4; const P=uraPack(b,H);
+        if(P && P.d<30 && GAME.time>(U.packT||0) && !(GAME.timer<=uraClockAt(b,H)+4)){ uraStat('pack:rethink'); U.st='think'; U.pstep=0; break; } }
       // waiting where nobody can see it: crosshair on the exit it expects (hold), on the way someone would come (recover / lurk)
       crouch=true;
       if(U.st==='hold' && U.hold) aimPt=U.hold.aim;
       else if(U.waitAim) aimPt=U.waitAim;
       else { const h=H.reduce((m,x)=>!m||x.pos.distanceTo(b.pos)<m.pos.distanceTo(b.pos)?x:m,null);
         if(h){ const tmp=[]; findPath(b.pos,h.pos,tmp); const q=tmp[Math.min(3,tmp.length-1)]; U.waitAim=q?new THREE.Vector3(q.x,q.y+1.6,q.z):new THREE.Vector3(b.pos.x+Math.sin(b.aimYaw)*5,b.pos.y+1.6,b.pos.z+Math.cos(b.aimYaw)*5); } }
-      if(b.mag<b.weapon.mag*(U.st==='recover'?1:0.6) && b.reloading<=0) uraReload(b,'safe');
+      if(b.mag<b.weapon.mag*(U.st==='recover'?1:uraTopUp(b)) && b.reloading<=0) uraReload(b,'safe');
       if(U.st==='recover' && b.reloading<=0 && (b.hp>=96 || GAME.timer<=uraClockAt(b,H)+4)){ U.st='think'; U.waitAim=null; uraStat(b.hp>=96?'recovered':'recover:clock'); }
       else if(U.st!=='recover' && U.T<=0){ U.waitAim=null;
         // held on the way: the same destination again, by the least seen way there is now (a few times, then it rethinks)
@@ -32639,8 +33090,22 @@ function uraUpdate(dt){
       aimPt=null;
       // the trade: its health and theirs, the guns, how many lines are on it
       const shotsToKill=Math.ceil(e.hp/dmgAt(b.weapon,b.pos.distanceTo(T.pos),'head'));
-      const losing = (b.hp<URA_K.retreatHp && shotsToKill>1) || (b.reloading>0.3 && shotsToKill>0) || (lines>=2 && shotsToKill>1 && U.exposeT>(U.side?0.45:((URA.nH||1)>2?0.12:0.25))) || (b.mag<=0 && b.reserve>0) || (b.hp<35);
-      if(losing && (U.noCoverT||0)<GAME.time){ const low=b.hp<URA_K.retreatHp; if(uraGetOut(b,vis,H,low?'recover':'think',low?'retreat':'disengage')){ if(low && U.lowPend){ U.lowPend=false; uraStat('lowHpRetreated'); } if(low) U.plan='recover'; break; } U.noCoverT=GAME.time+0.5; uraStat('noCover'); }
+      // running dry with T still up: finish it with what is left, change guns, or get out and reload - whichever is the sooner kill
+      // (the change and the reload at their real times; a reload in a line only if nothing else is left)
+      if(b.reloading<=0 && b.swapT<=0 && b.mag>0 && b.mag<Math.ceil(shotsToKill*(b.weapon.id==='dmr'?1.2:1.5))){
+        const w=uraWepFor(b.pos.distanceTo(T.pos),Math.max(1,lines),0,e.hp);
+        if(w!==b.weapon.id){ uraSwap(b,w,true); uraStat('fight:lowSwap'); }
+        else if(b.mag<shotsToKill && b.reserve>0 && (lines>=2 || b.hp<70) && (U.noCoverT||0)<GAME.time){ if(uraGetOut(b,vis,H,'think','fight:lowOut')) break; U.noCoverT=GAME.time+0.5; }
+        else uraStat('fight:lowFinish'); }
+      // its health against theirs, worked out each frame: how soon each one with a line could drop it (the rounds its health takes from
+      // that gun at that range - in the head if that crosshair is on it - and that gun's rate) against how soon it drops T. Losing that
+      // race it does not stay - unless T falls to the very next round
+      let dieT=99; for(const h of vis){ const w=h.weapon||WEAPONS.ar, dh=h.pos.distanceTo(b.pos), aim=uraAimedBy(b,h)>0.985, n=Math.max(1,Math.ceil((b.hp-0.5)/dmgAt(w,dh,aim?'head':'body')));
+        dieT=Math.min(dieT,(aim?0:0.2)+(n-1)*60/w.rpm+(h.reloading>0?h.reloading:0)); }
+      const killT=uraKillT(b,T,b.pos), raceLost=shotsToKill>1 && dieT<killT-0.05 && b.hp<80; if(raceLost) uraStat('fight:raceLost');
+      const losing = raceLost || (b.hp<URA_K.retreatHp && shotsToKill>1) || (b.reloading>0.3 && shotsToKill>0) || (lines>=2 && shotsToKill>1 && U.exposeT>(U.side?0.45:((URA.nH||1)>2?0.12:0.25))) || (b.mag<=0 && b.reserve>0) || (b.hp<35);
+      const futile=!URA.bodyOff && losing && U.lnS>0 && GAME.time-U.lnS>1.0 && b.mag>0; if(futile) uraStat('fight:standFutile');
+      if(losing && !futile && (U.noCoverT||0)<GAME.time){ const low=b.hp<URA_K.retreatHp; if(uraGetOut(b,vis,H,low?'recover':'think',low?'retreat':'disengage')){ if(low && U.lowPend){ U.lowPend=false; uraStat('lowHpRetreated'); } if(low) U.plan='recover'; break; } U.noCoverT=GAME.time+0.5; uraStat('noCover'); }
       if(b.mag<=0 && b.reloading<=0) uraReload(b,'empty');
       // a body's evasion when a crosshair is on it; a planted, exact shot the instant the spread allows
       const dist=b.pos.distanceTo(T.pos);
@@ -32662,6 +33127,22 @@ function uraUpdate(dt){
       if(b.weapon.id==='smg' && dist>26 && U.exposeT>0.4 && !shotsToKillOk(b,T,e)) U.fade=1;
       break; }
   }
+  // ---- waiting, out of every line: nothing of it may show - the helmet over an edge its eye does not clear, the barrel round a corner,
+  //      a shoulder through a window or a fence. One of you a frame (each from where your eye is and where it will be in half a
+  //      second): if any of it shows and it has no line back onto that eye, a short step to where nothing does, the crosshair kept
+  if((U.st==='hold'||U.st==='wait'||U.st==='lurk'||U.st==='recover'||U.st==='set') && !vis.length && H.length && b.grounded && b.swapT<=0 && !URA.cvOff && !(GAME.timer<=uraClockAt(b,H)+4)){
+    if(U.cvS!==U.st){ U.cvS=U.st; U.cvK=0; U.cvP=null; }
+    const A=URA.cv||(URA.cv={f:0,s:0,tuck:0,none:0});
+    if(!U.cvP){ const i=(U.cvI=((U.cvI||0)+1)%H.length), h=H[i]; A.f++; const sh=uraShownTo(b,h);
+      if(sh){ A.s++; if((U.cvK||0)<3){ U.cvK=(U.cvK||0)+1;
+          const F=aimPt||(b.eyePos(_uCg),_uCg.set(_uCg.x+Math.sin(b.aimYaw)*10,_uCg.y,_uCg.z+Math.cos(b.aimYaw)*10)), q=uraTuck(b,H,F,!!crouch);
+          if(q){ U.cvP=q; A.tuck++; uraStat('hide:tuck'); }
+          else { A.none++; uraStat('hide:move'); uraUse(b.pos); if(U.st==='recover'){ const c=uraCover(b,H,18,6); if(c) uraGo(b,c,'recover',{run:false}); } else { U.st='think'; U.pstep=0; } } }
+        else uraStat('hide:accept'); } }
+    if(U.cvP && U.st===U.cvS){ const dx=U.cvP.x-b.pos.x, dz=U.cvP.z-b.pos.z, d=Math.hypot(dx,dz);
+      if(d>0.12 && wish.lengthSq()<0.01){ wish.set(dx/d,0,dz/d); sprint=false; }
+      else if(d<=0.12){ if(U.st==='set' && U.ang) U.ang.C=U.cvP.clone(); if(U.st==='hold' && U.hold) U.hold.p=U.cvP.clone(); U.cvP=null; } } }
+  else U.cvP=null;
   // feet: the route
   if((U.st==='go'||U.st==='rush') && wish.lengthSq()<0.01 && b.path.length){ b.followPath(wish); b.steer(wish,dt); }
   // gaze when nothing is in a line: along the way it walks (or the corner it expects), never toward someone behind a wall
@@ -32687,8 +33168,9 @@ function uraUpdate(dt){
     if(best) uraSnap(b,best); }
   // ---- the guard: lines onto it, from anyone, in any state
   uraSeenBy(b,H,_uSeen); U.seenN=_uSeen.length;
+  if(_uSeen.length && vis.length){ if(!U.lnS) U.lnS=GAME.time; } else U.lnS=0;   // a line both ways: since when
   const g=(_uSeen.length||vis.length)?uraGuard(b,H,vis,_uSeen,wish,dt):null;
-  for(const h of H){ const e=uraBook(h), on=_uSeen.includes(h), aim=on && (GAME.time-(e.shotT||-9)<0.15 || uraAimedBy(b,h)>0.985);
+  for(const h of H){ const e=uraBook(h), on=_uSeen.includes(h), aim=on && (GAME.time-(e.shotT||-9)<0.15 || uraAimedBy(b,h)>0.985); if(on) e.sawT=GAME.time;
     if(aim && !e.aimAt) e.aimAt=GAME.time;
     if(e.aimAt && (!on || U_fired || g==='shot')){ (URA.evadeLat||(URA.evadeLat=[])).push(+(GAME.time-e.aimAt).toFixed(3)); e.aimAt=0; } }
   if(_uSeen.length){ if(!U.seenAt){ U.seenAt=GAME.time; uraStat('seen:ep'); } if(U_fired||g==='shot'){ if(U.seenAt>0){ (URA.seenLat||(URA.seenLat=[])).push(+(GAME.time-U.seenAt).toFixed(3)); U.seenAt=-1; } } }
@@ -32696,7 +33178,8 @@ function uraUpdate(dt){
   if(!_uSeen.length && !vis.length && H.length && b.swapT<=0 && b.reloading<=0 && (U.kitT=(U.kitT||0)-dt)<=0){ U.kitT=0.3;
     let dn=1e9, n20=0; for(const h of H){ const d=h.pos.distanceTo(b.pos); dn=Math.min(dn,d); if(d<32) n20++; }
     const w=uraWepFor(Math.max(dn,6),n20,0.3); if(w!==b.weapon.id){ uraSwap(b,w); uraStat('kit:swap'); }
-    else if(b.mag<b.weapon.mag*0.5 && dn>b.weapon.reload*MOVE.sprint+4) uraReload(b,'kit'); }   // only where nobody can reach a line before it is done
+    else if(b.mag<b.weapon.mag*uraTopUp(b) && !(U.st==='go' && U.retreatUntil>GAME.time) && !uraReload(b,'kit') && b.mag<b.weapon.mag*0.35 && b.reserve>0
+            && U.st!=='go' && U.st!=='rush' && GAME.time>(U.rsSeek||0)){ U.rsSeek=GAME.time+2.5; const q=uraReloadSpot(b,H); if(q){ uraStat('reload:seek'); uraGo(b,q,'wait',{run:true}); } } }   // only where nobody can reach a line before it is done
   if(g==='settle') U.gT=(U.g==='settle'?(U.gT||0):0)+dt; else if(U.g==='settle'){ uraStat((g==='shot'||U_fired||(U.plantT&&!U.plantT.alive))?'settle:shot':'settle:abort:'+g); uraStat('settleLen:'+Math.min(10,Math.round((U.gT||0)*10))); }
   U.g=g;
   if(g==='settle'){ sprint=false; crouch=!!U.setCr; uraStat('guard:settle'); }
@@ -32712,6 +33195,9 @@ function uraUpdate(dt){
     // the moment a round has somewhere to go - the guard fires before it gets here)
     // (the last two steps of a run to cover are taken with the view still on whoever is there: turning away for that and back costs more than it gains)
     if(sprint && wish.lengthSq()>0.01 && b.reloading<=0){ if(!(ret && Math.hypot(U.goal.x-b.pos.x,U.goal.z-b.pos.z)<1.8)){ b.eyePos(_uX); _uX.x+=wish.x*10; _uX.z+=wish.z*10; uraSnap(b,_uX); U.runT=GAME.time+0.3; } uraStat('guard:sprintOut'); }
+    // somewhere to go (the last stride of the step back, or the way to cover walked because the hands are reloading): it keeps going -
+    // it used to break off into a side-step and a hop right there, in the line, a stride from being out of it
+    else if(wish.lengthSq()>0.01 && ((P && d>0.08) || (U.st==='go' && U.retreatUntil>GAME.time))){ uraStat('guard:walkOut'); }
     else { uraDodge(b,_uSeen[0],dt,wish); if(wish.lengthSq()<0.01) wish.set(b.pos.x-_uSeen[0].pos.x,0,b.pos.z-_uSeen[0].pos.z).normalize(); crouch=true; }
     if(U.st==='set'||U.st==='peek'||U.st==='hold'||U.st==='wait'||U.st==='lurk') U.st='think'; }
   // turned to run, it keeps its view on the way it runs for a moment (unless a round is there to take, or it plants): the view
@@ -32743,6 +33229,7 @@ function uraUpdate(dt){
   b.updateModel(dt);
 }
 { const f=Bot.prototype.update; Bot.prototype.update=function(dt){ if(this.ura && GAME.ura && !this.remote) return uraUpdate.call(this,dt); return f.call(this,dt); }; }
+{ const f=Bot.prototype.updateModel; Bot.prototype.updateModel=function(dt){ if(this.ura && GAME.ura && !this.remote && this.alive && GAME.phase==='prep') uraPrep(this,dt); return f.apply(this,arguments); }; }
 { const f=Bot.prototype.onDamaged; Bot.prototype.onDamaged=function(dmg,part,attacker){ const r=f.apply(this,arguments);
     if(this.ura && GAME.ura && this.U){ if(this.U.seenAt>0) uraStat('seen:hitFirst'); this.U.regenT=0; this.U.hurtT=0; uraStat('hurt'); uraStat('dmgTaken',dmg); if(GAME.time-(this.U.snipeT||-9)<2){ uraStat('snipe:hurt'); uraStat('snipe:dmgTaken',dmg); } if(this.alive && this.hp<URA_K.retreatHp && this.hp+dmg>=URA_K.retreatHp){ uraStat('lowHp'); this.U.lowPend=true; } if(!this.alive && this.U.lowPend){ this.U.lowPend=false; uraStat('lowHpDied'); } }
     return r; }; }
