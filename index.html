@@ -32309,23 +32309,27 @@ makeSoldier=function(teamCol,accent){
     b.add(POUCH,0.12,0.14,0.08, 0.20,0.95,0.19); b.add(POUCH,0.10,0.12,0.08,-0.21,0.96,0.19);
     b.add(POUCH,0.22,0.13,0.09, 0,0.95,-0.20);
     legs.add(b.mesh()); }
-  // --- torso ---
-  { const b=new GB();
-    b.add(teamCol,0.46,0.22,0.28, 0,1.14,0);
-    b.add(teamCol,0.54,0.40,0.32, 0,1.42,0);
-    b.add(VEST, 0.44,0.44,0.07, 0,1.38,0.185);                     // plate carrier: front, back, sides, straps
-    b.add(VEST, 0.44,0.44,0.07, 0,1.38,-0.185);
-    b.add(VEST, 0.57,0.20,0.34, 0,1.24,0);
-    for(const s of [-1,1]){ b.add(VEST,0.10,0.06,0.37, s*0.16,1.635,0); b.add(teamCol,0.16,0.14,0.26, s*0.335,1.57,0); b.add(PAD,0.13,0.05,0.20, s*0.345,1.655,0); b.add(POUCH,0.09,0.20,0.10, s*0.215,1.30,-0.29); }
-    for(const x of [-0.13,0,0.13]){ b.add(POUCH,0.105,0.17,0.07, x,1.27,0.25); b.add(BLK,0.085,0.03,0.075, x,1.365,0.25); }   // magazine pouches
-    b.add(accent,0.18,0.055,0.02, 0.10,1.52,0.225);                // team patch
-    b.add(BLK,  0.07,0.14,0.06,-0.17,1.50,0.235); b.add(BLK,0.016,0.24,0.016,-0.195,1.69,0.215);                  // radio + aerial
-    b.add(sld_shade(VEST,1.15),0.36,0.40,0.16, 0,1.38,-0.30);      // pack, its lid, the bed roll
-    b.add(sld_shade(VEST,0.85),0.37,0.06,0.17, 0,1.555,-0.30);
-    b.add(DK,   0.34,0.10,0.14, 0,1.635,-0.275);
-    b.add(accent,0.05,0.30,0.012, 0.10,1.38,-0.384);
-    b.add(DK,   0.23,0.07,0.23, 0,1.668,0);                        // collar, neck
-    b.add(SKIN, 0.15,0.10,0.15, 0,1.71,0);
+  // --- torso: the jacket (waist, belly, chest, the slope of the shoulders), a slim plate carrier that follows it, a pack ---
+  { const b=new GB(), PK=sld_shade(VEST,1.15), PK2=sld_shade(VEST,0.85);
+    b.add(teamCol,0.44,0.22,0.27, 0,1.14,0);
+    b.add(teamCol,0.47,0.16,0.29, 0,1.30,0);
+    b.add(teamCol,0.51,0.27,0.31, 0,1.475,0);
+    b.add(teamCol,0.43,0.06,0.27, 0,1.635,0);
+    b.add(VEST, 0.37,0.27,0.035, 0,1.445,0.172);                   // plate carrier: front plate (narrower at the top), back plate,
+    b.add(VEST, 0.26,0.05,0.035, 0,1.60,0.172);
+    b.add(VEST, 0.37,0.30,0.03, 0,1.45,-0.168);
+    b.add(VEST, 0.485,0.11,0.31, 0,1.27,0);                        // the band round the belly, the straps over the shoulders
+    for(const s of [-1,1]){ b.add(VEST,0.07,0.03,0.31, s*0.15,1.66,0); b.add(VEST,0.07,0.06,0.03, s*0.15,1.635,0.165); b.add(VEST,0.07,0.06,0.03, s*0.15,1.635,-0.165); }
+    for(const x of [-0.12,0,0.12]){ b.add(POUCH,0.10,0.12,0.03, x,1.33,0.204); b.add(BLK,0.09,0.025,0.034, x,1.39,0.204); }   // magazine pouches, flat and low
+    b.add(PK,   0.35,0.39,0.12, 0,1.375,-0.243);                   // pack, its outer pocket, lid, side pockets, the bed roll, a radio aerial
+    b.add(PK,   0.29,0.30,0.08, 0,1.35,-0.34);
+    b.add(PK2,  0.36,0.05,0.14, 0,1.585,-0.25);
+    for(const s of [-1,1]) b.add(POUCH,0.06,0.18,0.09, s*0.20,1.34,-0.25);
+    b.add(DK,   0.32,0.09,0.12, 0,1.65,-0.265);
+    b.add(BLK,  0.016,0.22,0.016,-0.19,1.62,-0.21);
+    b.add(accent,0.27,0.045,0.012, 0,1.475,-0.386);                // team band across the pack
+    b.add(DK,   0.21,0.07,0.21, 0,1.675,0);                        // collar, neck
+    b.add(SKIN, 0.14,0.10,0.14, 0,1.72,0);
     torso.add(b.mesh()); }
   // --- head ---
   const head=new THREE.Group(); head.position.set(0,1.80,0); torso.add(head);
@@ -32348,8 +32352,11 @@ makeSoldier=function(teamCol,accent){
   const arms=new THREE.Group(); arms.position.set(0,1.52,0); torso.add(arms);
   const armR=new THREE.Group(); armR.position.set(-0.34,0,0); arms.add(armR);
   const armL=new THREE.Group(); armL.position.set( 0.34,0,0); arms.add(armL);
-  for(const [g,rx] of [[armR,-0.85],[armL,-0.95]]){ const b=new GB(), ay=-Math.cos(rx), az=-Math.sin(rx), P=(s)=>[0,-0.52+ay*s,0.22+az*s];
+  for(const [g,rx,o] of [[armR,-0.85,-1],[armL,-0.95,1]]){ const b=new GB(), ay=-Math.cos(rx), az=-Math.sin(rx), P=(s)=>[0,-0.52+ay*s,0.22+az*s];
+    b.add(teamCol,0.205,0.14,0.215, 0,0.015,0.02);                 // the shoulder, the team's patch on its outside, the team band
+    b.add(accent, 0.008,0.075,0.10, o*0.1065,0.005,0.025);
     b.add(teamCol,0.19,0.30,0.20, 0,-0.12,0.02);
+    b.add(accent, 0.20,0.045,0.21, 0,-0.115,0.02);
     b.add(teamCol,0.17,0.20,0.18, 0,-0.34,0.04);
     b.add(PAD,    0.19,0.10,0.10, 0,-0.40,-0.04);                  // elbow pad
     { const p=P(-0.07); b.add(teamCol,0.165,0.25,0.165, p[0],p[1],p[2], rx); }
@@ -32364,7 +32371,7 @@ makeSoldier=function(teamCol,accent){
     b.add(BLK, 0.055,0.055,0.09, 0,0.01,1.19);
     b.add(BLK, 0.05,0.025,0.62, 0,0.077,0.22);                     // rail, front sight, optic
     b.add(GUN, 0.02,0.07,0.03, 0,0.08,0.68);
-    b.add(BLK, 0.065,0.075,0.17, 0,0.127,0.10); b.add(0xb0402e,0.045,0.045,0.012, 0,0.127,0.19);
+    b.add(BLK, 0.065,0.075,0.17, 0,0.127,0.10); b.add(0x3a525c,0.045,0.045,0.012, 0,0.127,0.19);
     b.add(0x202224,0.06,0.24,0.10, 0,-0.17,0.20, 0.25);            // magazine, grip, trigger guard, foregrip
     b.add(GUN, 0.07,0.17,0.085, 0,-0.14,-0.06, -0.3);
     b.add(GUN, 0.03,0.02,0.12, 0,-0.075,0.03);
