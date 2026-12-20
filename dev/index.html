@@ -8778,7 +8778,7 @@ function oldtown_tbox(mat,x,y,z,w,h,d,ry,rx,faces,S,vo,uo){
 function oldtown_quad(mat,x,y,z,w,h,ry,u0,v0,u1,v1){
   const b=oldtown_bat(mat), c=Math.cos(ry), s=Math.sin(ry), hw=w/2, hh=h/2;
   const P=[[-hw,-hh],[hw,-hh],[hw,hh],[-hw,hh]], U=[[u0,v0],[u1,v0],[u1,v1],[u0,v1]];
-  for(const i of [0,1,2,0,2,3]){ const [a,bb]=P[i]; b.p.push(x+a*c,y+bb,z-a*s); b.n.push(s,0,c); b.u.push(U[i][0],U[i][1]); }
+  zMark(mat,2); for(const i of [0,1,2,0,2,3]){ const [a,bb]=P[i]; b.p.push(x+a*c,y+bb,z-a*s); b.n.push(s,0,c); b.u.push(U[i][0],U[i][1]); }
 }
 /** one triangle in world space, normal from the winding (counter-clockwise seen from the front) */
 function oldtown_tri(mat,A,B,C,ua,ub,uc){
@@ -10483,7 +10483,7 @@ function ruin_tris(mat,v){
 /** one textured quad (atlas rect r=[u0,v0,u1,v1]) facing local +z after yaw ry, pitch rx, roll rz */
 function ruin_quad(mat,x,y,z,w,h,ry,r,rx,rz){
   { const A=RUIN_TX.atlas; if(A&&A.carve&&(mat===A.lit||mat===A.dim)) mat=mat===A.lit?A.carve:A.carveD; }
-  let b=SIGNB.get(mat); if(!b){ b={pos:[],nrm:[],uv:[]}; SIGNB.set(mat,b); }
+  zMark(mat,2); let b=SIGNB.get(mat); if(!b){ b={pos:[],nrm:[],uv:[]}; SIGNB.set(mat,b); }
   _ruE.set(rx||0,ry||0,rz||0,'YXZ'); _ruQ.setFromEuler(_ruE);
   const C=[[-w/2,-h/2,r[0],r[1]],[w/2,-h/2,r[2],r[1]],[w/2,h/2,r[2],r[3]],[-w/2,h/2,r[0],r[3]]];
   _ruW.set(0,0,1).applyQuaternion(_ruQ); const nx=_ruW.x, ny=_ruW.y, nz=_ruW.z;
@@ -11570,7 +11570,7 @@ function edo_F(cx,cz,rot,s){
     /** a polygon from local points [ox,y,oz] given counter-clockwise for the east build */
     poly(mat,pts,uvs){ const P=pts.map(([x,y,z])=>[F.X(x,z),y,F.Z(x,z)]), U=uvs.slice(); if(s<0){ P.reverse(); U.reverse(); } edo_poly(mat,P,U); },
     /** a quad facing local direction ry (0: local +z) centred on (ox,y,oz), uv rect [u0,v0,u1,v1] */
-    quad(mat,ox,y,oz,w,h,ry,r){ const R=F.R(ry), rx=Math.cos(R)*w/2, rz=-Math.sin(R)*w/2, x=F.X(ox,oz), z=F.Z(ox,oz);
+    quad(mat,ox,y,oz,w,h,ry,r){ const R=F.R(ry), rx=Math.cos(R)*w/2, rz=-Math.sin(R)*w/2, x=F.X(ox,oz), z=F.Z(ox,oz); zMark(mat,2);
       edo_poly(mat,[[x-rx,y-h/2,z-rz],[x+rx,y-h/2,z-rz],[x+rx,y+h/2,z+rz],[x-rx,y+h/2,z+rz]],[[r[0],r[1]],[r[2],r[1]],[r[2],r[3]],[r[0],r[3]]]); }
   };
   return F;
@@ -12352,7 +12352,7 @@ function giant_push(mat,geo,cell,x,y,z,sx,sy,sz,ry,rx,rz,fc){
   g.dispose();
 }
 /** a flat quad o + s*U + t*V (normal U x V) with explicit UVs - walls, floor, rug, duvet, decals */
-function giant_quad(mat,ox,oy,oz,ux,uy,uz,vx,vy,vz,u0,v0,u1,v1){
+function giant_quad(mat,ox,oy,oz,ux,uy,uz,vx,vy,vz,u0,v0,u1,v1){ zMark(mat,2);
   let b=SIGNB.get(mat); if(!b){ b={pos:[],nrm:[],uv:[]}; SIGNB.set(mat,b); }
   let nx=uy*vz-uz*vy, ny=uz*vx-ux*vz, nz=ux*vy-uy*vx; const l=Math.hypot(nx,ny,nz)||1; nx/=l; ny/=l; nz/=l;
   for(const [s,t] of [[0,0],[1,0],[1,1],[0,0],[1,1],[0,1]]){
@@ -14521,7 +14521,7 @@ const fac_rules=()=>fac_tex('rules',512,512,(g,W,H)=>{ g.fillStyle='#f4f1e6'; g.
 const factory_mark=(t,col)=>fac_tex('mark'+t,256,256,(g,W,H)=>{ g.fillStyle='#1d1e1c'; g.fillRect(0,0,W,H); g.strokeStyle=col; g.lineWidth=16; g.beginPath(); g.arc(W/2,H/2-10,92,0,TAU); g.stroke();
   fac_txt(g,t,W/2,H/2-4,150,150,col); g.fillStyle=col; for(const [x,l] of [[70,40],[120,26],[170,52],[196,20]]) g.fillRect(x,H/2+78,5,l); },{dim:0xb8b8b8});
 /** a flat quad showing cell i of a cols x rows texture atlas (front side faces +z rotated by ry) */
-function fac_atlas(mat,cols,rows,i,x,y,z,w,h,ry){
+function fac_atlas(mat,cols,rows,i,x,y,z,w,h,ry){ zMark(mat,2);
   let b=SIGNB.get(mat); if(!b){ b={pos:[],nrm:[],uv:[]}; SIGNB.set(mat,b); }
   const g=new THREE.PlaneGeometry(w,h); _be.set(0,ry||0,0,'YXZ'); _bm.makeRotationFromEuler(_be); _bm.setPosition(x,y+GY,z); g.applyMatrix4(_bm);
   const p=g.attributes.position.array, n=g.attributes.normal.array, u=g.attributes.uv.array, idx=g.index.array, ci=i%cols, ri=Math.floor(i/cols);
@@ -15066,7 +15066,7 @@ function school_txt(g,t,x,y,max,size,col,w,align){ g.fillStyle=col; g.textAlign=
 function school_chalk(g,t,x,y,size,col,align,max){ g.save(); g.textAlign=align||'left'; g.textBaseline='middle'; g.font='700 '+size+'px '+JPFONT;
   if(max){ _fitFont(g,t,max,size,'700'); } g.globalAlpha=0.88; g.fillStyle=col||'#f2f2ea'; g.fillText(t,x,y); g.globalAlpha=0.25; g.fillText(t,x+1.5,y+1); g.restore(); }
 /** one cell of an atlas texture as a flat sign; ry turns its face (local +z) */
-function school_atlas(mat,cols,rows,i,x,y,z,w,h,ry){
+function school_atlas(mat,cols,rows,i,x,y,z,w,h,ry){ zMark(mat,2);
   let b=SIGNB.get(mat); if(!b){ b={pos:[],nrm:[],uv:[]}; SIGNB.set(mat,b); }
   const g=new THREE.PlaneGeometry(w,h); _be.set(0,ry||0,0,'YXZ'); _bm.makeRotationFromEuler(_be); _bm.setPosition(x,y+GY,z); g.applyMatrix4(_bm);
   const p=g.attributes.position.array, n=g.attributes.normal.array, u=g.attributes.uv.array, idx=g.index.array, ci=i%cols, ri=Math.floor(i/cols);
@@ -16179,6 +16179,7 @@ function station_signR(mat,x,y,z,w,h,d,ry,rx,faces){
   const g=new THREE.BoxGeometry(w,h,d);
   _be.set(rx||0,ry||0,0,'YXZ'); _bm.makeRotationFromEuler(_be); _bm.setPosition(x,y+GY,z); g.applyMatrix4(_bm);
   const p=g.attributes.position.array, n=g.attributes.normal.array, u=g.attributes.uv.array, idx=g.index.array;
+  zMark(mat,faces.length*2);
   for(let f=0;f<6;f++){ const bb=faces.includes(f)?b:bk; for(let i=f*6;i<f*6+6;i++){ const k=idx[i];   /* the screen's back and edges in the plain sign-back grey */
     bb.pos.push(p[k*3],p[k*3+1],p[k*3+2]); bb.nrm.push(n[k*3],n[k*3+1],n[k*3+2]); bb.uv.push(u[k*2],u[k*2+1]); } }
   g.dispose();
@@ -16401,7 +16402,7 @@ function station_T(){
 }
 /** one textured quad: corner a, edge vectors u and v (normal = u x v), uv range, corner shades a, a+u, a+u+v, a+v */
 function station_quad(mat,ax,ay,az,ux,uy,uz,vx,vy,vz,u0,v0,u1,v1,c0,c1,c2,c3){
-  let b=STATION_Q.get(mat); if(!b){ b={p:[],n:[],uv:[],c:[]}; STATION_Q.set(mat,b); }
+  let b=STATION_Q.get(mat); if(!b){ b={p:[],n:[],uv:[],c:[]}; STATION_Q.set(mat,b); } zMark(mat,2);
   let nx=uy*vz-uz*vy, ny=uz*vx-ux*vz, nz=ux*vy-uy*vx; const l=Math.hypot(nx,ny,nz)||1; nx/=l; ny/=l; nz/=l;
   const P=[[ax,ay,az,u0,v0,c0],[ax+ux,ay+uy,az+uz,u1,v0,c1],[ax+ux+vx,ay+uy+vy,az+uz+vz,u1,v1,c2],[ax+vx,ay+vy,az+vz,u0,v1,c3]];
   for(const k of [0,1,2,0,2,3]){ const q=P[k]; b.p.push(q[0],q[1]+GY,q[2]); b.n.push(nx,ny,nz); b.uv.push(q[3],q[4]); b.c.push(q[5],q[5],q[5]); }
@@ -17059,6 +17060,7 @@ function pushSign(mat,x,y,z,w,h,d,ry,faces){
   const p=g.attributes.position.array, n=g.attributes.normal.array, u=g.attributes.uv.array, idx=g.index.array;
   const put=(bb,f,ins)=>{ ins=ins||0; for(let i=f*6;i<f*6+6;i++){ const k=idx[i]; bb.pos.push(p[k*3]-n[k*3]*ins,p[k*3+1]-n[k*3+1]*ins,p[k*3+2]-n[k*3+2]*ins); bb.nrm.push(n[k*3],n[k*3+1],n[k*3+2]); bb.uv.push(u[k*2],u[k*2+1]); } };
   for(const f of faces) put(b,f);
+  zMark(mat,faces.length*2);
   const done=new Set(faces);
   // a vertical face with no opposite face drawn: a free-standing sign gets a plain back (one mounted on a wall needs none)
   for(const f of faces){ if(f===2||f===3||faces.includes(f^1)) continue; const t=f<2?w:d;
@@ -17075,6 +17077,33 @@ function pushSign(mat,x,y,z,w,h,d,ry,faces){
     if(signSolid(c[0]+ne[0]*0.03,c[1]+ne[1]*0.03,c[2]+ne[2]*0.03)) continue;
     let bk=SIGNB.get(bkM); if(!bk){ bk={pos:[],nrm:[],uv:[]}; SIGNB.set(bkM,bk); } put(bk,e); }
   g.dispose();
+}
+/* ---- decals: a sign, a picture, a carving or a painted mark laid on a wall / floor is drawn a hair in front of it in depth
+   (polygonOffset), so it never fights the surface it sits on. Phones keep depth coarser than PCs: a board flush with its
+   wall, or a few mm off it, breaks up there into slanted stripes and dots, the more from far away or at a slant.
+   The helpers that lay such faces (pushSign, the atlas / decal quads of the ruins, the giant house, the factory, the
+   school, the old town, the post town and the station) count them per material; after the build a material whose every triangle is such a face gets the offset.
+   A material that also builds walls or floors is left alone (its walls would win over everything else), and so is one
+   that covers more than 300 m2 (a wall laid as panels) or already has an offset of its own. m.userData.zDecal=1 opts a material in by hand. */
+const ZDEC={n:new Map(), on:new Set()};
+function zMark(mat,tris){ if(mat&&mat.isMaterial) ZDEC.n.set(mat,(ZDEC.n.get(mat)||0)+tris); }
+function zDecalPass(){
+  const all=new Map();
+  world.traverse(o=>{ if(!o.isMesh||!o.geometry||!o.material) return; const g=o.geometry, pos=g.attributes.position; if(!pos) return;
+    const cnt=g.index?g.index.count:pos.count, k=o.isInstancedMesh?o.count:1;
+    if(Array.isArray(o.material)){ for(const gr of g.groups){ const m=o.material[gr.materialIndex]; if(m) all.set(m,(all.get(m)||0)+Math.max(0,Math.min(gr.count,cnt-gr.start))/3*k); } }
+    else all.set(o.material,(all.get(o.material)||0)+cnt/3*k); });
+  const want=new Set(), area=new Map(), a=new THREE.Vector3(), b=new THREE.Vector3(), c=new THREE.Vector3();
+  all.forEach((n,m)=>{ if(n>0&&((m.userData&&m.userData.zDecal)||(ZDEC.n.get(m)||0)>=n-0.5)) want.add(m); });
+  // a sign is small: a material laid over hundreds of square metres is a wall or a floor in its own right (castle panels, toy-room walls)
+  world.traverse(o=>{ if(!o.isMesh||o.isInstancedMesh||Array.isArray(o.material)||!want.has(o.material)) return; const g=o.geometry, p=g.attributes.position, ix=g.index, n=ix?ix.count:p.count; let s=area.get(o.material)||0;
+    for(let i=0;i+2<n;i+=3){ a.fromBufferAttribute(p,ix?ix.getX(i):i).applyMatrix4(o.matrixWorld); b.fromBufferAttribute(p,ix?ix.getX(i+1):i+1).applyMatrix4(o.matrixWorld); c.fromBufferAttribute(p,ix?ix.getX(i+2):i+2).applyMatrix4(o.matrixWorld);
+      s+=b.sub(a).cross(c.sub(a)).length()/2; } area.set(o.material,s); });
+  for(const m of want) if(!(m.userData&&m.userData.zDecal) && (area.get(m)||0)>300) want.delete(m);
+  for(const m of ZDEC.on) if(!want.has(m)){ m.polygonOffset=false; m.polygonOffsetFactor=0; m.polygonOffsetUnits=0; ZDEC.on.delete(m); }
+  for(const m of want){ if(m.polygonOffset&&!ZDEC.on.has(m)) continue;
+    m.polygonOffset=true; m.polygonOffsetFactor=-1; m.polygonOffsetUnits=-4; ZDEC.on.add(m); }
+  ZDEC.n.clear();
 }
 function flushSigns(){
   SIGNB.forEach((b,mat)=>{
@@ -21341,7 +21370,7 @@ function mapLucid(){
     nx_decal(F,-50.2,-7.85,-36.15,7.85,0,M.nx_lTileY);
     nx_sofa(F,-37.2,-4.2,-Math.PI/2,M.nx_lPuffM); nx_sofa(F,-37.2,3.0,-Math.PI/2,M.nx_lPuffP);
     nx_cyl(F,M.nx_lLil,-39.4,0,-0.6,0.55,0.5);
-    nx_sign(F,nx_neon(E?'もう少しだけ':'まだ起きないで','#ff7fc0'),-36.13,2.9,-0.6,3.6,0.9,-Math.PI/2);
+    nx_sign(F,nx_neon(E?'もう少しだけ':'まだ起きないで','#ff7fc0'),-36.17,2.9,-0.6,3.6,0.9,-Math.PI/2);
     for(const z of [-7.2,7.2]){ nx_cyl(F,M.nx_lPink,-49.5,0,z,0.35,0.7); pushShape(M.nx_lMint,NX_SPL,F.X(-49.5,z),1.05,F.Z(-49.5,z),0.42,0.4,0.42,0,0); addCollider(F.X(-49.5,z),0.7,F.Z(-49.5,z),0.7,0.72,0.7,F.rot); }
 
     // ===== the blue lobby =====
@@ -22352,7 +22381,7 @@ MAPS[MAPS.length-1].id=MAPS.length-1;
 { const f=buildMap; buildMap=function(){ const r=f.apply(this,arguments); try{ if(BRG.mesh){ BRG.mesh.visible=false; BRG.mesh.count=0; } if(BRG.peb){ BRG.peb.visible=false; BRG.peb.count=0; } BRG.at=null; }catch(e){} return r; }; }   // the battle royale's grass / pebbles never stay behind on a stage
 let BUILT_STAGE=-1, _msGen=0;     // which stage the world currently holds; bumps on every build
 function buildMap(idx){
-  BUILT_STAGE=idx; _msGen++;
+  BUILT_STAGE=idx; _msGen++; ZDEC.n.clear();
   if(typeof DEMO!=='undefined' && DEMO.active) DEMO.stop(true);
   clearWorld(); clearTargets();
   const M=MAPS[clamp(idx,0,MAPS.length-1)], R0=Math.random, seed=7919+idx*104729;
@@ -22373,6 +22402,7 @@ function buildMap(idx){
   applyAtmo(idx);
   scnBuild(idx);
   if(typeof MINIMAP!=='undefined') MINIMAP.bake();
+  zDecalPass();   // signs / pictures in front of their walls (see flushSigns)
 }
 
 /* ---- spawn spots: distinct, walkable, spaced out, and out of sight of the other team ---- */
@@ -33783,6 +33813,7 @@ function brBuildIsland(seed){
   brFlushChunked(64);
   brFlushUV(OLDTOWN.B,128); bk_flushAll(); if(typeof DTQ!=='undefined') brFlushUV(DTQ,128); brFlushUV(SIGNB,128,true);
   if(typeof flushSigns==='function') flushSigns();
+  zDecalPass();
   BRM.tFlush=performance.now()-T0;
   /* the bullet / sight world must hold EVERY chunk: build it with all of them shown, and stop the watcher that drops whatever the distance cull hides in the first 25 s */
   for(const m of BRM.chunks) m.visible=true; BRM.cullP=null;
@@ -36541,7 +36572,7 @@ function kbPaint(){ document.querySelectorAll('#keyCfg button').forEach(b=>{ b.t
    frame is square to the axes, so rz is 0 and nothing showed; on the island the shops face the green at any angle and every
    board, noren and strip sign lay tilted like a ramp. Same quad, corners fixed. */
 { const _F=edo_F; edo_F=function(cx,cz,rot,s){ const F=_F(cx,cz,rot,s);
-    F.quad=function(mat,ox,y,oz,w,h,ry,r){ const R=F.R(ry), rx=Math.cos(R)*w/2, rz=-Math.sin(R)*w/2, x=F.X(ox,oz), z=F.Z(ox,oz);
+    F.quad=function(mat,ox,y,oz,w,h,ry,r){ zMark(mat,2); const R=F.R(ry), rx=Math.cos(R)*w/2, rz=-Math.sin(R)*w/2, x=F.X(ox,oz), z=F.Z(ox,oz);
       edo_poly(mat,[[x-rx,y-h/2,z-rz],[x+rx,y-h/2,z+rz],[x+rx,y+h/2,z+rz],[x-rx,y+h/2,z-rz]],[[r[0],r[1]],[r[2],r[1]],[r[2],r[3]],[r[0],r[3]]]); };
     return F; }; }
 /* Edo through-houses with a court (inn, cloth shop): on the stage the side walls are party walls shared with the next house,
