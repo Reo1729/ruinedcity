@@ -5515,6 +5515,334 @@ else try{ bpInit(); }catch(e){ console.warn('pass',e); }
 })();
 
 </script>
+<script id="uiLayer">
+/* =================== UI layer: one set of design tokens for the menus, the player plate in the top bar,
+   the grouped menu, "new" marks. Look and screen order only: no game rule, number, network message or save field changes.
+   The page's own words are reused as they are (the translations key on the Japanese text). =================== */
+(function(){
+'use strict';
+const CSS=`
+:root{
+  --ui-night:#06080b;
+  --ui-s0:rgba(9,12,15,.72);      /* the panel behind a pane */
+  --ui-s1:rgba(255,255,255,.035); /* a card / chip */
+  --ui-s2:rgba(255,255,255,.065); /* hover */
+  --ui-s3:rgba(15,19,23,.96);     /* an overlay card */
+  --ui-line:rgba(255,236,214,.09);
+  --ui-line2:rgba(255,236,214,.17);
+  --ui-acc:var(--signal);         /* the street light */
+  --ui-acc-bg:rgba(255,122,26,.14);
+  --ui-acc-line:rgba(255,122,26,.62);
+  --ui-lamp:#ffc46b;              /* a lantern */
+  --ui-lamp-glow:rgba(255,160,60,.35);
+  --ui-t1:var(--bone);
+  --ui-t2:#b3bcc0;
+  --ui-t3:#7f898f;
+  --ui-new:#ffcf6a;
+  --ui-cut:9px;                   /* the corner cut every card and button shares */
+  --ui-r:2px;
+  --ui-g1:4px;--ui-g2:8px;--ui-g3:12px;--ui-g4:16px;--ui-g5:24px;
+  --ui-f1:10px;--ui-f2:11.5px;--ui-f3:13px;--ui-f4:15px;--ui-f5:20px;
+  --ui-tap:40px;
+  --ui-dur:.16s;--ui-ease:cubic-bezier(.2,.75,.25,1);
+  --ui-clip:polygon(0 0,100% 0,100% calc(100% - var(--ui-cut)),calc(100% - var(--ui-cut)) 100%,0 100%);
+}
+/* ---------- night over the ruined city: a cold sky, one warm street light ---------- */
+#menu{background:
+  radial-gradient(1100px 520px at 88% -8%,rgba(255,150,60,.13),transparent 62%),
+  radial-gradient(800px 600px at -10% 110%,rgba(40,70,110,.18),transparent 60%),
+  linear-gradient(90deg,rgba(6,8,11,.97) 0%,rgba(6,8,11,.9) 34%,rgba(6,8,11,.62) 70%,rgba(6,8,11,.4) 100%)}
+#menu:after{background:radial-gradient(520px 260px at 100% 0%,rgba(255,196,107,.08),transparent 70%)}
+/* ---------- the shared parts ---------- */
+#menu .chip,#menu .gm,.mmtabs button,#rcProf .pftabs button,#acctDlg .atabs button,.bptabs>button,#skinPane .skcats button,
+#menu .btn,#settings .chip,#settings .btn,#pausescr .btn,#endcard .btn,#brief .btn,#bracket .btn,#leaveDlg .btn,#skDlg .btn,#acctDlg .btn,#brend .btn{
+  transition:background var(--ui-dur) var(--ui-ease),border-color var(--ui-dur) var(--ui-ease),color var(--ui-dur) var(--ui-ease),box-shadow var(--ui-dur) var(--ui-ease),transform .08s,filter var(--ui-dur)}
+#menu .chip:active,#menu .gm:active,.mmtabs button:active,#rcProf .pftabs button:active,#acctDlg .atabs button:active,.bptabs>button:active,
+.btn:active,#start:active,#settings .chip:active,#uiBar button:active,#acctBox button:active{transform:translateY(1px) scale(.985);filter:brightness(1.15)}
+#menu .chip,#menu .gm{border-color:var(--ui-line2);background:var(--ui-s1)}
+#menu .chip:hover,#menu .gm:hover{border-color:rgba(255,176,98,.5);background:var(--ui-s2)}
+#menu .chip.sel,#menu .gm.sel{border-color:var(--ui-acc);background:var(--ui-acc-bg)}
+/* every row of tabs looks the same: a flat button, the picked one lit with a line under it */
+#storyPane .sttabs .chip,#skinPane .sktabs .chip,.bptabs>button:not(.bppaid),.mmtabs button,#rcProf .pftabs button,#acctDlg .atabs button{
+  border:1px solid var(--ui-line2);background:var(--ui-s1);color:var(--ui-t2);box-shadow:none;border-radius:var(--ui-r)}
+#storyPane .sttabs .chip:hover,#skinPane .sktabs .chip:hover,.bptabs>button:not(.bppaid):hover,.mmtabs button:hover,#rcProf .pftabs button:hover,#acctDlg .atabs button:hover{
+  color:var(--ui-t1);border-color:rgba(255,176,98,.45);background:var(--ui-s2)}
+#storyPane .sttabs .chip.sel,#skinPane .sktabs .chip.sel,.bptabs>button.sel,.mmtabs button.sel,#rcProf .pftabs button.on,#acctDlg .atabs button.on{
+  color:var(--ui-t1);border-color:var(--ui-acc-line);background:var(--ui-acc-bg);box-shadow:inset 0 -2px 0 var(--ui-acc)}
+#menu .gm.sel{box-shadow:inset 0 -3px 0 var(--ui-acc)}
+.mpanel{background:linear-gradient(180deg,rgba(255,170,90,.035),transparent 140px),var(--ui-s0);border-color:var(--ui-line)}
+.mpanel:before{width:72px;background:linear-gradient(90deg,var(--ui-acc),var(--ui-lamp))}
+.btn{border-radius:var(--ui-r)}
+.btn.primary{box-shadow:0 0 0 1px rgba(255,122,26,.35),0 6px 20px rgba(255,122,26,.18)}
+#start{background:linear-gradient(180deg,#ff8a2e,var(--signal) 60%,#f06a0c)}
+/* screens and cards come in the same way */
+@keyframes uiIn{from{opacity:0;transform:translateY(7px)}to{opacity:1;transform:none}}
+@keyframes uiPop{from{opacity:0;transform:translateY(8px) scale(.985)}to{opacity:1;transform:none}}
+@keyframes uiFade{from{opacity:0}to{opacity:1}}
+#menu .mpane.on{animation:uiIn .24s var(--ui-ease) both}
+#settings.on,#rcProf.on,#acctDlg.on,#leaveDlg.on,#pausescr.on,#skDlg.on{animation:uiFade .18s ease both}
+#settings.on .setwrap,#rcProf.on .pfc,#acctDlg.on form,#leaveDlg.on .card,#pausescr.on .card,#skDlg.on .card,#endcard.on .card,#brief.on .bfwrap{animation:uiPop .24s var(--ui-ease) both}
+@media (prefers-reduced-motion:reduce){#menu .mpane.on,#settings.on,#rcProf.on,#acctDlg.on,#leaveDlg.on,#pausescr.on,#skDlg.on,
+  #settings.on .setwrap,#rcProf.on .pfc,#acctDlg.on form,#leaveDlg.on .card,#pausescr.on .card,#skDlg.on .card,#endcard.on .card,#brief.on .bfwrap,.uinew{animation:none!important}}
+/* ---------- "new" mark: a small lit lamp ---------- */
+.uinew,#bpChip .bpdot{position:absolute;width:8px;height:8px;border-radius:50%;background:var(--ui-new);
+  box-shadow:0 0 0 2px rgba(10,12,14,.85),0 0 9px 2px rgba(255,170,60,.75);animation:uiNew 1.8s ease-in-out infinite;pointer-events:none;z-index:2}
+@keyframes uiNew{50%{opacity:.45;box-shadow:0 0 0 2px rgba(10,12,14,.85),0 0 4px 1px rgba(255,170,60,.4)}}
+#menu .mnav .chip .uinew,#bpChip .bpdot{right:26px;top:50%;margin-top:-4px}
+#menu .uinavsys .chip .uinew{right:8px;top:8px;margin:0}
+#skinPane .sktabs .chip .uinew{right:4px;top:4px}
+#rcMe .uinew{right:3px;top:3px}
+#uiPass .uinew{right:4px;top:4px}
+/* ---------- the menu (PC): title + player plate on top, grouped menu on the left, the screen on the right ---------- */
+body:not(.touch) #menuinner{grid-template-columns:262px minmax(0,1fr);padding:16px 40px 18px;gap:0 26px}
+body:not(.touch) .mhead{grid-column:1/3;grid-row:1;align-items:center;padding-bottom:12px;min-height:66px}
+body:not(.touch) .mhead h1{font-size:clamp(26px,2.6vw,34px);line-height:1;margin:5px 0 0;white-space:nowrap}
+body:not(.touch) .mhead h1 em{display:inline-block;margin:0 0 0 12px;font-size:10px;letter-spacing:.3em;vertical-align:middle}
+body:not(.touch) .mhead .eyebrow{font-size:9px;letter-spacing:.38em}
+body:not(.touch) .mnav{grid-column:1;grid-row:2/4;padding-top:14px;gap:5px;overflow-y:auto;overflow-x:hidden;min-height:0;scrollbar-width:thin}
+body:not(.touch) .mpanel{grid-column:2;grid-row:2;margin-top:14px}
+body:not(.touch) .mfoot{grid-column:2;grid-row:3;padding-top:12px}
+body:not(.touch) .mnav .chip{padding:9px 14px 9px 16px;font-size:14.5px;flex:0 0 auto;clip-path:var(--ui-clip)}
+body:not(.touch) .mnav .chip small{font-size:10px;margin-top:2px}
+.mnav .uinavh{flex:0 0 auto;display:flex;align-items:center;gap:8px;font-size:10px;font-weight:800;letter-spacing:.32em;text-transform:uppercase;color:var(--ui-t3);padding:8px 2px 2px}
+.mnav .uinavh:after{content:"";flex:1;height:1px;background:linear-gradient(90deg,var(--ui-line2),transparent)}
+.mnav .uinavh:first-child{padding-top:0}
+.mnav .uinavsys{display:grid;grid-template-columns:1fr 1fr;gap:5px;flex:0 0 auto}
+.mnav .uinavsys .chip{min-width:0;font-size:13px!important;padding:10px 10px 10px 14px!important;display:flex;align-items:center}
+.mnav .uinavsys .chip:after{display:none}
+.mnav .chip.uipf{cursor:pointer}
+/* ---------- the player plate: avatar + level, name + XP, coins, battle pass, sign in ---------- */
+#acctBox{gap:0!important;align-items:stretch;background:linear-gradient(180deg,rgba(255,255,255,.05),rgba(255,255,255,.015));border:1px solid var(--ui-line2);
+  clip-path:var(--ui-clip);box-shadow:inset 0 1px 0 rgba(255,236,214,.06)}
+#acctBox>*{border:0!important;border-left:1px solid var(--ui-line)!important;background:transparent;border-radius:0}
+#acctBox>*:first-child{border-left:0!important}
+#acctBox button{min-height:44px;color:var(--ui-t1);transition:background var(--ui-dur)}
+#acctBox button:hover{background:rgba(255,176,98,.08)!important}
+#rcMe{padding:4px 8px 4px 8px!important;position:relative}
+#acctMe{flex-direction:column;align-items:flex-start!important;justify-content:center;gap:5px!important;padding:6px 12px!important;min-width:96px}
+#acctMe .uixp{display:block;width:100%;min-width:84px;height:3px;background:rgba(255,255,255,.1);position:relative;overflow:hidden}
+#acctMe .uixp i{position:absolute;left:0;top:0;bottom:0;background:linear-gradient(90deg,var(--ui-acc),var(--ui-lamp));box-shadow:0 0 6px var(--ui-lamp-glow)}
+#uiCoin{display:flex;align-items:center;padding:0 12px;font:inherit;font-size:13px;font-weight:800;cursor:pointer}
+#uiCoin .acoin i{width:12px;height:12px}
+#uiPass{display:flex;align-items:center;gap:8px;padding:0 12px 0 10px;font:inherit;cursor:pointer;position:relative}
+#uiPass .uilamp{width:12px;height:16px;flex:0 0 auto;border-radius:5px 5px 3px 3px;background:radial-gradient(circle at 50% 60%,#fff2c4,var(--ui-lamp) 45%,#c76a12 100%);
+  box-shadow:0 0 10px 2px var(--ui-lamp-glow);position:relative}
+#uiPass .uilamp:before{content:"";position:absolute;left:3px;right:3px;top:-3px;height:2px;background:#7d8a92}
+#uiPass.off .uilamp{background:#3a4248;box-shadow:none}
+#uiPass .uipt{display:flex;flex-direction:column;align-items:flex-start;line-height:1}
+#uiPass small{font-size:8px;letter-spacing:.24em;color:var(--ui-lamp);font-weight:800}
+#uiPass b{font-size:16px;font-weight:900;margin-top:3px;font-variant-numeric:tabular-nums}
+#uiPass b em{font-style:normal;font-size:10px;color:var(--ui-t3);font-weight:700;margin-left:2px}
+#uiPass .uibar{position:absolute;left:10px;right:12px;bottom:5px;height:2px;background:rgba(255,255,255,.09)}
+#uiPass .uibar i{position:absolute;left:0;top:0;bottom:0;background:var(--ui-lamp)}
+#uiSave{display:none;align-items:center;gap:7px;padding:0 12px;font:inherit;font-size:11px;font-weight:700;color:var(--ui-lamp)!important;cursor:pointer;white-space:nowrap;letter-spacing:.02em}
+#uiSave:before{content:"";width:7px;height:7px;border-radius:50%;background:var(--ui-new);box-shadow:0 0 8px 2px rgba(255,170,60,.6);flex:0 0 auto;animation:uiNew 1.8s ease-in-out infinite}
+#acctBox.guest #uiSave.can{display:flex}
+#acctGo{padding:0 14px!important;color:var(--signal)!important;font-size:11px!important;letter-spacing:.08em!important}
+#acctBox.guest #acctGo{background:var(--ui-acc-bg)!important;color:#ffd2ad!important}
+#acctGo.sure{background:var(--signal)!important;color:#120a03!important}
+/* ---------- settings (PC): two columns so it fits without scrolling far ---------- */
+body:not(.touch) .setwrap{width:min(900px,94vw);display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 34px;align-content:start}
+body:not(.touch) .setwrap>.eyebrow,body:not(.touch) .setwrap>h2,body:not(.touch) .setwrap>div:last-child,body:not(.touch) #keyCfgRow,body:not(.touch) #tcSetBox{grid-column:1/-1}
+body:not(.touch) .setwrap>div:last-child{position:sticky;bottom:-28px;margin:6px -30px -28px!important;padding:12px 30px;background:#101417;border-top:1px solid var(--ui-line);z-index:2}
+#qualSel .chip,#crouchSel .chip{min-width:0}
+/* ---------- phones (landscape): bigger touch targets, the whole menu without cut-off ---------- */
+body.touch #menuinner{grid-template-columns:clamp(150px,22vw,196px) minmax(0,1fr)}
+body.touch .mhead{min-height:36px;padding-bottom:3px}
+body.touch .mhead h1{font-size:17px}
+body.touch .mhead h1 em{display:none}
+body.touch .mnav{gap:4px;padding-top:5px}
+body.touch .mnav .uinavh{display:none}
+body.touch .mnav .uinavh.g2,body.touch .mnav .uinavh.g3{display:block;flex:0 0 3px;height:3px;padding:0;margin:0;font-size:0;overflow:hidden}
+body.touch .mnav .uinavh.g2:after,body.touch .mnav .uinavh.g3:after{display:none}
+body.touch .mnav .chip.uipf{display:none}
+body.touch .mnav .chip{min-height:38px;font-size:13px;padding:5px 10px 5px 12px}
+body.touch .mnav .uinavsys{gap:4px}
+body.touch .mnav .uinavsys .chip{font-size:11.5px!important;padding:5px 6px 5px 10px!important;min-height:35px;justify-content:flex-start}
+body.touch #start{min-height:42px}
+body.touch #acctBox{max-width:calc(100% - 150px)}
+body.touch #acctBox button{min-height:36px}
+body.touch #rcMe{padding:3px 5px!important}
+body.touch #acctMe{padding:3px 8px!important;min-width:64px;gap:4px!important}
+body.touch #acctMe .uixp{min-width:56px}
+body.touch #uiCoin{padding:0 8px;font-size:11.5px}
+body.touch #uiPass{padding:0 13px 0 8px;gap:6px}
+body.touch #uiPass small{font-size:7px;letter-spacing:.16em}
+body.touch #uiPass b{font-size:13px;margin-top:2px}
+body.touch #uiPass .uibar{left:8px;right:8px;bottom:3px}
+body.touch #uiSave{padding:0 8px;font-size:9.5px;gap:5px;white-space:normal;max-width:128px;line-height:1.2;text-align:left}
+html[lang="ja"] body.touch #uiSave{white-space:nowrap;max-width:none}
+body.touch #acctGo{padding:0 9px!important;font-size:10px!important}
+body.touch #menu .chip,body.touch #menu .gm{min-height:38px}
+/* phones: how to play + settings move up to the top bar as two round buttons, so the menu column never runs under DEPLOY */
+#uiSys{display:none;gap:6px;align-items:center;margin-left:auto;flex:0 0 auto}
+body.touch #uiSys{display:flex}
+body.touch .mhead #acctBox{margin-left:8px!important}
+#uiSys button{width:36px;height:36px;display:grid;place-items:center;padding:0;border:1px solid var(--ui-line2);background:var(--ui-s1);color:var(--ui-t2);cursor:pointer;
+  border-radius:50%;transition:background var(--ui-dur),color var(--ui-dur),border-color var(--ui-dur)}
+#uiSys button:hover,#uiSys button.sel{color:var(--ui-t1);border-color:var(--ui-acc-line);background:var(--ui-acc-bg)}
+#uiSys button:active{transform:scale(.94)}
+#uiSys svg{width:19px;height:19px;display:block}
+body.touch .mnav .uinavsys,body.touch .mnav .uinavh.g3{display:none!important}
+/* phones: the result card's buttons stay in view at the bottom of the card */
+body.touch #endcard.on #ecTitle{font-size:clamp(34px,6vw,52px)}
+body.touch #endcard .card .btnrow{position:sticky;bottom:-12px;z-index:3;margin:10px -16px -12px;padding:8px 16px 10px;
+  background:linear-gradient(180deg,rgba(16,20,23,0),rgba(16,20,23,.96) 30%)}
+body.touch #storyPane .sttabs .chip,body.touch #skinPane .sktabs .chip{min-height:36px}
+body.touch .bptabs>button{min-height:34px}
+body.touch .mmtabs button{min-height:38px}
+body.touch #rcProf .pftabs button{min-height:34px}
+@media (max-height:370px){ body.touch .mnav .chip{min-height:34px} body.touch .mnav .uinavh.g2{display:none} }
+@media (max-height:330px){ body.touch .mnav .chip{min-height:30px;font-size:12px} body.touch #start{min-height:36px} body.touch #uiSys button{width:30px;height:30px} }
+@media (max-width:700px){ body.touch #uiSave{display:none!important} body.touch #uiPass small{display:none} }
+`;
+const $=id=>document.getElementById(id);
+const LS={get(k){ try{ return localStorage.getItem(k); }catch(e){ return null; } },set(k,v){ try{ localStorage.setItem(k,v); }catch(e){} }};
+function addCss(){
+  let s=$('uiLayerCss'); if(!s){ s=document.createElement('style'); s.id='uiLayerCss'; s.textContent=CSS; }
+  const L=document.styleSheets, last=L.length?L[L.length-1].ownerNode:null;
+  if(last!==s) (document.body||document.head).appendChild(s);   // the last style sheet on the page, so the shared look wins
+}
+const click=sel=>{ const e=document.querySelector(sel); if(e){ e.click(); return true; } return false; };
+
+/* ---------- the menu: three groups (play / you / other) ---------- */
+function arrangeNav(final){
+  const nav=$('playSel'); if(!nav) return true;
+  if(nav.dataset.ui) return true;
+  const has=k=>!!nav.querySelector('.chip[data-play="'+k+'"]');
+  if(!final && !(has('story')&&has('skins')&&has('pass'))) return false;     // wait until every part has put its entry in
+  nav.dataset.ui='1';
+  const lab=(t,c)=>{ const d=document.createElement('div'); d.className='uinavh'+(c?' '+c:''); d.textContent=t; return d; };
+  const first=nav.querySelector('.chip[data-play="story"]')||nav.querySelector('.chip[data-play="game"]')||nav.firstChild;
+  nav.insertBefore(lab('遊ぶ','g1'),first);
+  const gap=nav.querySelector('.navgap');
+  const mine=nav.querySelector('.chip[data-play="skins"]')||nav.querySelector('.chip[data-play="pass"]')||gap;
+  const pf=document.createElement('div'); pf.className='chip uipf'; pf.dataset.ui='profile';
+  pf.innerHTML='プロフィール<small>アイコン · フレーム · レベル</small>';
+  pf.addEventListener('click',()=>{ if(!click('#rcMe')){ try{ RCProg.open(); }catch(e){} } });
+  nav.insertBefore(lab('自分','g2'),mine); nav.insertBefore(pf,mine);
+  // how to play + settings: one row at the bottom
+  const how=nav.querySelector('.chip[data-play="howto"]'), set=nav.querySelector('.chip[data-play="settings"]');
+  if(how||set){ const sys=document.createElement('div'); sys.className='uinavsys';
+    const after=gap&&gap.parentNode===nav?gap.nextSibling:null;
+    const h=lab('その他','g3'); nav.insertBefore(h,after); nav.insertBefore(sys,h.nextSibling);
+    if(how) sys.appendChild(how); if(set) sys.appendChild(set); }
+  // the same two, as round buttons in the top bar (shown on phones)
+  const head=document.querySelector('#menu .mhead');
+  if(head&&!$('uiSys')){ const b=document.createElement('div'); b.id='uiSys';
+    b.innerHTML='<button type="button" data-k="howto" title="操作とルール" aria-label="操作とルール">'+ICON_HELP+'</button><button type="button" data-k="settings" title="設定" aria-label="設定">'+ICON_GEAR+'</button>';
+    b.addEventListener('click',e=>{ const x=e.target.closest('button'); if(x) click('#playSel .chip[data-play="'+x.dataset.k+'"]'); });
+    const box=$('acctBox'); head.insertBefore(b,box&&box.parentNode===head?box:null); }
+  return true;
+}
+const ICON_HELP='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="9.3"/><path d="M9.3 9.4a2.8 2.8 0 1 1 4 2.5c-.85.45-1.3 1.05-1.3 2v.5"/><circle cx="12" cy="17.2" r="1.05" fill="currentColor" stroke="none"/></svg>';
+const ICON_GEAR='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="12" cy="12" r="8" stroke-width="3.4" stroke-dasharray="3.1 3.18"/><circle cx="12" cy="12" r="5.7" stroke-width="2.2"/><circle cx="12" cy="12" r="2.1" stroke-width="1.8"/></svg>';
+
+/* ---------- the player plate ---------- */
+function arrangeBar(){
+  const box=$('acctBox'), me=$('acctMe'), go=$('acctGo'); if(!box||!me||!go) return false;
+  if(box.dataset.ui) return true;
+  if(!$('rcMe')) return false;
+  box.dataset.ui='1';
+  const xp=document.createElement('i'); xp.className='uixp'; xp.innerHTML='<i></i>'; me.appendChild(xp);
+  const coin=me.querySelector('.acoin');
+  const cb=document.createElement('button'); cb.type='button'; cb.id='uiCoin'; cb.title='所持コイン';
+  if(coin) cb.appendChild(coin);
+  cb.addEventListener('click',()=>{ if(click('#playSel .chip[data-play="skins"]')) setTimeout(()=>click('#skinPane .sktabs .chip[data-sk="shop"]'),0); });
+  const pb=document.createElement('button'); pb.type='button'; pb.id='uiPass'; pb.title='バトルパス';
+  pb.innerHTML='<i class="uilamp"></i><span class="uipt"><small>BATTLE PASS</small><b>0<em>/50</em></b></span><i class="uibar"><i></i></i>';
+  pb.addEventListener('click',()=>{ click('#bpChip'); });
+  const sv=document.createElement('button'); sv.type='button'; sv.id='uiSave'; sv.textContent='登録すると保存されます';
+  sv.addEventListener('click',()=>{ go.click(); });
+  box.insertBefore(cb,go); box.insertBefore(pb,go); box.insertBefore(sv,go);
+  // a guest's name opens the profile too (signing up has its own button right there)
+  me.addEventListener('click',e=>{ if(box.classList.contains('guest')){ e.stopImmediatePropagation(); click('#rcMe'); } },true);
+  return true;
+}
+function paintBar(){
+  const P=window.Profile, box=$('acctBox'); if(!box||!box.dataset.ui) return;
+  try{ const G=window.RCProg; if(G&&P&&P.data){ const i=G.lvInfo(P.data.xp|0); const x=box.querySelector('.uixp i'); if(x) x.style.width=(i.max?100:Math.max(0,Math.min(1,i.frac))*100).toFixed(1)+'%'; } }catch(e){}
+  try{ const B=window.RCPass, pb=$('uiPass'); if(B&&pb){ const S=B.season(), p=B.state(), T=B.table;
+      const xp=p&&!S.pre&&p.s===S.id?Math.max(0,+p.xp||0):0, t=B.tierOf(xp), max=T.TIERS||50;
+      const b=pb.querySelector('b'), n=String(t)+'<em>/'+max+'</em>'; if(b.innerHTML!==n) b.innerHTML=n;
+      pb.querySelector('.uibar i').style.width=(t>=max?100:((xp-t*T.PER_TIER)/T.PER_TIER*100)).toFixed(1)+'%';
+      pb.classList.toggle('off',!!S.pre); }
+  }catch(e){}
+  const sv=$('uiSave'), go=$('acctGo'); if(sv&&go) sv.classList.toggle('can',go.style.display!=='none');
+}
+
+/* ---------- "new" marks on the menu: a chapter opened, the shop changed, a skin / icon / frame came in, a pass reward ---------- */
+let SEEN=null;
+function seenLoad(){ try{ SEEN=JSON.parse(LS.get('rc_ui_seen')||'null'); }catch(e){ SEEN=null; } if(!SEEN||typeof SEEN!=='object') SEEN=null; }
+const seenSave=()=>LS.set('rc_ui_seen',JSON.stringify(SEEN));
+function counts(){
+  const P=window.Profile, inv=P&&P.data&&P.data.inv||{}, n=o=>o&&typeof o==='object'?Object.keys(o).length:0;
+  let st=-1; try{ const d=storyData(); st=STORY_CHAPTERS.filter(c=>storyUnlocked(d,c.id)).length; }catch(e){}
+  let shop=''; try{ shop=String(SkinShop.day()); }catch(e){}
+  return {st, shop, sk:n(inv.skin), pf:n(inv.icon)+n(inv.frame)};
+}
+function mark(el,on){ if(!el) return; let d=el.querySelector(':scope > .uinew');
+  if(on&&!d){ d=document.createElement('i'); d.className='uinew'; el.appendChild(d); } else if(!on&&d) d.remove(); }
+function marks(){
+  const menu=$('menu'); if(!menu||menu.classList.contains('hide')) return;
+  const c=counts();
+  if(!SEEN){ seenLoad(); if(!SEEN){ SEEN={v:1,st:0,shop:'',sk:c.sk,pf:c.pf}; seenSave(); } }
+  let ch=false; const set=(k,v)=>{ if(SEEN[k]!==v){ SEEN[k]=v; ch=true; } };
+  // looking at a screen clears its mark
+  const on=id=>{ const e=$(id); return !!e&&e.classList.contains('on'); };
+  if(on('storyPane')&&c.st>=0) set('st',c.st);
+  if(on('skinPane')){ const t=document.querySelector('#skinPane .sktabs .chip.sel'), k=t&&t.dataset.sk; if(k==='shop') set('shop',c.shop); else if(k==='eq') set('sk',c.sk); }
+  if(on('rcProf')) set('pf',c.pf);
+  if(c.sk<SEEN.sk) set('sk',c.sk); if(c.pf<SEEN.pf) set('pf',c.pf); if(c.st>=0&&c.st<SEEN.st) set('st',c.st);   // another account on this device
+  if(ch) seenSave();
+  const nst=c.st>SEEN.st, nshop=!!c.shop&&c.shop!==SEEN.shop, nsk=c.sk>SEEN.sk, npf=c.pf>SEEN.pf;
+  const q=s=>document.querySelector(s);
+  mark(q('#playSel .chip[data-play="story"]'),nst);
+  mark(q('#playSel .chip[data-play="skins"]'),nshop||nsk);
+  mark(q('#skinPane .sktabs .chip[data-sk="shop"]'),nshop);
+  mark(q('#skinPane .sktabs .chip[data-sk="eq"]'),nsk);
+  mark(q('#playSel .chip.uipf'),npf);
+  mark($('rcMe'),npf);
+  mark($('uiPass'),!!q('#bpChip .bpdot'));
+}
+
+/* the words this layer adds (keyed on the Japanese, like every other text). Provisional: only filled in where the
+   translation tables do not have them yet, so a translator's own entry always wins. */
+const WORDS={
+  '遊ぶ':        {en:'Play',zh_CN:'游玩',zh_TW:'遊玩',ko:'플레이',es:'Jugar',pt_BR:'Jogar',de:'Spielen',fr:'Jouer',ru:'Играть'},
+  '自分':        {en:'Player',zh_CN:'我的',zh_TW:'我的',ko:'내 정보',es:'Jugador',pt_BR:'Jogador',de:'Spieler',fr:'Joueur',ru:'Игрок'},
+  'その他':      {en:'Other',zh_CN:'其他',zh_TW:'其他',ko:'기타',es:'Otros',pt_BR:'Outros',de:'Sonstiges',fr:'Autres',ru:'Прочее'},
+  'プロフィール':{en:'Profile',zh_CN:'个人资料',zh_TW:'個人資料',ko:'프로필',es:'Perfil',pt_BR:'Perfil',de:'Profil',fr:'Profil',ru:'Профиль'},
+  'アイコン · フレーム · レベル':{en:'Icon · Frame · Level',zh_CN:'头像 · 头像框 · 等级',zh_TW:'頭像 · 頭像框 · 等級',ko:'아이콘 · 프레임 · 레벨',
+    es:'Icono · Marco · Nivel',pt_BR:'Ícone · Moldura · Nível',de:'Symbol · Rahmen · Stufe',fr:'Icône · Cadre · Niveau',ru:'Значок · Рамка · Уровень'},
+  '登録すると保存されます':{en:'Sign up to keep your progress',zh_CN:'注册后即可保存进度',zh_TW:'註冊後即可保存進度',ko:'가입하면 진행 상황이 저장됩니다',
+    es:'Regístrate para guardar tu progreso',pt_BR:'Cadastre-se para salvar seu progresso',de:'Registrieren, um den Fortschritt zu speichern',
+    fr:'Inscris-toi pour sauvegarder ta progression',ru:'Зарегистрируйтесь, чтобы сохранить прогресс'}
+};
+function words(){
+  const I=window.I18N; if(!I||!I.add||!I.dict) return;
+  for(const l of ['en','zh-CN','zh-TW','ko','es','pt-BR','de','fr','ru']){
+    const d=I.dict(l)||{}, o={}, k=l.replace('-','_');
+    for(const w in WORDS) if(d[w]===undefined&&WORDS[w][k]) o[w]=WORDS[w][k];
+    if(Object.keys(o).length) I.add(l,o);
+  }
+}
+try{ words(); }catch(e){}
+function sysSel(){ const h=$('howtoPane'), b=document.querySelector('#uiSys [data-k="howto"]'); if(b) b.classList.toggle('sel',!!h&&h.classList.contains('on')); }
+function tick(){ try{ addCss(); }catch(e){} try{ sysSel(); }catch(e){} try{ paintBar(); }catch(e){} try{ marks(); }catch(e){} }
+let tries=0;
+function setup(){
+  addCss(); try{ words(); }catch(e){}
+  const a=arrangeNav(tries>40), b=arrangeBar();
+  if((!a||!b)&&++tries<=60){ setTimeout(setup,250); return; }
+  tick();
+  try{ if(window.Profile&&Profile.onChange) Profile.onChange(()=>setTimeout(tick,0)); }catch(e){}
+  setInterval(tick,1000);
+}
+if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',()=>setTimeout(setup,0)); else setTimeout(setup,0);
+addEventListener('load',()=>{ try{ addCss(); }catch(e){} });
+})();
+</script>
 <script>window.__SRC0=document.documentElement.outerHTML;  /* snapshot of the untouched page, for the 8128 download */</script>
 <script>
 const __SRC1=document.currentScript?document.currentScript.textContent:'';
