@@ -17523,6 +17523,607 @@ function applyAtmo(idx){
   hemi.color.setHex(a.hSky); hemi.groundColor.setHex(a.hGnd); hemi.intensity=a.hI*0.45;
 }
 /* =====================================================================
+   SCENERY — the land, water and sky past the edge of a stage, so every stage ends for a reason you can see:
+   the desert town sits on a plain ringed by mesas, the forest field in a valley of wooded hills, the liner on an
+   open sea under a high sky. Drawn only (no colliders, no nav, nothing for eyes or rounds to hit), added after the
+   stage is built and measured, so the play area, the spawns and the AI are exactly what they were.
+   Cheap by design: one vertex-coloured mesh for all the land (flat-shaded low-poly, lit by the stage's own lights),
+   one sky dome with a painted texture (cached per stage), both culled by nothing and sorted first.
+   The land fogs with the stage's fog stretched out (SCN.fog: near and far scales, the most haze it takes), so the
+   near ground matches the play area and the far ranges fade into the same horizon colour as the sky.
+   ===================================================================== */
+const SCN={fog:{value:new THREE.Vector3(1.2,1.6,0.92)}, sky:new Map(), land:null, dome:null, bg:null};
+/** the land material: Lambert with vertex colours; fog by distance from the eye, stretched by SCN.fog */
+function scn_landMat(){
+  if(SCN.land) return SCN.land;
+  const m=new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide}); m.name='scnLand';
+  m.onBeforeCompile=sh=>{ sh.uniforms.scnFog=SCN.fog;
+    sh.vertexShader=sh.vertexShader.replace('#include <fog_vertex>','#ifdef USE_FOG\n\tfogDepth = length( mvPosition.xyz );\n#endif');
+    sh.fragmentShader='uniform vec3 scnFog;\n'+sh.fragmentShader.replace('#include <fog_fragment>',
+      '#ifdef USE_FOG\n\tfloat fogFactor = min( smoothstep( fogNear*scnFog.x, fogFar*scnFog.y, fogDepth ), scnFog.z );\n\tgl_FragColor.rgb = mix( gl_FragColor.rgb, fogColor, fogFactor );\n#endif'); };
+  return SCN.land=m;
+}
+/** lit windows, lamps, warning lights: unlit vertex colours, fogged the same way as the land */
+function scn_glowMat(){
+  if(SCN.glow) return SCN.glow;
+  const m=new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.DoubleSide,toneMapped:false}); m.name='scnGlow';
+  m.onBeforeCompile=SCN.land?SCN.land.onBeforeCompile:scn_landMat().onBeforeCompile;
+  return SCN.glow=m;
+}
+/** a geometry being built: flat triangles with a colour per corner */
+function scn_G(){ return {p:[],c:[],_c:new THREE.Color()}; }
+const _scc=new THREE.Color();
+/** colour (sRGB hex or THREE.Color in sRGB) -> linear, pushed for one corner */
+function scn_pc(G,col){ const C=G._c; if(typeof col==='number') C.setHex(col); else C.copy(col); C.convertSRGBToLinear(); G.c.push(C.r,C.g,C.b); }
+function scn_tri(G,a,b,c,ca,cb,cc){ G.p.push(a[0],a[1],a[2],b[0],b[1],b[2],c[0],c[1],c[2]); scn_pc(G,ca); scn_pc(G,cb===undefined?ca:cb); scn_pc(G,cc===undefined?(cb===undefined?ca:cb):cc); }
+/** the finished land: one mesh, flat-shaded, never culled, no shadows */
+function scn_mesh(G,mat){
+  if(!G.p.length) return null;
+  // near triangles first: seen from the stage, what is drawn first hides what is behind it, so the far land, the hills
+  // behind the trees and the backs of the crowns fail the depth test instead of being shaded and then painted over
+  const N=G.p.length/9, key=new Float32Array(N), ord=new Uint32Array(N);
+  for(let t=0;t<N;t++){ const i=t*9, x=G.p[i]+G.p[i+3]+G.p[i+6], z=G.p[i+2]+G.p[i+5]+G.p[i+8]; key[t]=x*x+z*z; ord[t]=t; }
+  ord.sort((u,v)=>key[u]-key[v]);
+  const P=new Float32Array(N*9), C=new Float32Array(N*9);
+  for(let k=0;k<N;k++){ const i=ord[k]*9; for(let j=0;j<9;j++){ P[k*9+j]=G.p[i+j]; C[k*9+j]=G.c[i+j]; } }
+  const g=new THREE.BufferGeometry();
+  g.setAttribute('position',new THREE.BufferAttribute(P,3)); g.setAttribute('color',new THREE.BufferAttribute(C,3));
+  g.computeVertexNormals(); g.computeBoundingSphere();
+  const m=new THREE.Mesh(g,mat||scn_landMat()); m.name='scnLand'; m.castShadow=false; m.receiveShadow=false; m.matrixAutoUpdate=false; m.updateMatrix();
+  world.add(m); return m;
+}
+/** mix two sRGB hex colours */
+function scn_mix(a,b,t){ return _scc.setHex(a).lerp(new THREE.Color(b),clamp(t,0,1)).getHex(); }
+/** a ring of land round the stage. The inner edge is a rounded rectangle (half sizes hx,hz about cx,cz); spokes go out
+    from it; D = distances past the inner edge of each row. h(x,z,d,a) = height, col(x,y,z,d,a) = sRGB colour.
+    Quads split along the shorter diagonal-free way (two triangles), so cliffs read as facets. */
+function scn_ring(G,o){
+  const cx=o.cx||0, cz=o.cz||0, n=o.n||192, D=o.D, P=o.pow||6, rows=D.length, V=[];
+  for(let i=0;i<n;i++){ const a=i/n*TAU, ca=Math.cos(a), sa=Math.sin(a);
+    // the superellipse |x/hx|^P+|z/hz|^P=1 along (ca,sa)
+    const r0=1/Math.pow(Math.pow(Math.abs(ca)/o.hx,P)+Math.pow(Math.abs(sa)/o.hz,P),1/P), R=[];
+    for(let j=0;j<rows;j++){ const d=D[j], x=cx+ca*(r0+d), z=cz+sa*(r0+d), y=o.h(x,z,d,a); R.push([x,y,z,o.col(x,y,z,d,a)]); }
+    V.push(R); }
+  for(let i=0;i<n;i++){ const A=V[i], B=V[(i+1)%n];
+    for(let j=0;j<rows-1;j++){ const p=A[j], q=B[j], r=A[j+1], s=B[j+1];
+      scn_tri(G,p,r,q,p[3],r[3],q[3]); scn_tri(G,q,r,s,q[3],r[3],s[3]); } }
+  return V;
+}
+/** a butte / mesa: an irregular prism of k sides, a talus apron, banded walls, a flat cap. col(y,h,top) gives the colour */
+function scn_butte(G,x,z,r,h,o){
+  o=o||{}; const R=mulberry(o.seed||((x*73+z*31)|0)), k=o.k||11, sx=o.sx||1, sz=o.sz||1, rot=o.rot||0, y0=o.y0||0;
+  const lev=o.lev||[0,0.18,0.42,0.7,1], rad=o.rad||[1.75,1.22,1.06,1.02,1], ring=[];
+  const jit=[]; for(let i=0;i<k;i++) jit.push(0.78+0.4*R());
+  for(let L=0;L<lev.length;L++){ const y=y0+lev[L]*h, rr=r*rad[L], pts=[];
+    for(let i=0;i<k;i++){ const a=rot+i/k*TAU, j=jit[i]*(L===0?1.08:1)+(L>2?(R()-0.5)*0.05:0);
+      const lx=Math.cos(a)*rr*j*sx, lz=Math.sin(a)*rr*j*sz; pts.push([x+lx,y,z+lz]); }
+    ring.push(pts); }
+  for(let L=0;L<ring.length-1;L++){ const A=ring[L], B=ring[L+1];
+    for(let i=0;i<k;i++){ const i2=(i+1)%k;
+      const ca=o.col(A[i][1]-y0,h,false), cb=o.col(B[i][1]-y0,h,false);
+      scn_tri(G,A[i],B[i],A[i2],ca,cb,ca); scn_tri(G,A[i2],B[i],B[i2],ca,cb,cb); } }
+  const T=ring[ring.length-1], ct=[0,0,0]; for(const p of T){ ct[0]+=p[0]/k; ct[1]+=p[1]/k; ct[2]+=p[2]/k; }
+  const top=o.col(h,h,true); for(let i=0;i<k;i++) scn_tri(G,ct,T[(i+1)%k],T[i],top);
+}
+/** a low-poly cone (a tree, a peak, a spire): n sides, base at y */
+function scn_cone(G,x,y,z,r,h,n,cb,ct,rot){
+  n=n||6; rot=rot||0; const tip=[x,y+h,z];
+  for(let i=0;i<n;i++){ const a0=rot+i/n*TAU, a1=rot+(i+1)/n*TAU;
+    scn_tri(G,[x+Math.cos(a0)*r,y,z+Math.sin(a0)*r],tip,[x+Math.cos(a1)*r,y,z+Math.sin(a1)*r],cb,ct===undefined?cb:ct,cb); }
+}
+/** a rounded low-poly crown (a broadleaf tree seen from afar): an octahedron squashed and turned */
+function scn_blob(G,x,y,z,r,h,c1,c2,rot){
+  rot=rot||0; const t=[x,y+h,z], b=[x,y,z], m=[]; for(let i=0;i<5;i++){ const a=rot+i/5*TAU; m.push([x+Math.cos(a)*r,y+h*0.45,z+Math.sin(a)*r]); }
+  for(let i=0;i<5;i++){ const p=m[i], q=m[(i+1)%5]; scn_tri(G,p,t,q,c1,c2,c1); scn_tri(G,q,b,p,c1,c1,c1); }
+}
+/** a frustum (a chimney, a tank, a tower): n sides, radius r0 at the base y, r1 at the top */
+function scn_cyl(G,x,y,z,r0,r1,h,n,c,ct){
+  n=n||10; const t=ct===undefined?c:ct;
+  for(let i=0;i<n;i++){ const a0=i/n*TAU, a1=(i+1)/n*TAU, A=[x+Math.cos(a0)*r0,y,z+Math.sin(a0)*r0], B=[x+Math.cos(a1)*r0,y,z+Math.sin(a1)*r0],
+      C=[x+Math.cos(a1)*r1,y+h,z+Math.sin(a1)*r1], D=[x+Math.cos(a0)*r1,y+h,z+Math.sin(a0)*r1];
+    scn_tri(G,A,D,B,c,c,c); scn_tri(G,B,D,C,c,c,c); if(r1>0.01) scn_tri(G,[x,y+h,z],C,D,t); }
+}
+/** a gabled or sawtooth roof over a box footprint (w along local x, d along z), eaves at y, ridge rise r */
+function scn_roof(G,x,y,z,w,d,r,c,rot,saw){
+  rot=rot||0; const co=Math.cos(rot), si=Math.sin(rot), P=(lx,ly,lz)=>[x+lx*co+lz*si,y+ly,z-lx*si+lz*co];
+  const n=saw||1, sw=w/n;
+  for(let k=0;k<n;k++){ const x0=-w/2+k*sw, x1=x0+sw, xm=saw?x1:(x0+x1)/2;
+    const a=P(x0,0,-d/2), b=P(x1,0,-d/2), m=P(xm,r,-d/2), A=P(x0,0,d/2), B=P(x1,0,d/2), M=P(xm,r,d/2);
+    scn_tri(G,a,m,b,c); scn_tri(G,A,B,M,c);                       // gable ends
+    scn_tri(G,a,A,m,c); scn_tri(G,m,A,M,c);                       // the slope from x0
+    if(!saw){ scn_tri(G,m,M,b,c); scn_tri(G,b,M,B,c); } else { const g=scn_mix(c,0x2c343c,0.65); scn_tri(G,b,m,M,g); scn_tri(G,b,M,B,g); } }
+}
+/** an upright box (a far building, a pole) */
+function scn_box(G,x,y,z,w,h,d,c,ct,rot){
+  rot=rot||0; const co=Math.cos(rot), si=Math.sin(rot), P=(lx,ly,lz)=>[x+lx*co+lz*si,y+ly,z-lx*si+lz*co];
+  const a=P(-w/2,0,-d/2), b=P(w/2,0,-d/2), cc=P(w/2,0,d/2), e=P(-w/2,0,d/2), A=P(-w/2,h,-d/2), B=P(w/2,h,-d/2), C=P(w/2,h,d/2), E=P(-w/2,h,d/2);
+  for(const [p,q,Q,Pp] of [[a,b,B,A],[b,cc,C,B],[cc,e,E,C],[e,a,A,E]]){ scn_tri(G,p,Pp,q,c); scn_tri(G,q,Pp,Q,c); }
+  const t=ct===undefined?c:ct; scn_tri(G,A,E,B,t); scn_tri(G,B,E,C,t);
+}
+
+/* ---- the sky: a dome that rides with the camera, painted on a canvas (gradient, sun glow, clouds, stars, moon) ---- */
+/** canvas x,y of a direction: az = compass angle of the direction (atan2 of (dz,-dx), as three's sphere lays its u), el in degrees */
+function scn_skyXY(W,H,az,el){ return [(((az/TAU)%1)+1)%1*W, (90-el)/180*H]; }
+/** the azimuth of a direction (dx,dz) in the dome's terms */
+function scn_az(dx,dz){ return Math.atan2(dz,-dx); }
+/** an rgba()/rgb() string as [r,g,b,a]; and the same colour fully transparent (so gradients fade without going grey) */
+function scn_rgba(c){ const m=String(c).match(/[\d.]+/g)||[255,255,255]; return [+m[0]|0,+m[1]|0,+m[2]|0,m[3]===undefined?1:+m[3]]; }
+function scn_a0(c){ const v=scn_rgba(c); return 'rgba('+v[0]+','+v[1]+','+v[2]+',0)'; }
+function scn_skyTex(key,o){
+  if(SCN.sky.has(key)) return SCN.sky.get(key);
+  const W=1024, H=512, c=document.createElement('canvas'); c.width=W; c.height=H; const g=c.getContext('2d');
+  const R=mulberry(o.seed||1), Y=el=>(90-el)/180*H;
+  // the gradient: zenith -> upper -> low -> horizon (= the fog colour, so fogged things melt into it) -> below
+  const gr=g.createLinearGradient(0,0,0,H);
+  for(const [el,col] of o.grad) gr.addColorStop(clamp((90-el)/180,0,1),col);
+  g.fillStyle=gr; g.fillRect(0,0,W,H);
+  const wrap=(x,fn)=>{ fn(x); if(x<W*0.25) fn(x+W); if(x>W*0.75) fn(x-W); };
+  if(o.stars){ for(let i=0;i<o.stars;i++){ const el=8+Math.pow(R(),0.7)*80, x=R()*W, y=Y(el), s=R()<0.06?1.7:R()<0.3?1.1:0.7;
+      g.fillStyle='rgba(255,'+(235+R()*20|0)+','+(220+R()*35|0)+','+(0.35+R()*0.6)*clamp((el-6)/14,0,1)+')'; g.fillRect(x,y,s*1.6/Math.max(0.25,Math.cos(el*Math.PI/180)),s); } }
+  if(o.glow){ for(const q of o.glow){ const [x,y]=scn_skyXY(W,H,q.az,q.el);
+      wrap(x,xx=>{ g.save(); g.translate(xx,y); g.scale(q.sx||2.2,1); const rg=g.createRadialGradient(0,0,0,0,0,q.r);
+        rg.addColorStop(0,q.c0); rg.addColorStop(0.35,q.c1||q.c0.replace(/[\d.]+\)$/,'0.35)')); rg.addColorStop(1,scn_a0(q.c0)); g.fillStyle=rg; g.beginPath(); g.arc(0,0,q.r,0,TAU); g.fill(); g.restore(); }); } }
+  if(o.disc){ for(const q of o.disc){ const [x,y]=scn_skyXY(W,H,q.az,q.el), sx=1/Math.max(0.3,Math.cos(q.el*Math.PI/180));
+      wrap(x,xx=>{ g.save(); g.translate(xx,y); g.scale(sx,1); g.fillStyle=q.c; g.beginPath(); g.arc(0,0,q.r,0,TAU); g.fill();
+        if(q.shade){ g.fillStyle=q.shade; g.beginPath(); g.arc(q.r*0.35,-q.r*0.1,q.r*0.92,0,TAU); g.fill(); } g.restore(); }); } }
+  // clouds: cumulus = a union of round puffs with a flat base, the lit tops over a shaded body (drawn opaque on a scratch
+  // canvas, then laid on the sky at the cloud's opacity, so the puffs never show their own outlines); streaks = long smears
+  if(o.clouds){ const T=document.createElement('canvas'); T.width=512; T.height=256; const t=T.getContext('2d');
+    for(const q of o.clouds){ const C=scn_rgba(q.c), C2=scn_rgba(q.c2||q.c), B=q.base?scn_rgba(q.base):null;
+    for(let i=0;i<q.n;i++){ const el=lerp(q.el[0],q.el[1],Math.pow(R(),q.low||1.6)), az=(q.az?lerp(q.az[0],q.az[1],R()):R()*TAU), [x,y]=scn_skyXY(W,H,az,el);
+      const sx=1/Math.max(0.3,Math.cos(el*Math.PI/180)), sz=(q.size||1)*(0.6+R()*0.8)*lerp(1,0.45,clamp((el-q.el[0])/Math.max(1,q.el[1]-q.el[0]),0,1));
+      if(q.kind==='streak'){ const L=(60+R()*120)*sz, Th=(2+R()*4)*sz, rot=(R()-0.5)*0.06;
+        wrap(x,xx=>{ g.save(); g.translate(xx,y); g.scale(sx,1); const lg=g.createLinearGradient(-L,0,L,0);
+          lg.addColorStop(0,scn_a0(q.c)); lg.addColorStop(0.5,q.c); lg.addColorStop(1,scn_a0(q.c)); g.fillStyle=lg; g.beginPath(); g.ellipse(0,0,L,Th,rot,0,TAU); g.fill(); g.restore(); });
+        continue; }
+      // the puffs, in scratch-canvas pixels: a row along the base, smaller ones heaped on top toward the middle
+      const wsk=(22+R()*30)*sz, wdt=80, cxp=256, by=200, P=[], np=7+(R()*7|0);
+      for(let k=0;k<np;k++){ const u=(R()-0.5)*2, pr=Math.max(4,(0.34+R()*0.3)*wdt*(1-Math.abs(u)*0.45));
+        P.push([cxp+u*wdt*1.05, by-pr*0.55-R()*wdt*0.45*(1-Math.abs(u)), pr]); }
+      t.setTransform(1,0,0,1,0,0); t.globalCompositeOperation='source-over'; t.globalAlpha=1; t.clearRect(0,0,512,256);
+      t.fillStyle='rgb('+C2[0]+','+C2[1]+','+C2[2]+')'; for(const [px,py,pr] of P){ t.beginPath(); t.arc(px,py,pr,0,TAU); t.fill(); }
+      t.fillStyle='rgb('+C[0]+','+C[1]+','+C[2]+')'; for(const [px,py,pr] of P){ t.beginPath(); t.arc(px-pr*0.12,py-pr*0.2,pr*0.82,0,TAU); t.fill(); }
+      t.clearRect(0,by,512,256-by);                                             // the flat base
+      if(B){ t.globalCompositeOperation='source-atop'; const lg=t.createLinearGradient(0,by-wdt*0.42,0,by);
+        lg.addColorStop(0,'rgba('+B[0]+','+B[1]+','+B[2]+',0)'); lg.addColorStop(1,'rgba('+B[0]+','+B[1]+','+B[2]+','+B[3]+')'); t.fillStyle=lg; t.fillRect(0,0,512,256); t.globalCompositeOperation='source-over'; }
+      const k=wsk/wdt;                                                          // scratch px -> sky px
+      wrap(x,xx=>{ g.save(); g.translate(xx,y); g.scale(sx,1); g.globalAlpha=C[3]; g.drawImage(T,-cxp*k,-by*k,512*k,256*k); g.restore(); }); } } }
+  if(o.paint) o.paint(g,W,H,R);
+  const t=new THREE.CanvasTexture(c); if(t.encoding!==undefined) t.encoding=THREE.sRGBEncoding; t.wrapS=THREE.RepeatWrapping; t.minFilter=THREE.LinearFilter; t.generateMipmaps=false;   // the sky is always magnified: no mip chain, no anisotropy
+  const m=new THREE.MeshBasicMaterial({map:t,side:THREE.BackSide,fog:false,depthWrite:false,toneMapped:false}); m.name='scnSky';
+  SCN.sky.set(key,m); return m;
+}
+const SCN_DOMEG=new THREE.SphereGeometry(560,48,24);
+/** the sky dome for this stage: rides with the camera and sits just inside its far plane. It is drawn after everything
+    solid, depth-tested, so only the pixels where sky actually shows are painted (no full-screen pass under the stage).
+    It stands down when something else takes over the background (the hidden boss's dark, the storm of the battle royale). */
+function scn_dome(mat){
+  const m=new THREE.Mesh(SCN_DOMEG,mat); m.name='scnSky'; m.frustumCulled=false; m.renderOrder=100000; m.castShadow=m.receiveShadow=false; m.matrixAutoUpdate=false;
+  const bg=scene.background&&scene.background.isColor?scene.background.getHex():null;
+  m.onBeforeRender=(r,s,cam)=>{ const off=bg!==null&&scene.background&&scene.background.isColor&&scene.background.getHex()!==bg;
+    const k=off?1e-6:Math.min(1,(cam.far||600)*0.92/560);
+    m.matrixWorld.makeTranslation(cam.position.x,cam.position.y,cam.position.z); _scv0.set(k,k,k); m.matrixWorld.scale(_scv0);
+    m.modelViewMatrix.multiplyMatrices(cam.matrixWorldInverse,m.matrixWorld); m.normalMatrix.getNormalMatrix(m.modelViewMatrix); };
+  world.add(m); return m;
+}
+const _scv0=new V3(1e-6,1e-6,1e-6);
+
+/* ---- the stages ---- */
+const SCENERY={};
+/** called by buildMap once the stage is built, measured and lit */
+function scnBuild(idx){
+  const M=MAPS[idx]; if(!M) return;
+  // only the sky of the stage being played is kept on the GPU (each is a 1024x512 canvas)
+  for(const m of SCN.sky.values()){ if(m.map) m.map.dispose(); m.dispose(); } SCN.sky.clear();
+  const f=SCENERY[M.name]; if(!f) return;
+  SCN.fog.value.set(1.2,1.6,0.92);
+  try{ f(M); }catch(e){ if(typeof console!=='undefined') console.warn('scenery',M.name,e&&e.message); }
+}
+/* FRONTIER JUNCTION (荒野の町): a dry plain of the far west in late summer, early afternoon. The town sits in a low ring of
+   red rock; past it the flat desert floor with sage and the odd saguaro, a wagon road and a telegraph line running out of
+   each end of town, buttes and mesas standing out on the plain, a long escarpment of banded sandstone round the basin and,
+   to the north and east, a blue range of mountains. A high blue sky fading to a dusty horizon, a few fair-weather clouds. */
+SCENERY['FRONTIER JUNCTION']=function(){
+  // the old far mesas were plain boxes: the backdrop below replaces them
+  for(let i=world.children.length-1;i>=0;i--){ const o=world.children[i];
+    if(o.material===MAT.nx_mesaF||o.material===MAT.nx_mesaN||o.material===MAT.nx_mesaT){ world.remove(o); if(o.geometry) o.geometry.dispose(); } }
+  SCN.fog.value.set(1.3,1.55,0.9);
+  const sunAz=scn_az(-70,44);
+  scn_dome(scn_skyTex('frontier',{seed:4401,
+    grad:[[90,'#2a64b2'],[62,'#3f7cc4'],[34,'#74a9da'],[14,'#a9c8e0'],[5,'#d6d4c6'],[0.5,'#e6cfa6'],[-90,'#e6cfa6']],
+    glow:[{az:sunAz,el:46,r:120,c0:'rgba(255,250,232,0.55)',sx:1.6}],
+    clouds:[{n:16,el:[4,20],size:1.15,c:'rgba(255,255,255,0.92)',c2:'rgba(236,240,248,0.8)',base:'rgba(150,162,186,0.32)',low:2.2},
+            {n:12,el:[22,58],kind:'streak',size:1.2,c:'rgba(255,255,255,0.32)'}]}));
+  const G=scn_G(), n1=makeNoise(5101), n2=makeNoise(5102), n3=makeNoise(5103), R=mulberry(5104);
+  const ss=(a,b,t)=>{ t=clamp((t-a)/(b-a),0,1); return t*t*(3-2*t); };
+  // the wagon road: out of the east end of town (and, point-symmetric, out of the west), wandering a little
+  const roadZ=x=>{ const s=x<0?-1:1, ax=Math.abs(x); return s*(2.5+Math.sin(ax/63)*9+Math.sin(ax/27)*2.5); };
+  const onRoad=(x,z)=>Math.abs(x)>58 && Math.abs(z-roadZ(x))<3.2;
+  const SAND=0xd4b68a, SAND2=0xc9a679, SAGE=0x9a9470, ROAD=0xbe9a6c;
+  // the land: desert floor rising into a banded escarpment and, north and east, a range of mountains
+  const H=(x,z,d,a)=>{
+    let h=0.14+ss(4,34,d)*(fbm(n1,x/46,z/46,3)-0.5)*2.6;
+    if(onRoad(x,z)) h-=0.15;
+    // the escarpment round the basin: a stepped wall with flat tops and canyons cut through it
+    const ca=Math.cos(a), sa=Math.sin(a), e1=fbm(n3,ca*2.1+5,sa*2.1+5,3), cut=fbm(n3,ca*7+11,sa*7-3,2);
+    const r0=292+48*e1; let eh=(40+40*fbm(n3,ca*3.3-4,sa*3.3+8,3))*(cut<0.38?0.2:1);
+    if(Math.abs(x)>200 && Math.abs(z-roadZ(x))<30) eh*=0.12;                  // the pass the road takes
+    h=Math.max(h,eh*(0.55*ss(r0,r0+14,d)+0.45*ss(r0+30,r0+40,d)));
+    // the far range (north and east): ridged peaks behind the escarpment
+    const sec=ss(0.05,0.55,-sa*0.8+ca*0.45);
+    if(sec>0 && d>340){ const rg=1-Math.abs(2*fbm(n2,x/80+9,z/80-4,4)-1); h=Math.max(h,sec*ss(340,400,d)*(60+90*rg*rg)); }
+    return h; };
+  const COLS=(x,y,z,d,a)=>{
+    if(y<4){ let c=scn_mix(SAND,SAND2,fbm(n2,x/30,z/30,2)*1.4-0.3); if(onRoad(x,z)) c=ROAD; else if(d>8 && fbm(n1,x/9+40,z/9,2)>0.6) c=scn_mix(c,SAGE,0.55); return c; }
+    if(d>340 && y>42) return scn_mix(0x6f7896,0x8a92ae,clamp((y-42)/100,0,1));          // the far range: blue-grey rock
+    const b=(y/11+fbm(n2,x/40,z/40,2)*0.8)%3;                                    // sandstone bands
+    return b<1?0xb8653e:b<2?0xcc8452:0xa9573a; };
+  scn_ring(G,{hx:59.5,hz:38,pow:8,n:256,D:[0,4,10,18,28,40,54,70,88,110,134,160,188,216,240,260,278,292,304,316,328,340,352,366,382,400,424],h:H,col:COLS});
+  // buttes and mesas standing out on the plain, the odd thin spire
+  const band=(y,h,top)=>{ if(top) return 0x9c7652; const t=y/h; if(t<0.22) return scn_mix(0xc89566,0xb87a50,t/0.22);
+    if(t<0.3) return 0x93452c; if(t<0.58) return 0xbf6138; if(t<0.64) return 0xd59a68; if(t<0.9) return 0xc56d40; return 0xa65234; };
+  const BUT=[[-262,46,44,108,0.7],[-205,-66,9,86,0.2],[-70,-262,26,152,1.1],[42,-238,19,128,2.3],[8,-196,6,64,0.9],
+             [272,-28,50,92,1.9],[224,96,24,142,0.4],[-122,236,31,118,2.8],[118,262,58,78,1.2],[-198,168,8,72,3.0],[176,-170,14,104,0.6]];
+  for(const [x,z,r,h,rot] of BUT){ const thin=r<12;
+    scn_butte(G,x,z,r,h,{seed:(x*13+z*7)|0,rot,k:thin?8:12,sx:thin?1:1.25,sz:thin?1:0.85,col:band,
+      lev:thin?[0,0.16,0.4,0.82,1]:[0,0.16,0.34,0.4,0.58,0.64,0.9,1],
+      rad:thin?[2.6,1.35,1.0,0.86,0.72]:[2.05,1.5,1.12,1.04,1.0,0.97,0.95,0.93]}); }
+  // sage and creosote on the near plain, saguaros here and there, a telegraph line along each road
+  for(let i=0;i<520;i++){ const a=R()*TAU, d=6+Math.pow(R(),1.5)*150, ca=Math.cos(a), sa=Math.sin(a);
+    const r0=1/Math.pow(Math.pow(Math.abs(ca)/59.5,8)+Math.pow(Math.abs(sa)/38,8),1/8), x=ca*(r0+d), z=sa*(r0+d); if(onRoad(x,z)) continue;
+    const s=0.55+R()*0.9; scn_blob(G,x,H(x,z,d,a)-0.15,z,s*1.1,s*0.95,R()<0.5?0x7e8160:0x8f8c66,0xa3a07a,R()*TAU); }
+  for(let i=0;i<46;i++){ const a=R()*TAU, d=8+R()*120, ca=Math.cos(a), sa=Math.sin(a);
+    const r0=1/Math.pow(Math.pow(Math.abs(ca)/59.5,8)+Math.pow(Math.abs(sa)/38,8),1/8), x=ca*(r0+d), z=sa*(r0+d); if(onRoad(x,z)) continue;
+    const y=H(x,z,d,a)-0.1, h=4+R()*4, c=0x587a44, ry=R()*TAU, co=Math.cos(ry), si=Math.sin(ry);
+    scn_box(G,x,y,z,0.7,h,0.7,c,0x6a8c52,ry);
+    for(const [s,f,l] of [[1,0.42,0.3],[-1,0.55,0.25]]){ const ax=x+co*s*0.75, az=z-si*s*0.75; scn_box(G,ax,y+h*f,az,0.85,0.5,0.5,c,c,ry); scn_box(G,ax+co*s*0.25,y+h*f,az-si*s*0.25,0.5,h*l,0.5,c,0x6a8c52,ry); } }
+  for(const sg of [-1,1]) for(let x=66;x<270;x+=34){ const wx=sg*x, wz=roadZ(wx)+sg*5.2, y=H(wx,wz,40,0)-0.1;
+    scn_box(G,wx,y,wz,0.28,7.2,0.28,0x5e4a36); scn_box(G,wx,y+6.6,wz,0.22,0.18,2.0,0x5e4a36); }
+  scn_mesh(G);
+};
+/* WOODLAND FIELD (森のフィールド): a forest game field in a valley among wooded hills, early summer, a bright overcast
+   noon. Past the net the ground keeps rolling into forest; ridge behind ridge of pine and broadleaf hills fade into the
+   damp haze, and a higher range closes the valley at the back. */
+SCENERY['WOODLAND FIELD']=function(){
+  SCN.fog.value.set(1.5,2.1,0.86);
+  scn_dome(scn_skyTex('woodland',{seed:2207,
+    grad:[[90,'#8fb0c4'],[55,'#a3bfca'],[22,'#b0c7c6'],[4,'#b4c8c2'],[-90,'#b4c8c2']],
+    clouds:[{n:22,el:[6,40],size:1.9,c:'rgba(244,246,244,0.55)',c2:'rgba(226,232,232,0.45)',base:'rgba(150,166,170,0.25)',low:1.4}]}));
+  const G=scn_G(), n1=makeNoise(6101), n2=makeNoise(6102), R=mulberry(6103);
+  const ss=(a,b,t)=>{ t=clamp((t-a)/(b-a),0,1); return t*t*(3-2*t); };
+  const HX=97, HZ=71;
+  const hill=(x,z,d,a)=>{ const ca=Math.cos(a), sa=Math.sin(a);
+    let h=(fbm(n1,x/70+2,z/70-1,4)-0.35)*48*ss(10,120,d);                       // forest hills rising away from the field
+    const rg=1-Math.abs(2*fbm(n2,x/95-3,z/95+6,4)-1);
+    h+=ss(190,340,d)*(38+70*rg*rg)*(0.75+0.5*fbm(n2,ca*2+4,sa*2-4,2));          // the range at the back of the valley
+    return h; };
+  const H=(x,z,d,a)=>{ const t=terrainH(x,z), w=ss(0,34,d); return lerp(t-0.5,Math.max(t-0.5,t*0.4+hill(x,z,d,a)),w); };
+  const FOR=[0x2f4a2a,0x38532e,0x2a4128,0x41592f], ROCK=0x6f7468;
+  const COL=(x,y,z,d,a)=>{ const f=fbm(n2,x/22,z/22,2); let c=FOR[(f*4.6|0)&3];
+    if(d<10) c=0x4b5d32; if(y>100) c=scn_mix(c,ROCK,clamp((y-100)/60,0,0.7)); if(fbm(n1,x/16+30,z/16,2)>0.66 && y<90) c=scn_mix(c,0x6a7a44,0.6); return c; };
+  scn_ring(G,{hx:HX,hz:HZ,pow:8,n:224,D:[0,4,9,15,22,30,40,52,66,82,100,122,148,172,196,220,244,268,292,316,340,366,392],h:H,col:COL});
+  // trees on the near slopes: pines and round broadleaf crowns, thinning out with distance (the far ones are the colours)
+  for(let i=0;i<1150;i++){ const a=R()*TAU, d=3+Math.pow(R(),1.7)*150, ca=Math.cos(a), sa=Math.sin(a);
+    const r0=1/Math.pow(Math.pow(Math.abs(ca)/HX,8)+Math.pow(Math.abs(sa)/HZ,8),1/8), x=ca*(r0+d), z=sa*(r0+d);
+    if(Math.abs(x)<MAP.maxx+4 && Math.abs(z)<MAP.maxz+4) continue;
+    const y=H(x,z,d,a)-0.4, s=0.8+R()*0.6;
+    if(R()<0.62){ const h=(9+R()*7)*s; scn_box(G,x,y,z,0.5,h*0.3,0.5,0x4a3a2a); scn_cone(G,x,y+h*0.22,z,h*0.24,h*0.8,6,R()<0.5?0x2c4a2e:0x335533,0x3f6a3e,R()*TAU); }
+    else { const h=(7+R()*5)*s; scn_box(G,x,y,z,0.5,h*0.45,0.5,0x4e3c2a); scn_blob(G,x,y+h*0.32,z,h*0.42,h*0.72,R()<0.5?0x4a6a34:0x58783a,0x76944a,R()*TAU); } }
+  scn_mesh(G);
+};
+/* CRUISE LINER (豪華客船): at sea in a warm ocean on a clear late morning. Open water to a soft horizon, towers of fair-weather
+   cumulus over it, a chain of green islands far off the starboard side, a freighter hull-down on the other. */
+SCENERY['CRUISE LINER']=function(){
+  SCN.fog.value.set(1.0,1.0,0.94);
+  const sunAz=scn_az(-70,44);
+  scn_dome(scn_skyTex('liner',{seed:1131,
+    grad:[[90,'#2f78c6'],[58,'#4c92d6'],[28,'#78b2e4'],[10,'#a6cdec'],[2,'#c2dcef'],[0,'#8cc6ee'],[-90,'#8cc6ee']],
+    glow:[{az:sunAz,el:46,r:110,c0:'rgba(255,252,240,0.5)',sx:1.5}],
+    clouds:[{n:26,el:[3,24],size:1.35,c:'rgba(255,255,255,0.97)',c2:'rgba(242,246,252,0.9)',base:'rgba(140,160,190,0.38)',low:2.4},
+            {n:8,el:[30,70],kind:'streak',size:1.4,c:'rgba(255,255,255,0.3)'}]}));
+  const G=scn_G();
+  // islands: forested humps with a pale beach and a rocky shoulder, far off the +z side
+  const R=mulberry(1137);
+  const hump=(x,z,r,h,seed,sx,sz,rot)=>scn_butte(G,x,z,r,h,{seed,k:14,sx,sz,rot,y0:-9.6,lev:[0,0.05,0.12,0.3,0.55,0.8,1],rad:[1.1,1.0,0.9,0.74,0.52,0.28,0.08],
+    col:(y,hh,top)=>top||y>hh*0.16?scn_mix(0x46723c,0x2c5230,clamp(y/hh+(R()-0.5)*0.2,0,1)):y>hh*0.06?0x8a7a62:0xd8cba2});
+  // each island: a main peak and two or three lower shoulders, so none reads as a cone
+  const isl=(x,z,r,h,seed)=>{ hump(x,z,r,h,seed,1.25,0.85,R()*TAU);
+    for(let k=0;k<3;k++){ const a=R()*TAU, d=r*(0.55+R()*0.5); hump(x+Math.cos(a)*d*1.4,z+Math.sin(a)*d*0.6,r*(0.45+R()*0.3),h*(0.35+R()*0.3),seed*7+k,1.3,0.8,R()*TAU); } };
+  isl(-150,370,52,54,11); isl(-30,395,36,30,12); isl(90,372,46,72,13); isl(200,350,28,22,14); isl(-280,330,30,26,15);
+  // a freighter far out on the -z side: hull, bridge aft, a few containers
+  { const x=150, z=-390, y=-9.4; scn_box(G,x,y,z,120,7,18,0x3a3f48,0x6a4a3a); scn_box(G,x+44,y+7,z,14,12,16,0xe8e6e0); scn_box(G,x+46,y+19,z,3,6,3,0x3a3f48);
+    for(let k=0;k<6;k++) scn_box(G,x-44+k*13,y+7,z,11,5,15,[0xa84a36,0x3a6a8a,0x5a7a4a,0xc8a040][k%4]); }
+  scn_mesh(G);
+};
+/* FACTORY (廃工場): an old works on reclaimed land by a harbour, turned into a game field; a grey overcast midday. Round it
+   the yard's cracked concrete with weeds in the joints, the other sheds of the works (saw-tooth roofs, a boiler house with
+   a brick chimney), gas tanks, a quay with a gantry crane and the grey sea on the north side, pylons carrying the line
+   away inland, and a low line of hills far to the south. */
+SCENERY['FACTORY']=function(){
+  SCN.fog.value.set(1.6,2.4,0.9);
+  scn_dome(scn_skyTex('factory',{seed:7301,
+    grad:[[90,'#8e979c'],[50,'#9ea7ab'],[18,'#a9b2b6'],[3,'#aab4b8'],[-90,'#aab4b8']],
+    clouds:[{n:30,el:[4,50],size:2.4,c:'rgba(194,200,204,0.5)',c2:'rgba(186,192,197,0.5)',base:'rgba(130,138,146,0.3)',low:1.2}]}));
+  const G=scn_G(), n1=makeNoise(7302), R=mulberry(7303);
+  const ss=(a,b,t)=>{ t=clamp((t-a)/(b-a),0,1); return t*t*(3-2*t); };
+  // the ground: the works' concrete, then waste ground, and the hills inland (south, +z); the sea on the north (-z)
+  const QZ=-118;                                                   // the quay edge
+  const H=(x,z,d,a)=>{ if(z<QZ-2) return -2.2;                       // the water
+    const s=Math.sin(a); return 0.04+ss(150,330,d)*Math.max(0,s)*(28+40*fbm(n1,x/80,z/80,3)); };
+  const COL=(x,y,z,d,a)=>{ if(z<QZ-2) return scn_mix(0x5d6b6e,0x6f7d80,fbm(n1,x/50,z/50,2));
+    if(y>6) return scn_mix(0x667055,0x7d846a,fbm(n1,x/30,z/30,2));
+    const f=fbm(n1,x/14,z/14,2); return d<70?(f>0.62?0x7c7f68:scn_mix(0x8b8c88,0x9a9a94,f)):scn_mix(0x7d7f6a,0x8e8c78,f); };
+  scn_ring(G,{hx:110,hz:70,pow:8,n:192,D:[0,6,14,26,42,62,86,114,146,182,222,266,314,340,380],h:H,col:COL});
+  // the quay wall and the sea plane past the ring's edge
+  scn_box(G,0,-2.4,QZ-1,900,2.44,2,0x7a7c78);
+  // sheds of the works: saw-tooth roofs, rust and grey cladding
+  const shed=(x,z,w,d,h,rot,c,saw)=>{ scn_box(G,x,0,z,w,h,d,c,0x6a6e70,rot); scn_roof(G,x,h,z,w,d,saw?3.2:3.8,saw?0x8a9094:0x6f5a4c,rot,saw?Math.max(2,Math.round(w/9)):0); };
+  for(const s of [1,-1]){
+    shed(s*-96,s*-40,46,30,11,0,0x8c8a82,true); shed(s*-150,s*18,60,34,13,0,0x7c6a5a,true); shed(s*-108,s*58,38,26,9,0,0x9a968a,false);
+    shed(s*30,s*-104,52,22,10,0,0x8a8680,false); shed(s*-40,s*100,64,22,12,0,0x857a70,true); shed(s*-200,s*-70,70,36,14,0.05,0x7f8486,true);
+    for(const [x,z] of [[-160,-96],[-132,-96]]){ scn_cyl(G,s*x,0,s*z,11,11,15,14,0xc8c8c0,0xb8b8b0); scn_cyl(G,s*x,15,s*z,11,2,2.5,14,0xb8b8b0); }
+  }
+  // the boiler house and its chimney, the works' landmark
+  scn_box(G,128,0,-46,26,16,20,0x7e5a46,0x5a4a40); scn_roof(G,128,16,-46,26,20,4,0x5a4a40,0);
+  scn_cyl(G,142,0,-46,4.2,2.6,78,12,0x8a5038,0x3a3030); for(let y=12;y<78;y+=16) scn_cyl(G,142,y,-46,4.4-y*0.02,4.3-y*0.02,0.8,12,0x5a3a30);
+  // the gantry crane on the quay
+  { const x=-60, z=QZ+6, c=0x5f7e9a; for(const dx of [-9,9]) for(const dz of [-5,5]) scn_box(G,x+dx,0,z+dz,1.6,34,1.6,c);
+    scn_box(G,x,34,z-14,20,3.5,42,c); scn_box(G,x,30,z,22,4,4,0x3c4c5a); scn_box(G,x,37.5,z-6,4,6,6,0xd8a62a); }
+  // pylons carrying the line inland
+  const pyl=(x,z)=>{ scn_cyl(G,x,0,z,3.2,0.6,34,4,0x9aa0a4); scn_box(G,x,26,z,16,0.6,0.6,0x9aa0a4); scn_box(G,x,31,z,12,0.6,0.6,0x9aa0a4); };
+  for(let k=0;k<6;k++) pyl(170+k*55,40+k*42);
+  for(let k=0;k<6;k++) pyl(-170-k*55,-30+k*48);
+  // weeds and scrub on the waste ground
+  for(let i=0;i<260;i++){ const a=R()*TAU, d=20+R()*170, ca=Math.cos(a), sa=Math.sin(a);
+    const r0=1/Math.pow(Math.pow(Math.abs(ca)/110,8)+Math.pow(Math.abs(sa)/70,8),1/8), x=ca*(r0+d), z=sa*(r0+d); if(z<QZ+2) continue;
+    const s=0.6+R()*1.4; scn_blob(G,x,H(x,z,d,a)-0.2,z,s*1.3,s,R()<0.5?0x6a7350:0x7a7d58,0x8a9068,R()*TAU); }
+  scn_mesh(G);
+};
+/* LUCID HALLS (夢見の回廊): not a place on any map, a dream of one. The tiled floor goes on past the walls for ever and turns
+   into still, ankle-deep water at the horizon that mirrors a sky a little too blue; pastel door frames and arches stand
+   about on it with nothing behind them, a staircase climbs to nowhere, and far away the same building seems to repeat. */
+SCENERY['LUCID HALLS']=function(){
+  SCN.fog.value.set(1.4,1.9,0.9);
+  scn_dome(scn_skyTex('lucid',{seed:1409,
+    grad:[[90,'#7cc4ff'],[55,'#8fd0ff'],[25,'#b4dcff'],[9,'#dcdcf6'],[2,'#f1dcef'],[-90,'#f1dcef']],
+    clouds:[{n:20,el:[6,34],size:1.5,c:'rgba(255,255,255,0.95)',c2:'rgba(250,244,255,0.9)',base:'rgba(220,196,230,0.35)',low:1.5}]}));
+  const G=scn_G(), R=mulberry(1410), n1=makeNoise(1411);
+  const TILE=[0xeceaf2,0xe2e0ec], WATER=0xbfe0f4;
+  // the floor: tiles out to the horizon, water standing on them further out
+  scn_ring(G,{hx:118,hz:78,pow:8,n:160,D:[0,20,50,90,140,200,270,330,380],h:()=>0.06,
+    col:(x,y,z,d)=>d>110?scn_mix(0xe6e4ee,WATER,(d-110)/170):0xe6e4ee});
+  const PAL=[0xf6c6d8,0xc8d8f6,0xd8c8f2,0xf8e6b8,0xc6ecdc,0xffffff];
+  // free-standing door frames and arches, in rows that do not quite line up
+  for(let i=0;i<46;i++){ const a=R()*TAU, d=30+Math.pow(R(),0.9)*280, x=Math.cos(a)*(110+d), z=Math.sin(a)*(70+d)*0.9, rot=Math.round(a/(Math.PI/2))*(Math.PI/2)+(R()<0.2?0.3:0);
+    const c=PAL[(R()*PAL.length)|0], w=5+R()*6, h=w*(1.7+R()*0.7), t=0.9, co=Math.cos(rot), si=Math.sin(rot);
+    for(const s of [-1,1]) scn_box(G,x+co*s*(w/2),0,z-si*s*(w/2),t,h,t,c,c,rot);
+    scn_box(G,x,h,z,w+t,t,t,c,c,rot);
+    if(R()<0.4) scn_box(G,x,0,z,w-t,h,0.25,PAL[(R()*PAL.length)|0],c,rot); }               // a door shut on nothing
+  // pieces of a tiled wall standing alone, each with one window in it
+  for(let i=0;i<9;i++){ const a=R()*TAU, d=50+R()*200, x=Math.cos(a)*(110+d), z=Math.sin(a)*(70+d)*0.9, rot=Math.round(a/(Math.PI/2))*(Math.PI/2);
+    const c=R()<0.5?0xf3d2e0:0xd3e6ea, w=14+R()*16, h=9+R()*7, co=Math.cos(rot), si=Math.sin(rot), ww=4, wh=3, wy=h*0.45;
+    const sw=(w-ww)/2; for(const s of [-1,1]) scn_box(G,x+co*s*(ww/2+sw/2),0,z-si*s*(ww/2+sw/2),sw,h,0.8,c,0xffffff,rot);
+    scn_box(G,x,0,z,ww,wy,0.8,c,c,rot); scn_box(G,x,wy+wh,z,ww,h-wy-wh,0.8,c,0xffffff,rot); }
+  // a staircase to nowhere, a tall pastel block or two that might be the building again
+  { const x=-190, z=120; for(let k=0;k<26;k++) scn_box(G,x+k*1.6,0,z,1.6,0.8*(k+1),6,k%2?0xf6c6d8:0xf9d6e4); }
+  for(const [x,z,w,d,h,c] of [[260,-150,60,40,16,0xd8c8f2],[-300,-120,40,40,26,0xc8d8f6],[180,260,50,30,12,0xf6c6d8],[-240,-300,70,30,20,0xc6ecdc]]){
+    scn_box(G,x,0,z,w,h,d,c,0xffffff); for(let k=0;k<Math.floor(w/8);k++) scn_box(G,x-w/2+4+k*8,h*0.35,z+d/2+0.05,2.2,3,0.2,0x7eb8e0); }
+  // a lone lamp post here and there, as in every dream about an empty place
+  for(let i=0;i<10;i++){ const a=R()*TAU, d=60+R()*140, x=Math.cos(a)*(110+d), z=Math.sin(a)*(70+d); scn_box(G,x,0,z,0.3,6,0.3,0xa8a4b8); scn_box(G,x,6,z,1.2,0.4,0.6,0xfff6e0); }
+  scn_mesh(G);
+};
+/* DUSK SCHOOL (黄昏の学舎): a closed-down school on the edge of a small country town, a summer evening just after sunset.
+   Past the school ground a farm road and rice fields, the town's roofs with a few lit windows to the east, a line of
+   pylons, and low hills all round in silhouette; the sky burns orange where the sun went down in the west and is already
+   indigo with the first stars in the east. (This replaces the four painted panels, whose corners showed from the air.) */
+SCENERY['DUSK SCHOOL']=function(){
+  const P=new Set(['W','E','N','S'].map(k=>SIGNMAT['school:sky'+k]).filter(Boolean));
+  for(let i=world.children.length-1;i>=0;i--){ const o=world.children[i]; if(P.has(o.material)){ world.remove(o); if(o.geometry) o.geometry.dispose(); } }
+  SCN.fog.value.set(1.2,1.5,0.9);
+  const west=scn_az(-0.45,1);                 // where the painted panels had the sun (the stage is built turned a quarter)
+  scn_dome(scn_skyTex('school',{seed:808,stars:260,
+    grad:[[90,'#262850'],[55,'#33345e'],[28,'#44446a'],[12,'#5a4a7c'],[4,'#8a6a8e'],[0.6,'#a87a8a'],[0,'#6b426a'],[-90,'#6b426a']],
+    glow:[{az:west,el:2,r:260,c0:'rgba(255,214,140,1)',c1:'rgba(243,140,90,0.75)',sx:3.2},{az:west,el:1,r:70,c0:'rgba(255,240,200,1)',c1:'rgba(255,200,120,0.8)',sx:2.4}],
+    disc:[{az:west,el:1.2,r:7,c:'#fff3d6'}],
+    paint:(g,W,H,R)=>{ const sx=scn_skyXY(W,H,west,0)[0];
+      for(let i=0;i<34;i++){ const x=R()*W, y=(90-(4+R()*26))/180*H, w=60+R()*170, dx=Math.min(Math.abs(x-sx),W-Math.abs(x-sx))/(W/2), warm=1-dx;
+        g.fillStyle='rgba('+Math.round(lerp(96,255,warm))+','+Math.round(lerp(80,160,warm))+','+Math.round(lerp(130,130,warm))+','+(0.22+0.25*warm)+')';
+        g.beginPath(); g.ellipse(x,y,w,3+R()*5,0,0,TAU); g.fill(); } }}));
+  const G=scn_G(), L=scn_G(), n1=makeNoise(8081), R=mulberry(8082);
+  const ss=(a,b,t)=>{ t=clamp((t-a)/(b-a),0,1); return t*t*(3-2*t); };
+  const HX=62, HZ=70;
+  const ridge=(x,z,d,a)=>{ const rg=1-Math.abs(2*fbm(n1,Math.cos(a)*3+7,Math.sin(a)*3-2,3)-1); return ss(250,330,d)*(38+80*rg); };
+  const H=(x,z,d,a)=>0.05+ridge(x,z,d,a)+ss(150,240,d)*fbm(n1,x/40,z/40,2)*10;
+  const EARTH=0x7c6a52, ROAD=0x6a6660, PADDY=[0x52693a,0x5c7240,0x4b6236];
+  scn_ring(G,{hx:HX,hz:HZ,pow:6,n:192,D:[0,8,12,18,26,40,60,86,118,156,200,236,252,268,288,310,330,372,420],h:H,
+    col:(x,y,z,d,a)=>y>6||d>=244?scn_mix(0x3e4a34,0x2e3a2c,fbm(n1,x/30,z/30,2)):d<8?EARTH:d<12?ROAD:PADDY[(fbm(n1,x/18,z/18,2)*4|0)%3]});
+  const sup=(x,z)=>{ const ca=Math.atan2(z,x), c=Math.cos(ca), s=Math.sin(ca); const r0=1/Math.pow(Math.pow(Math.abs(c)/HX,6)+Math.pow(Math.abs(s)/HZ,6),1/6); return Math.hypot(x,z)-r0; };
+  // rice plots: water and young rice, a raised dyke between each
+  for(let gx=-240;gx<240;gx+=16) for(let gz=-240;gz<240;gz+=12){ const x=gx+8, z=gz+6, d=sup(x,z); if(d<16||d>200) continue;
+    if(x>90 && Math.abs(z-20)<110) continue;                               // the town
+    const c=R()<0.18?0x6e8a9a:PADDY[(R()*3)|0], y=0.12;
+    scn_tri(G,[x-7.4,y,z-5.4],[x+7.4,y,z-5.4],[x+7.4,y,z+5.4],c); scn_tri(G,[x-7.4,y,z-5.4],[x+7.4,y,z+5.4],[x-7.4,y,z+5.4],c); }
+  // the town to the east: houses with dark tiled roofs, a few windows lit
+  for(let i=0;i<120;i++){ const x=100+R()*170, z=-90+R()*220, d=sup(x,z); if(d<30) continue;
+    const w=6+R()*5, dd=6+R()*4, h=3+R()*(R()<0.2?4:2), rot=R()<0.5?0:Math.PI/2;
+    scn_box(G,x,0,z,w,h,dd,R()<0.5?0x9a948a:0x7e766a,0x9a948a,rot); scn_roof(G,x,h,z,w+0.8,dd+0.8,2.2,0x34343e,rot);
+    if(R()<0.45){ const co=Math.cos(rot), si=Math.sin(rot), ox=x+si*(dd/2+0.06), oz=z+co*(dd/2+0.06), lc=R()<0.7?0xffc870:0xe8f0ff;
+      for(const s of [-1,1]){ const px=ox+co*s*1.6, pz=oz-si*s*1.6; scn_tri(L,[px-co*0.6,1.2,pz+si*0.6],[px+co*0.6,1.2,pz-si*0.6],[px+co*0.6,2.2,pz-si*0.6],lc); scn_tri(L,[px-co*0.6,1.2,pz+si*0.6],[px+co*0.6,2.2,pz-si*0.6],[px-co*0.6,2.2,pz+si*0.6],lc); } } }
+  // a line of pylons across the fields to the north, wooden poles along the farm road
+  for(let k=-5;k<=5;k++){ const x=k*52, z=-150+k*6; scn_cyl(G,x,0,z,2.6,0.5,30,4,0x3a3444); scn_box(G,x,23,z,12,0.5,0.5,0x3a3444); scn_box(G,x,27.5,z,9,0.5,0.5,0x3a3444); }
+  for(let a=0;a<TAU;a+=TAU/26){ const c=Math.cos(a), s=Math.sin(a), r0=1/Math.pow(Math.pow(Math.abs(c)/HX,6)+Math.pow(Math.abs(s)/HZ,6),1/6), x=c*(r0+13.5), z=s*(r0+13.5);
+    scn_box(G,x,0,z,0.3,8,0.3,0x4a3e36); scn_box(G,x,7.4,z,1.6,0.15,0.15,0x4a3e36); }
+  // trees in the hedgerows and round the farms
+  for(let i=0;i<260;i++){ const a=R()*TAU, d=24+Math.pow(R(),1.3)*220, c=Math.cos(a), s=Math.sin(a), r0=1/Math.pow(Math.pow(Math.abs(c)/HX,6)+Math.pow(Math.abs(s)/HZ,6),1/6), x=c*(r0+d), z=s*(r0+d);
+    if(x>90 && Math.abs(z-20)<110 && R()<0.7) continue; const h=5+R()*5; scn_blob(G,x,H(x,z,d,a)-0.2,z,h*0.42,h,0x3c4a30,0x56603c,R()*TAU); }
+  scn_mesh(G); scn_mesh(L,scn_glowMat());
+};
+/* CANAL POST TOWN (堀割の宿場町): a post town on the old highway in a wide inland basin, an afternoon in late spring. Past the
+   last houses of the town the highway runs on between flooded rice fields with young rice, thatched farmhouses in groves,
+   and the basin closes in cedar-dark hills; the blue mountains painted on the sky stand behind them. */
+SCENERY['CANAL POST TOWN']=function(){
+  SCN.fog.value.set(1.3,1.6,0.9);
+  const G=scn_G(), n1=makeNoise(4401), n2=makeNoise(4402), R=mulberry(4403);
+  const ss=(a,b,t)=>{ t=clamp((t-a)/(b-a),0,1); return t*t*(3-2*t); };
+  const HX=124, HZ=112;
+  const sup=(x,z)=>Math.hypot(x,z)-1/Math.sqrt((x*x)/(HX*HX*(x*x+z*z)+1e-9)+(z*z)/(HZ*HZ*(x*x+z*z)+1e-9));
+  const H=(x,z,d,a)=>{ const ca=Math.cos(a), sa=Math.sin(a); return 0.03+ss(100,190,d)*(22+46*fbm(n1,ca*2.6+3,sa*2.6+1,3))*(0.55+0.6*fbm(n2,x/60,z/60,2)); };
+  const COL=(x,y,z,d)=>{ if(y>3) return scn_mix(0x34482c,0x2a3c28,fbm(n2,x/25,z/25,2));
+    if(Math.abs(z-1)<5 && d<130) return 0xb89c74;                         // the highway out of town
+    const f=fbm(n1,x/16,z/16,2); return f<0.45?0x8aa2a4:f<0.6?0x6e8a48:0x7f9650; };
+  scn_ring(G,{hx:HX,hz:HZ,pow:2,n:192,D:[0,6,14,24,38,56,78,100,122,146,172,198,214],h:H,col:COL});
+  // paddy plots with dykes, a little raised off the ring so they read as fields
+  for(let gx=-330;gx<330;gx+=14) for(let gz=-330;gz<330;gz+=10){ const x=gx+7, z=gz+5, d=sup(x,z); if(d<8||d>96||Math.abs(z-1)<7) continue;
+    const c=R()<0.45?scn_mix(0x9ab4c0,0xb6c8cc,R()):R()<0.5?0x7f9a4a:0x6f8c42, y=0.1;
+    scn_tri(G,[x-6.5,y,z-4.5],[x+6.5,y,z-4.5],[x+6.5,y,z+4.5],c); scn_tri(G,[x-6.5,y,z-4.5],[x+6.5,y,z+4.5],[x-6.5,y,z+4.5],c); }
+  // farmhouses in their groves, thatch and earth walls
+  for(let i=0;i<34;i++){ const a=R()*TAU, d=14+R()*80, x=Math.cos(a)*(HX+d), z=Math.sin(a)*(HZ+d); if(Math.abs(z-1)<10) continue;
+    const rot=R()<0.5?0:Math.PI/2, w=9+R()*4, dd=6+R()*2;
+    scn_box(G,x,0,z,w,3,dd,0xc8b48e,0xc8b48e,rot); scn_roof(G,x,3,z,w+1.6,dd+2,4.2,0x7a6644,rot);
+    for(let k=0;k<5;k++){ const tx=x+(R()-0.5)*w*2.2, tz=z+(R()-0.5)*dd*2.6, h=7+R()*6; scn_cone(G,tx,0,tz,h*0.22,h,6,0x2f4a2e,0x3d5a36,R()*TAU); } }
+  // cedars and broadleaf on the hill slopes
+  for(let i=0;i<700;i++){ const a=R()*TAU, d=90+R()*110, x=Math.cos(a)*(HX+d), z=Math.sin(a)*(HZ+d), y=H(x,z,d,a);
+    if(y<2) continue; const h=8+R()*7; if(R()<0.7) scn_cone(G,x,y-0.5,z,h*0.2,h,6,0x26402a,0x33522f,R()*TAU); else scn_blob(G,x,y-0.5,z,h*0.4,h*0.75,0x3e5a30,0x557a3c,R()*TAU); }
+  scn_mesh(G);
+};
+/* OLD TOWN (丘の旧市街): a walled hill town in a warm southern country, an evening in early summer, the light going gold.
+   The river leaves the town east and west down its valley between willows; round it roll hills of wheat stubble, vines,
+   olive groves and lines of cypress, another small town with its bell tower sits on a far hill, and blue mountains close
+   the view. A pale gold sky, warm haze in the low air. */
+SCENERY['OLD TOWN']=function(){
+  SCN.fog.value.set(1.3,1.7,0.9);
+  const sunAz=scn_az(-70,44);
+  scn_dome(scn_skyTex('oldtown',{seed:2203,
+    grad:[[90,'#7f98c4'],[58,'#a2b2c8'],[32,'#d8c4a8'],[14,'#f0c894'],[4,'#f2c48c'],[0.5,'#e8b888'],[-90,'#e8b888']],
+    glow:[{az:sunAz,el:20,r:170,c0:'rgba(255,236,190,0.85)',c1:'rgba(255,200,130,0.45)',sx:2.2}],
+    clouds:[{n:14,el:[5,26],kind:'streak',size:1.4,c:'rgba(255,226,186,0.5)'},{n:10,el:[4,16],size:1.0,c:'rgba(255,238,214,0.85)',c2:'rgba(250,214,176,0.75)',base:'rgba(170,130,120,0.3)',low:1.8}]}));
+  const G=scn_G(), n1=makeNoise(2204), n2=makeNoise(2205), R=mulberry(2206);
+  const ss=(a,b,t)=>{ t=clamp((t-a)/(b-a),0,1); return t*t*(3-2*t); };
+  const cz=0.8, HX=116, HZ=98, ZR=oldtown_bankN(58)+2.6;           // the river's line where it leaves the town
+  const valley=(x,z)=>Math.abs(x)>90?ss(10,52,Math.abs(z-ZR)):1;
+  const hills=(x,z,d,a)=>{ const ca=Math.cos(a), sa=Math.sin(a);
+    let h=(fbm(n1,x/90+1,z/90-2,4)-0.3)*58*ss(0,90,d);
+    const rg=1-Math.abs(2*fbm(n2,ca*2.4+6,sa*2.4-3,4)-1);
+    h=Math.max(h,ss(280,350,d)*(110+120*rg*rg));                       // the mountains
+    return h*valley(x,z); };
+  const H=(x,z,d,a)=>{ const t=terrainH(x,z), w=ss(0,40,d); return lerp(t-0.4,Math.max(t-0.4,Math.min(t,6)+hills(x,z,d,a)),w); };
+  const FIELD=[0xc8b070,0xb0a060,0x8a9050,0x9aa060,0xd4bc80];
+  const COL=(x,y,z,d,a)=>{ if(Math.abs(x)>90 && Math.abs(z-ZR)<5 && y<2) return 0x6f8a84;
+    if(y>110) return scn_mix(0x7f8eb0,0x98a6c6,(y-110)/120);
+    const f=fbm(n2,x/26,z/26,2), k=(Math.floor(x/38+fbm(n1,x/50,z/50,1)*2)+Math.floor(z/30))&7;
+    return k<5?FIELD[k]:k===5?0x6c7a48:scn_mix(0x8a8a5a,0x7a8450,f); };
+  scn_ring(G,{cz,hx:HX,hz:HZ,pow:8,n:224,D:[0,5,12,22,36,54,76,102,132,166,204,246,290,320,350,380],h:H,col:COL});
+  const at=(x,z)=>{ const a=Math.atan2(z-cz,x), c=Math.cos(a), s=Math.sin(a), r0=1/Math.pow(Math.pow(Math.abs(c)/HX,8)+Math.pow(Math.abs(s)/HZ,8),1/8); const d=Math.hypot(x,z-cz)-r0; return [d,a]; };
+  // cypress lines along the farm tracks, olive trees in rows, willows by the river
+  for(let k=0;k<26;k++){ const a=R()*TAU, d0=10+R()*120, dir=a+(R()-0.5)*1.4;
+    for(let j=0;j<8;j++){ const x=Math.cos(a)*(HX+d0)+Math.cos(dir)*j*7, z=cz+Math.sin(a)*(HZ+d0)+Math.sin(dir)*j*7, [d,aa]=at(x,z); if(d<6) continue;
+      const h=8+R()*4; scn_cone(G,x,H(x,z,d,aa)-0.3,z,1.3,h,6,0x2c4a30,0x3c5e38,R()*TAU); } }
+  for(let i=0;i<420;i++){ const a=R()*TAU, d=8+Math.pow(R(),1.4)*200, x=Math.cos(a)*(HX+d), z=cz+Math.sin(a)*(HZ+d), [dd,aa]=at(x,z);
+    const nearR=Math.abs(x)>100&&Math.abs(z-ZR)<9, h=nearR?6+R()*3:3+R()*2.5; scn_blob(G,x,H(x,z,dd,aa)-0.2,z,h*0.55,h,nearR?0x6a8a4a:0x6f7a58,nearR?0x8aa060:0x8a9670,R()*TAU); }
+  // farmhouses: ochre walls, red tile roofs
+  for(let i=0;i<30;i++){ const a=R()*TAU, d=20+R()*170, x=Math.cos(a)*(HX+d), z=cz+Math.sin(a)*(HZ+d), [dd,aa]=at(x,z); if(Math.abs(x)>90&&Math.abs(z-ZR)<12) continue;
+    const y=H(x,z,dd,aa)-0.3, w=8+R()*5, de=6+R()*3, rot=R()*TAU; scn_box(G,x,y,z,w,4.5+R()*2,de,0xd8b890,0xd8b890,rot); scn_roof(G,x,y+5.2,z,w+0.6,de+0.6,1.8,0xa85a3a,rot); }
+  // the neighbour town on its hill, north-west: a huddle of roofs round a bell tower
+  { const tx=-250, tz=-270, [d0,a0]=at(tx,tz), ty=H(tx,tz,d0,a0);
+    for(let i=0;i<40;i++){ const x=tx+(R()-0.5)*60, z=tz+(R()-0.5)*40, w=6+R()*5, h=5+R()*5, rot=R()<0.5?0:Math.PI/2;
+      scn_box(G,x,ty-2,z,w,h+2,w*0.8,0xe0c8a0,0xe0c8a0,rot); scn_roof(G,x,ty+h,z,w+0.4,w*0.8+0.4,1.6,0xb0603c,rot); }
+    scn_box(G,tx,ty-2,tz,4,26,4,0xd8c0a0); scn_cyl(G,tx,ty+24,tz,2.6,0,5,4,0xa05a3a); }
+  scn_mesh(G);
+};
+/* JUNGLE RUINS (密林の遺跡): a lost city in the rain forest of a hot, wet lowland, a moonlit night in the rainy season. The
+   canopy rolls on past the cliffs in every direction; steep limestone hills stand up out of it like haystacks, mist lies
+   in the hollows between them, and the far ones are only shapes against the clouded sky. */
+SCENERY['JUNGLE RUINS']=function(){
+  SCN.fog.value.set(1.4,2.1,0.9);
+  const G=scn_G(), n1=makeNoise(3301), n2=makeNoise(3302), R=mulberry(3303);
+  const ss=(a,b,t)=>{ t=clamp((t-a)/(b-a),0,1); return t*t*(3-2*t); };
+  const H=(x,z,d)=>-1+ss(0,60,d)*(10+16*fbm(n1,x/40,z/40,3));                   // the canopy's top, rolling
+  const COL=(x,y,z,d)=>{ const f=fbm(n2,x/14,z/14,2); return d<4?0x2a3a24:f<0.45?0x24402a:f<0.6?0x2e4c2c:0x385a32; };
+  scn_ring(G,{hx:110,hz:70,pow:8,n:192,D:[0,6,14,26,42,62,88,120,160,210,270,330,380],h:H,col:COL});
+  // tree crowns breaking the canopy line near the cliffs
+  for(let i=0;i<520;i++){ const a=R()*TAU, d=4+Math.pow(R(),1.3)*150, x=Math.cos(a)*(110+d), z=Math.sin(a)*(70+d), s=6+R()*7;
+    scn_blob(G,x,H(x,z,d)-1.5,z,s*0.8,s*0.8,R()<0.5?0x2a4a2c:0x35582f,0x4a6e3a,R()*TAU); }
+  // limestone haystack hills, overgrown, the far ones taller
+  for(let i=0;i<30;i++){ const a=R()*TAU, d=70+Math.pow(R(),0.7)*260, x=Math.cos(a)*(110+d), z=Math.sin(a)*(70+d), r=14+R()*22, h=r*(1.6+R()*1.4)*(0.8+d/400);
+    scn_butte(G,x,z,r,h,{seed:3400+i,k:12,y0:H(x,z,d)-6,lev:[0,0.25,0.55,0.8,0.95,1],rad:[1.25,1.05,0.88,0.62,0.32,0.08],
+      col:(y,hh,top)=>{ const t=y/hh; return t>0.7||top?0x2f5230:fbm(n1,x+y,z,1)>0.55?0x7a7e70:0x3a5a34; }}); }
+  scn_mesh(G);
+};
+/* DOWNTOWN (夜の大都会): the centre of a big Japanese bay-side city on a clear night in early winter. The avenue runs on out of
+   the crossing between street lamps; all round, block after block of office towers and flats with their windows lit, red
+   warning lights blinking on the tallest roofs, a broadcast tower on the skyline, the sky over the city glowing from below. */
+let SCN_CITYTEX=null;
+function scn_cityTex(){
+  if(SCN_CITYTEX) return SCN_CITYTEX;
+  const c=document.createElement('canvas'); c.width=256; c.height=256; const g=c.getContext('2d'), R=mulberry(9001);
+  g.fillStyle='#14171f'; g.fillRect(0,0,256,256);
+  for(let i=0;i<8;i++) for(let j=0;j<16;j++){ const r=R();
+    g.fillStyle=r<0.32?'#ffd38a':r<0.42?'#d8ecff':r<0.5?'#8a8fa0':r<0.56?'#ffb860':'#1e2636';
+    g.fillRect(i*32+5,j*16+3,22,10); }
+  const t=new THREE.CanvasTexture(c); if(t.encoding!==undefined) t.encoding=THREE.sRGBEncoding; t.wrapS=t.wrapT=THREE.RepeatWrapping;
+  t.magFilter=THREE.LinearFilter; t.minFilter=THREE.LinearMipmapLinearFilter;
+  const m=new THREE.MeshBasicMaterial({map:t,vertexColors:true,toneMapped:false}); m.name='scnCity';
+  m.onBeforeCompile=scn_landMat().onBeforeCompile;
+  return SCN_CITYTEX=m;
+}
+SCENERY['DOWNTOWN']=function(){
+  SCN.fog.value.set(1.2,1.5,0.86);
+  scn_dome(scn_skyTex('downtown',{seed:9002,stars:60,
+    grad:[[90,'#070b1c'],[50,'#0d1328'],[20,'#141a34'],[7,'#232744'],[2,'#2c2c48'],[0,'#1a2038'],[-90,'#1a2038']],
+    disc:[{az:2.2,el:38,r:5.5,c:'#f2eed8'}],
+    glow:[{az:2.2,el:38,r:40,c0:'rgba(220,226,255,0.25)',sx:1.3}],
+    clouds:[{n:10,el:[6,30],kind:'streak',size:1.6,c:'rgba(70,64,96,0.45)'}]}));
+  const G=scn_G(), L=scn_G(), R=mulberry(9003);
+  // the ground: streets and blocks (dark), the avenue running on east and west
+  scn_ring(G,{hx:110,hz:70,pow:10,n:128,D:[0,8,20,40,70,110,160,220,290,340,380],h:()=>0.05,col:(x,y,z)=>Math.abs(z)<16?0x24262a:0x2c2e33});
+  // buildings with lit windows: a box with uv so each face shows a window grid (4 m bays, 3.5 m floors)
+  const P=[], U=[], C=[], col=new THREE.Color();
+  const quad=(a,b,c2,d,ua,ub,uc,ud,k)=>{ for(const [p,u] of [[a,ua],[b,ub],[c2,uc],[a,ua],[c2,uc],[d,ud]]){ P.push(p[0],p[1],p[2]); U.push(u[0],u[1]); col.setScalar(k).convertSRGBToLinear(); C.push(col.r,col.g,col.b); } };
+  const bld=(x,z,w,d,h,rot,k)=>{ const co=Math.cos(rot), si=Math.sin(rot), Q=(lx,ly,lz)=>[x+lx*co+lz*si,ly,z-lx*si+lz*co];
+    const c=[Q(-w/2,0,-d/2),Q(w/2,0,-d/2),Q(w/2,0,d/2),Q(-w/2,0,d/2)], T=c.map(p=>[p[0],h,p[2]]), u0=R()*8, v0=(R()*16|0)/16;
+    for(let i=0;i<4;i++){ const j=(i+1)%4, L2=i%2?d:w, uu=L2/32, vv=h/56;
+      quad(c[i],c[j],T[j],T[i],[u0,v0],[u0+uu,v0],[u0+uu,v0+vv],[u0,v0+vv],k); }
+    const r=[1/256,1/256]; quad(T[0],T[1],T[2],T[3],r,r,r,r,k*0.6);
+    if(h>70){ const lc=0xff2a2a; for(const p of [T[0],T[2]]) scn_box(L,p[0],h,p[2],0.9,0.9,0.9,lc); } };
+  const inside=(x,z,m)=>Math.abs(x)<118+m && Math.abs(z)<78+m;
+  for(let gx=-440;gx<=440;gx+=34) for(let gz=-440;gz<=440;gz+=30){
+    const x=gx+(R()-0.5)*6, z=gz+(R()-0.5)*6, r=Math.hypot(x,z); if(inside(x,z,0) || r>440 || Math.abs(z)<22) continue;
+    const far=clamp((r-120)/300,0,1), tall=R(); let h=14+tall*tall*(60+far*40); if(R()<0.08) h+=60+R()*80;
+    const w=14+R()*14, d=12+R()*12; bld(x,z,w,d,h,(R()-0.5)*0.12,0.55+R()*0.45);
+    if(R()<0.35 && !inside(x+17,z,0)) bld(x+12,z+(R()-0.5)*8,8+R()*6,8+R()*6,h*(0.4+R()*0.4),0,0.5+R()*0.4); }
+  // the broadcast tower: a tapering steel mast with two observation decks
+  { const x=-230, z=-330; scn_cyl(G,x,0,z,14,3,150,4,0x6a7080); scn_cyl(G,x,150,z,3,0.6,90,4,0x8a90a0);
+    scn_cyl(G,x,108,z,9,9,8,12,0x9aa0b0); scn_cyl(G,x,190,z,5,5,5,12,0x9aa0b0);
+    for(const y of [112,192]) scn_cyl(L,x,y,z,y>150?5.2:9.2,y>150?5.2:9.2,1.2,12,0xbfe0ff); scn_box(L,x,240,z,1.4,1.4,1.4,0xff3030); }
+  // street lamps down the avenue on both sides
+  for(const sx of [-1,1]) for(let x=120;x<430;x+=22) for(const z of [-14.5,14.5]){ scn_box(G,sx*x,0,z,0.25,8,0.25,0x3a3e46); scn_box(L,sx*x,8,z-Math.sign(z)*1.2,0.5,0.3,1.4,0xffc070); }
+  if(P.length){ const g=new THREE.BufferGeometry(); g.setAttribute('position',new THREE.Float32BufferAttribute(P,3)); g.setAttribute('uv',new THREE.Float32BufferAttribute(U,2)); g.setAttribute('color',new THREE.Float32BufferAttribute(C,3));
+    g.computeBoundingSphere(); const m=new THREE.Mesh(g,scn_cityTex()); m.name='scnCity'; m.matrixAutoUpdate=false; world.add(m); }
+  scn_mesh(G); scn_mesh(L,scn_glowMat());
+};
+/* ABYSSAL LAB (深海研究所): the floor of an ocean trench 6000 m down, cold, black, with marine snow drifting. Past the near
+   sea floor the trench walls rise east and west into the dark, ledges catching a little of the base's light; the trench
+   floor falls away northwards into nothing; far off, the work lights of another module and the dull glow of a vent field. */
+SCENERY['ABYSSAL LAB']=function(){
+  SCN.fog.value.set(2.4,3.4,0.94);
+  const G=scn_G(), L=scn_G(), n1=makeNoise(1301), n2=makeNoise(1302), R=mulberry(1303);
+  const ss=(a,b,t)=>{ t=clamp((t-a)/(b-a),0,1); return t*t*(3-2*t); };
+  const H=(x,z,d,a)=>{ const ca=Math.cos(a), sa=Math.sin(a), side=ss(0.35,0.75,Math.abs(ca));
+    const ledge=Math.floor(fbm(n1,x/40,z/40,3)*6)/6;                               // stepped walls: ledges and faces
+    let h=-4+side*ss(10,110,d)*(150+90*fbm(n2,ca*3+2,sa*3-5,3))*(0.7+0.3*ledge);
+    h+=(1-side)*(sa<0?-(30*ss(0.15,0.6,-sa)+ss(0,140,d)*70):ss(20,120,d)*(30+30*fbm(n2,x/60,z/60,2)));  // north: the deep; south: a rubble slope
+    return h; };
+  const COL=(x,y,z)=>{ const f=fbm(n1,x/18+5,z/18,2); return y>10?scn_mix(0x2c3a44,0x3a4a52,f):scn_mix(0x3a4a50,0x4a5a5c,f); };
+  scn_ring(G,{hx:160,hz:122,pow:6,n:160,D:[0,8,18,30,46,66,90,118,150,190,236,290],h:H,col:COL});
+  // vent chimneys on the south slope, a faint glow at their mouths
+  for(let i=0;i<9;i++){ const x=-120+R()*240, z=150+R()*60, a=Math.atan2(z,x), y=H(x,z,40,a)-1, h=10+R()*18;
+    scn_cyl(G,x,y,z,2.2+R(),0.9,h,7,0x2a2a2a,0x5a3a2a); scn_cyl(L,x,y+h,z,1.0,0.5,0.6,7,0xff8a3a); }
+  // another module's work lights on a ledge of the west wall, beacons up the walls
+  { const x=-230, z=-60, y=H(x,z,70,Math.atan2(z,x)); scn_box(G,x,y-1,z,30,7,14,0x4a5864); for(let k=0;k<5;k++) scn_box(L,x-12+k*6,y+4.5,z+7.1,2.4,1.2,0.2,0xbfeaff); }
+  for(let i=0;i<14;i++){ const s=i%2?1:-1, z=-200+R()*400, x=s*(190+R()*60), a=Math.atan2(z,x), y=H(x,z,60+R()*40,a); scn_box(L,x,y+1,z,1.2,1.2,1.2,R()<0.5?0x7fe0ff:0xfff0a0); }
+  scn_mesh(G); scn_mesh(L,scn_glowMat());
+};
+/* =====================================================================
    NULL KERNEL (零の演算核) — the hidden stage: the inside of Ω-NULL. Only the hidden battle plays here
    (1 vs 1 and a room's everybody vs Ω-NULL); it is never offered in a stage list, a random draw or a bracket.
    Built for the way it fights - it knows where everybody is and aims perfectly, so information and angles
@@ -17780,6 +18381,7 @@ function buildMap(idx){
     LATE_COL.length=0; SPAWN_ONLY.length=0; GY=g; }
   computeSpawnSets(MAPS[clamp(idx,0,MAPS.length-1)].spawnR||17);   // after the late colliders: the line-up is checked against the stage as it is played
   applyAtmo(idx);
+  scnBuild(idx);
   if(typeof MINIMAP!=='undefined') MINIMAP.bake();
 }
 
@@ -22652,7 +23254,7 @@ const MINIMAP=(()=>{
   const cv=$('mmc'), g=cv.getContext('2d');
   const MMK=2; cv.width=180*MMK; cv.height=180*MMK;          // 2x backing store: crisp lines and text
   const base=document.createElement('canvas'); const bg=base.getContext('2d');
-  let baseScale=1, bx0=0, bz0=0;
+  let baseScale=1, bx0=0, bz0=0, bw=1, bh=1;      // the stretch of the world the picture was baked from (the full map uses it too)
   const RADIUS=42;                // metres from centre to the edge of the view
   /* turned so that the viewer's own home is at the bottom (see mapTurnQ). Whose side: your own; while you watch a mate
      through his eyes, his; in a replay, the one whose eyes you see through (the free camera: yours). No sides to go by
@@ -22688,19 +23290,45 @@ const MINIMAP=(()=>{
     c2.save(); c2.translate((col.cx-bx0)*S,(col.cz-bz0)*S); c2.rotate(-(col.rot||0));
     c2.fillRect(cxl-w/2,czl-d/2,w,d); if(stroke) c2.strokeRect(cxl-w/2,czl-d/2,w,d); c2.restore();
   }
+  /* the heights people stand at over / right next to a collider (nav nodes on or beside its footprint); none there:
+     the ground under it */
+  function walkYs(c){
+    const ys=[], s=NAV.step, N=NAV.nodes;
+    if(N && N.length && NAV.idx){
+      const r=Math.hypot(Math.max(-c.minx,c.maxx),Math.max(-c.minz,c.maxz))+1.8;
+      let x0=Math.floor((c.cx-r-NAV.gx0)/s), x1=Math.ceil((c.cx+r-NAV.gx0)/s), z0=Math.floor((c.cz-r-NAV.gz0)/s), z1=Math.ceil((c.cz+r-NAV.gz0)/s);
+      if(x0<0)x0=0; if(z0<0)z0=0; if(x1>NAV.gw-1)x1=NAV.gw-1; if(z1>NAV.gh-1)z1=NAV.gh-1;
+      for(let ix=x0;ix<=x1;ix++) for(let iz=z0;iz<=z1;iz++) for(let j=NAV.idx[ix*NAV.gh+iz]; j>=0; j=N[j].next){
+        const p=N[j].p; if(!colOverlapsXZ(c,p.x,p.z,1.8)) continue;
+        const y=Math.round(p.y*4)/4; if(ys.indexOf(y)<0) ys.push(y); }
+    }
+    if(!ys.length) ys.push(TERRAIN.on?terrainH(c.cx,c.cz):0);
+    return ys;
+  }
   function bakeClassic(){
     bg.fillStyle='#161a1c'; bg.fillRect(0,0,base.width,base.height);
-    // taller = lighter; floors and decks read as pale slabs, walls as bright lines
-    const list=COL.slice().sort((a,b)=>a.maxy-b.maxy);
-    for(const c of list){
+    /* taller = lighter; floors and decks read as pale slabs, walls as bright lines. What people walk past (it crosses
+       the band from the ankle to the head of somebody standing near it) is drawn; a slab over every head near it
+       (a ceiling, a roof, a lintel, a canopy) is not, so it never hides the rooms under it - a roofed building shows
+       its walls. Floors you can stand on (decks, upper floors, walkable roofs) go first, the walls over them. */
+    const under=[], wall=[], tallS=new Set();
+    for(const c of COL){
       const hgt=c.maxy-c.miny; if(hgt<0.25 && c.maxy<0.5) continue;
       const w2=c.maxx-c.minx, d2=c.maxz-c.minz;
-      if(w2>100||d2>100) continue;                       // boundary walls / ground
-      const t=clamp(c.maxy/9,0,1);
-      bg.fillStyle = c.water ? 'rgba(63,178,212,.85)' : 'rgba('+Math.round(120+90*t)+','+Math.round(130+90*t)+','+Math.round(135+85*t)+','+(0.35+0.5*t).toFixed(2)+')';
-      bg.save(); bg.translate((c.cx-bx0)*baseScale,(c.cz-bz0)*baseScale); bg.rotate(-(c.rot||0));
-      bg.fillRect(c.minx*baseScale,c.minz*baseScale,w2*baseScale,d2*baseScale); bg.restore();
+      if(w2>100||d2>100){ if(Math.min(w2,d2)<8 && hgt>2 && !c.water) wall.push(c); continue; }   // the ground: no; a long boundary wall: yes (the edge of the play area)
+      if(c.water){ under.push(c); continue; }
+      const ys=walkYs(c); let isWall=false, isUnder=false, tall=false;
+      for(const y of ys){ if(c.miny<y+2.0 && c.maxy>y+0.35){ isWall=true; if(c.maxy>=y+1.7) tall=true; } else if(c.maxy<=y+0.35) isUnder=true; }
+      if(isWall){ if(tall) tallS.add(c); wall.push(c); } else if(isUnder) under.push(c);
     }
+    const paint=c=>{
+      const t=clamp(c.maxy/9,0,1), thin=tallS.has(c) && Math.min(c.maxx-c.minx,c.maxz-c.minz)<0.9;
+      // a thin wall you cannot see over: never thinner than a line, never dimmer than a wall
+      bg.fillStyle = c.water ? 'rgba(63,178,212,.85)' : 'rgba('+Math.round(120+90*t)+','+Math.round(130+90*t)+','+Math.round(135+85*t)+','+(thin?Math.max(0.82,0.35+0.5*t):0.35+0.5*t).toFixed(2)+')';
+      rectPath(bg,c,baseScale,thin?1.6:0);
+    };
+    under.sort((a,b)=>a.maxy-b.maxy).forEach(paint);
+    wall.sort((a,b)=>a.maxy-b.maxy).forEach(paint);
   }
   function bakeFloor(i){
     const S=baseScale, F=levels[i], L=document.createElement('canvas'); L.width=base.width; L.height=base.height;
@@ -22749,7 +23377,7 @@ const MINIMAP=(()=>{
   }
   function bake(){
     const w=MAP.maxx-MAP.minx+8, h=MAP.maxz-MAP.minz+8;
-    bx0=MAP.minx-4; bz0=MAP.minz-4;
+    bx0=MAP.minx-4; bz0=MAP.minz-4; bw=w; bh=h;
     // indoor multi-floor stage? (several floor levels, and most of the floor has a roof over it)
     const lv=detectLevels(); levels=lv.map(q=>q.h);
     let cov=0,cnt=0;
@@ -22860,7 +23488,7 @@ const MINIMAP=(()=>{
     if(full.el) return;
     const d=document.createElement('div'); d.id='fullmap';
     d.style.cssText='position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:rgba(4,6,8,.62);z-index:40;pointer-events:none';
-    const c=document.createElement('canvas'); c.style.cssText='border:1px solid rgba(255,255,255,.14);background:#0d1012;box-shadow:0 10px 40px rgba(0,0,0,.6)';
+    const c=document.createElement('canvas'); c.style.cssText='position:static;border:1px solid rgba(255,255,255,.14);background:#0d1012;box-shadow:0 10px 40px rgba(0,0,0,.6)';   // in the middle of the screen (the page's rule for canvases would pin it to the top left, over the minimap)
     d.appendChild(c); document.body.appendChild(d); full.el=d; full.cv=c;
   }
   function showFull(on){
@@ -22873,7 +23501,7 @@ const MINIMAP=(()=>{
   function drawFull(spec,b){
     const c=full.cv, ctx=c.getContext('2d'), dpr=Math.min(2,window.devicePixelRatio||1);
     setTurn();
-    const sw=(rq&1)===1, mw0=MAP.maxx-MAP.minx+8, mh0=MAP.maxz-MAP.minz+8, mw=sw?mh0:mw0, mh=sw?mw0:mh0;   // a quarter turn swaps the sides
+    const sw=(rq&1)===1, mw0=bw, mh0=bh, mw=sw?mh0:mw0, mh=sw?mw0:mh0;   // a quarter turn swaps the sides
     const k=Math.min(VW()*0.9/mw, (VH()*0.86-40)/mh);
     const W=Math.round(mw*k), H=Math.round(mh*k)+40;
     if(c.width!==W*dpr||c.height!==H*dpr){ c.width=W*dpr; c.height=H*dpr; c.style.width=W+'px'; c.style.height=H+'px'; }
@@ -22883,19 +23511,25 @@ const MINIMAP=(()=>{
     ctx.imageSmoothingEnabled=true;
     const Wu=sw?H-oy:W, Hu=sw?W:H-oy, mx=W/2, my=oy+(H-oy)/2;                   // the picture before the turn, and the middle of the map area
     ctx.save(); ctx.translate(mx,my); ctx.rotate(rq*Math.PI/2);
-    if(layered && b>0){ ctx.globalAlpha=0.22; ctx.drawImage(layers[b-1],-Wu/2,-Hu/2,Wu,Hu); ctx.globalAlpha=1; }
-    ctx.drawImage(layerFor(b),-Wu/2,-Hu/2,Wu,Hu);
+    const iw=base.width/baseScale*k, ih=base.height/baseScale*k;      // the picture at the same metres-to-pixels as map() below (its size was rounded up to whole pixels)
+    if(layered && b>0){ ctx.globalAlpha=0.22; ctx.drawImage(layers[b-1],-Wu/2,-Hu/2,iw,ih); ctx.globalAlpha=1; }
+    ctx.drawImage(layerFor(b),-Wu/2,-Hu/2,iw,ih);
     ctx.restore();
     const map=(x,z)=>{ const u=(x-bx0)*k-Wu/2, v=(z-bz0)*k-Hu/2; return [mx+u*rco-v*rsi, my+u*rsi+v*rco]; };
     drawLabels(ctx,labels,b,map,'bold '+clamp(Math.round(k*1.6),10,14)+'px sans-serif',false,W,H);
+    { // the stretch the minimap shows right now (a square about you, turned the same way): the two maps side by side
+      const p=spec?camera.position:player.pos, a=map(p.x-RADIUS,p.z-RADIUS), e=map(p.x+RADIUS,p.z+RADIUS);
+      ctx.save(); ctx.beginPath(); ctx.rect(0,oy,W,H-oy); ctx.clip(); ctx.setLineDash([6,4]); ctx.strokeStyle='rgba(200,255,77,.45)'; ctx.lineWidth=1.5;
+      ctx.strokeRect(Math.min(a[0],e[0]),Math.min(a[1],e[1]),Math.abs(e[0]-a[0]),Math.abs(e[1]-a[1])); ctx.restore(); }
     drawActors(ctx,map,k,spec,b,true);
     if(!spec){ const [x,y]=map(player.pos.x,player.pos.z); ctx.save(); ctx.translate(x,y); ctx.rotate(-player.yaw+Math.PI+rq*Math.PI/2);
       ctx.fillStyle='#c8ff4d'; ctx.strokeStyle='#0d1012'; ctx.lineWidth=2; ctx.beginPath(); ctx.moveTo(0,-11); ctx.lineTo(8,9); ctx.lineTo(0,5); ctx.lineTo(-8,9); ctx.closePath(); ctx.stroke(); ctx.fill(); ctx.restore(); }
     // header: stage, floor tabs, legend
     ctx.fillStyle='rgba(13,16,18,.96)'; ctx.fillRect(0,0,W,oy);
     ctx.textBaseline='middle'; ctx.textAlign='left'; ctx.font='bold 14px sans-serif'; ctx.fillStyle='#e6ebe9';
-    ctx.fillText(MAPS[GAME.stage]?MAPS[GAME.stage].jp:'',12,20);
-    let x=12+ctx.measureText(MAPS[GAME.stage]?MAPS[GAME.stage].jp:'').width+18;
+    const SM=MAPS[BUILT_STAGE]||MAPS[GAME.stage], sjp=SM?SM.jp:'';      // the stage this picture is of (the firing range keeps GAME.stage)
+    ctx.fillText(sjp,12,20);
+    let x=12+ctx.measureText(sjp).width+18;
     if(layered){ ctx.font='bold 12px sans-serif';
       for(let i=levels.length-1;i>=0;i--){ const t=floorName[i], tw=ctx.measureText(t).width+14;
         ctx.fillStyle=i===b?'rgba(255,122,26,.9)':'rgba(255,255,255,.08)'; ctx.fillRect(x,9,tw,22);
@@ -22909,7 +23543,7 @@ const MINIMAP=(()=>{
   addEventListener('keydown',e=>{ if(e.code==='KeyM' && !e.repeat && !(e.target&&/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName))) showFull(true); });
   addEventListener('keyup',e=>{ if(e.code==='KeyM') showFull(false); });
   addEventListener('blur',()=>showFull(false));
-  return {bake,draw,showFull,info:()=>({layered,levels:levels.slice(),floorName:floorName.slice(),labels:labels.length,turn:rq})};
+  return {bake,draw,showFull,info:()=>({ext:{x0:bx0,z0:bz0,w:bw,h:bh,scale:baseScale},layered,levels:levels.slice(),floorName:floorName.slice(),labels:labels.length,turn:rq})};
 })();
 /* ---- player ping: wheel-click marks the aimed spot; squadmates treat it as
         "enemy suspected here" and go check / pre-aim it ---- */
