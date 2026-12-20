@@ -2346,7 +2346,7 @@ const CFG={apiKey:'AIzaSyAsYC9v6C39tkF08dWizV-iVZE9f93xVE8',authDomain:'ruinedci
   storageBucket:'ruinedcity-game-2244.firebasestorage.app',messagingSenderId:'970899649698',appId:'1:970899649698:web:cf37afba562ca321ead3fb'};
 const K_GUESTOK='rc_prof_guestok', K_GUEST='rc_prof_g', kData=u=>'rc_prof_d_'+u, kPend=u=>'rc_prof_q_'+u;
 const LEDGER_MAX=50;
-const LOCKED=['coins','wallet','ledger','xp','inv'];          // changed only by coinMove (and, later, by the server)
+const LOCKED=['coins','wallet','ledger','xp','inv','pass'];          // changed only by coinMove (and, later, by the server)
 const LS={get(k){ try{ return JSON.parse(localStorage.getItem(k)||'null'); }catch(e){ return null; } },
           set(k,v){ try{ localStorage.setItem(k,JSON.stringify(v)); }catch(e){} }};
 const BAD=k=>k==='__proto__'||k==='constructor'||k==='prototype';
@@ -2507,6 +2507,50 @@ function coinMove(n,reason,quiet){
 }
 P.addCoins=function(n,reason,opt){ n=Math.floor(+n||0); if(!(n>0)) return P.data.coins; return coinMove(n,reason||'?',!!(opt&&opt.quiet)); };
 /** true when paid; false (nothing changes) when there are not enough coins */
+/* ==== battle pass: data.pass changes only here, like coins / xp / inv (the pass script decides seasons, tiers and quests) ====
+   pass = {s: season id ('s1'…), xp: pass XP this season, got: last tier whose rewards were given, b: extra tiers paid after the last,
+           d: {k: JST day number, p: [progress of the day's quests], c: bit mask of the done ones},  w: the same for the JST week}
+   Pass XP from play is the same number as the XP just given (the xp ledger line is its record); quest XP gets its own line.
+   Moving to the server later: passXP / passSeason / passPut call a server function that checks the same table. */
+const PASS_ID=/^s\d{1,4}$/;
+const pInt=(v,max)=>Math.max(0,Math.min(max,Math.floor(+v||0)));
+function passQ(q){ q=isObj(q)?q:{}; return {k:pInt(q.k,1e7),p:(Array.isArray(q.p)?q.p:[]).slice(0,8).map(v=>pInt(v,1e7)),c:pInt(q.c,255)}; }
+function passClean(o){ if(!isObj(o)||!PASS_ID.test(String(o.s||''))) return null;
+  return {s:String(o.s),xp:pInt(o.xp,1e8),got:pInt(o.got,999),b:pInt(o.b,999),d:passQ(o.d),w:passQ(o.w)}; }
+const passNow=()=>{ const c=passClean(P.data.pass); if(c) P.data.pass=c; return c; };
+/** start a season (the old season's tiers and quests go; what it gave stays in inv / coins). false when it is already on */
+P.passSeason=function(id){
+  id=String(id||''); if(!PASS_ID.test(id)) return false;
+  const c=passNow(); if(c&&c.s===id) return false;
+  P.data.pass={s:id,xp:0,got:0,b:0,d:{k:0,p:[0],c:0},w:{k:0,p:[0],c:0}};
+  const L=ledgerAdd({t:Date.now(),k:'pass',n:0,r:('season '+id).slice(0,24)});
+  saveLocal(); queue({set:{pass:clone(P.data.pass),ledger:L}}); emit(); return true;
+};
+/** add pass XP (n>0). own: a ledger line of its own (quest XP); play XP is already on the xp line */
+P.passXP=function(n,reason,own){
+  n=pInt(n,1000000); const c=passNow(); if(!(n>0)||!c) return c?c.xp:0;
+  c.xp+=n; const q={inc:{'pass.xp':n}};
+  if(own) q.set={ledger:ledgerAdd({t:Date.now(),k:'pxp',n,r:String(reason||'').slice(0,24)})};
+  saveLocal(); queue(q); emit(); return c.xp;
+};
+/** the given tiers (got / b, only upwards) and the quest progress (d / w) */
+P.passPut=function(patch){
+  const c=passNow(); if(!c||!isObj(patch)) return false; const set={};
+  for(const k of ['got','b']) if(patch[k]!=null){ const v=pInt(patch[k],999); if(v>c[k]){ c[k]=v; set[k]=v; } }
+  for(const k of ['d','w']) if(isObj(patch[k])){ c[k]=passQ(patch[k]); set[k]=clone(c[k]); }
+  if(!Object.keys(set).length) return false;
+  saveLocal(); queue({set:{pass:set}}); emit(); return true;
+};
+/** a guest's pass when signing in: the same season adds its XP and keeps the higher marks; a newer season replaces */
+P._passGuest=function(g){
+  const gp=passClean(g); if(!gp) return; const c=passNow();
+  const no=s=>+String(s).slice(1)||0;
+  if(!c||no(gp.s)>no(c.s)){ P.data.pass=gp; saveLocal(); queue({set:{pass:clone(gp)}}); return; }
+  if(gp.s!==c.s) return;
+  if(gp.xp>0) P.passXP(gp.xp,'guest',true);
+  const mq=(a,b)=>a.k===b.k?{k:a.k,p:a.p.map((v,i)=>Math.max(v,b.p[i]|0)),c:a.c|b.c}:(b.k>a.k?b:a);
+  P.passPut({got:Math.max(c.got,gp.got),b:Math.max(c.b,gp.b),d:mq(c.d,gp.d),w:mq(c.w,gp.w)});
+};
 P.spendCoins=function(n,reason){ n=Math.floor(+n||0); if(!(n>0)||(P.data.coins|0)<n) return false; coinMove(-n,reason||'?'); return true; };
 /* ==== experience and belongings: like coins, each changes in one place only and leaves a line in data.ledger ====
    xpMove   = the only place data.xp changes (addXP; a guest's XP on signing in)
@@ -2627,6 +2671,7 @@ function mergeGuest(g){
   for(const s of ['story','owned','equip']) if(isObj(g[s])) walk(g[s],P.data[s],s);
   if(isObj(g.inv)) for(const k of INV_KINDS) if(isObj(g.inv[k])) for(const id of Object.keys(g.inv[k])) if(ITEM_ID.test(id)) itemMove(k,id,'guest');
   P._inc(inc); if(Object.keys(fill).length) P.update(fill);
+  try{ P._passGuest(g.pass); }catch(e){}
   if(g.coins>0) coinMove(g.coins|0,'guest',true);
   LS.set(K_GUEST,fresh());
 }
@@ -4532,10 +4577,849 @@ function rcInit(){
   // a closed tab gives its waiting seat back at once
   window.addEventListener('pagehide',()=>{ try{ releaseSeat(); }catch(e){} });
 }
-window.RCProg={table:T, lvInfo, bandOf, BANDS, FRAMES, ICONS, BGS, iconURL, frameURL, avatarHTML, badgeHTML, myMeta, award, open:()=>profOpen(), card:()=>matchCard(),
+window.RCProg={ART:{ICON_DRAW,WING,CREST,ACH_TEXT,emb,glo,ink,polyP,circP,ellP,ringP,starP,metalG,shade,rgba,fpart,gemAt,FC},table:T, lvInfo, bandOf, BANDS, FRAMES, ICONS, BGS, iconURL, frameURL, avatarHTML, badgeHTML, myMeta, award, open:()=>profOpen(), card:()=>matchCard(),
   mm:{state:MM, search:()=>mmSearch(), cancel:()=>mmCancel(), ver:()=>mmVer()}};
 if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',()=>{ try{ rcInit(); }catch(e){ console.warn('rc',e); } });
 else try{ rcInit(); }catch(e){ console.warn('rc',e); }
+})();
+
+</script>
+<script>
+/* ==== battle pass (seasons): pass XP, the free reward row, daily / weekly quests, the pass screen ====
+   Every number is in BP_TABLE below. Pass XP = the XP a match / chapter gives (Profile.addXP is wrapped once) + quest XP.
+   The pass state lives in Profile.data.pass and changes only through Profile.passSeason / passXP / passPut (account script);
+   rewards go through Profile.grantItem / Profile.addCoins only, so each leaves a line in data.ledger.
+   No paid currency and no money: the premium row is a frame with "準備中" on it. No random rewards. */
+(function(){
+'use strict';
+const P0=()=>window.Profile||null;
+const DAY=86400000, JST=9*3600000;
+
+/* ---- the free row of season 1: [tier] = list of rewards. {c:n} coins, {k:'skin'|'frame'|'icon', id} an item ---- */
+const C=n=>[{c:n}], SK=id=>[{k:'skin',id}], FR=id=>[{k:'frame',id}], IC=id=>[{k:'icon',id}];
+const TRACK1=[null,
+  C(100),            IC('bp_lamp'),        C(150),            SK('smg_rustcity'),   FR('bp_watch'),          // 1-5   夜の大都会
+  C(150),            SK('dmr_aitetsu'),    C(150),            SK('ch_rubble'),      SK('ar_hazard'),         // 6-10  丘の旧市街
+  C(200),            IC('bp_pole'),        C(200),            SK('smg_chizu'),      SK('bp1_04'),            // 11-15 堀割の宿場町
+  C(200),            SK('dmr_koshi'),      C(200),            SK('smg_akachochin'), FR('bp_relight'),        // 16-20 黄昏の学舎
+  C(250),            SK('dmr_topo'),       C(250),            IC('bp_moth'),        SK('ar_toro'),           // 21-25 廃工場
+  C(250),            SK('smg_hotaru'),     C(300),            SK('ch_hotaru'),      SK('bp1_02'),            // 26-30 密林の遺跡
+  C(300),            SK('dmr_homura'),     C(300),            SK('ar_yozakura'),    SK('ch_hikeshi'),        // 31-35 豪華客船
+  C(300),            SK('smg_cyber'),      C(350),            SK('dmr_scan'),       SK('bp1_03'),            // 36-40 深海研究所
+  C(350),            SK('ar_circuit'),     C(400),            SK('dmr_hyosho'),     IC('bp_senko'),          // 41-45 極地の前線基地
+  C(400),            SK('ch_runner'),      C(500),            C(600),
+  [{k:'frame',id:'bp_senko'},{k:'skin',id:'bp1_01'},{c:1000}]                                          // 46-50 夢見の回廊（全点灯）
+/* 15・30・40・50 are the season's own skins (bp1_04 火種 / bp1_02 回収班 / bp1_03 街灯り / bp1_01 点灯夫): not sold in the shop */
+];
+
+const BP_TABLE={
+  TIERS:50,
+  PER_TIER:1800,          // pass XP for one tier (all 50: 90,000). 1 hour a day ≈ 1,300 from play + 660 daily quests + ~620 weekly
+                          // quests ≈ 2,600 a day → tier 50 on about day 35 of 42 (a few days may be missed)
+  BONUS:{coins:100,max:20},  // after tier 50: each further PER_TIER of pass XP gives coins (up to max times a season)
+  DUP:{skin:[100,250,500,1000],frame:300,icon:150,missing:250},  // a reward already owned becomes coins (skin: by its grade)
+  SEASON_DAYS:42,         // a season after the listed ones starts where the last ended and lasts this long
+  SEASONS:[
+    {id:'s1',no:1,n:'再点灯',e:'REKINDLE',col:['#ffd27a','#ff9a2e','#3a1606'],
+     start:'2026-12-18T00:00:00+09:00',end:'2027-01-29T00:00:00+09:00',
+     d:'消灯の夜から三十日。回収班は区画をひとつずつ巡り、消えた街灯を灯し直していく。十の区画すべてに灯りが戻ったとき、千の灯が鉄灰市を照らす。',
+     zones:['夜の大都会','丘の旧市街','堀割の宿場町','黄昏の学舎','廃工場','密林の遺跡','豪華客船','深海研究所','極地の前線基地','夢見の回廊'],
+     track:TRACK1}
+  ],
+  /* quests: ev = what is counted, n = how many, xp = pass XP when done. Chosen by the JST date (the same for everyone) */
+  DAILY:{n:3, pool:[
+    {id:'d_match', ev:'match', n:3,    xp:200, t:'試合を{n}回、最後まで戦う'},
+    {id:'d_win',   ev:'win',   n:2,    xp:250, t:'試合で{n}回勝つ'},
+    {id:'d_kill',  ev:'kill',  n:15,   xp:200, t:'敵を{n}人倒す'},
+    {id:'d_hs',    ev:'hs',    n:5,    xp:250, t:'ヘッドショットで{n}人倒す'},
+    {id:'d_round', ev:'round', n:6,    xp:200, t:'ラウンドを{n}回取る'},
+    {id:'d_mm',    ev:'mm',    n:1,    xp:250, t:'マルチ（ランダムマッチ）を{n}試合戦う'},
+    {id:'d_story', ev:'story', n:1,    xp:250, t:'ストーリーを{n}章クリアする'},
+    {id:'d_br',    ev:'br',    n:1,    xp:200, t:'バトルロワイヤルを{n}回戦う'},
+    {id:'d_xp',    ev:'xp',    n:1200, xp:200, t:'XPを{n}ためる'}]},
+  WEEKLY:{n:5, pool:[
+    {id:'w_match', ev:'match', n:20,   xp:800,  t:'試合を{n}回、最後まで戦う'},
+    {id:'w_win',   ev:'win',   n:12,   xp:900,  t:'試合で{n}回勝つ'},
+    {id:'w_kill',  ev:'kill',  n:120,  xp:800,  t:'敵を{n}人倒す'},
+    {id:'w_hs',    ev:'hs',    n:30,   xp:900,  t:'ヘッドショットで{n}人倒す'},
+    {id:'w_mmwin', ev:'mmwin', n:3,    xp:1000, t:'マルチで{n}勝する'},
+    {id:'w_mm',    ev:'mm',    n:8,    xp:800,  t:'マルチを{n}試合戦う'},
+    {id:'w_story', ev:'story', n:3,    xp:900,  t:'ストーリーを{n}章クリアする（再挑戦も数える）'},
+    {id:'w_brtop', ev:'brtop', n:2,    xp:900,  t:'バトルロワイヤルで3位以内に{n}回入る'},
+    {id:'w_round', ev:'round', n:40,   xp:800,  t:'ラウンドを{n}回取る'},
+    {id:'w_daily', ev:'daily', n:10,   xp:1000, t:'毎日の課題を{n}個達成する'},
+    {id:'w_xp',    ev:'xp',    n:10000,xp:1000, t:'XPを{n}ためる'}]}
+};
+const T=BP_TABLE;
+
+/* the pass-only looks (drawn in p2): they join the level script's lists, so profiles and other players show them */
+const BP_FRAMES=[
+  {id:'bp_watch',  n:'灯り番', tier:1, col:['#ffe9c4','#c98a3a','#2e1a07'], ring:'metal', gl:'#ffc46a', crest:'lamp',   gem:'#fff0c8', rivets:1, src:{ach:'bp1_5'}},
+  {id:'bp_relight',n:'再点灯', tier:2, col:['#d8f0ff','#3d86a8','#071a26'], ring:'wave',  gl:'#ffb64a', wing:'lamps', crest:'lamp', gem:'#ffe7b0', fx:'ember', src:{ach:'bp1_20'}},
+  {id:'bp_senko',  n:'千灯',   tier:3, col:['#fff7dc','#f2b23e','#1c0e30'], ring:'eclipse',gl:'#ffd070', wing:'rays', crest:'senko', gem:'#fff6d0', fx:'mote', src:{ach:'bp1_50'}}];
+const BP_ICONS=[
+  {id:'bp_lamp', n:'街灯',     src:{ach:'bp1_2'}},
+  {id:'bp_pole', n:'点灯竿',   src:{ach:'bp1_12'}},
+  {id:'bp_moth', n:'灯蛾',     src:{ach:'bp1_24'}},
+  {id:'bp_senko',n:'千灯紋',   src:{ach:'bp1_45'}}];
+
+/* ---- the pass-only icons and frame parts, painted with the level script's tools (RCProg.ART) ---- */
+function flameP(c,x,y,h,w){ c.moveTo(x,y); c.bezierCurveTo(x-w,y-h*0.08,x-w*1.05,y-h*0.5,x-w*0.3,y-h*0.78); c.quadraticCurveTo(x-w*0.12,y-h*0.88,x,y-h);
+  c.quadraticCurveTo(x+w*0.2,y-h*0.7,x+w*0.55,y-h*0.62); c.bezierCurveTo(x+w*0.7,y-h*0.45,x+w,y-h*0.2,x,y); c.closePath(); }
+function bpArt(){
+  const R=window.RCProg, A=R&&R.ART; if(!A) return false;
+  const {emb,glo,ink,polyP,circP,ellP,ringP,shade,rgba,fpart,gemAt,FC}=A, TAU=Math.PI*2, D2R=Math.PI/180;
+  const warm='#ffb648';
+  /* icons: 0..100, drawn over the chosen background */
+  Object.assign(A.ICON_DRAW,{
+    bp_lamp(c){   // 街灯: an iron street lamp, lit, throwing its light down
+      c.save(); const g=c.createRadialGradient(64,44,2,64,60,44); g.addColorStop(0,'rgba(255,214,140,.55)'); g.addColorStop(1,'rgba(255,170,60,0)');
+      c.fillStyle=g; c.beginPath(); c.moveTo(58,44); c.lineTo(70,44); c.lineTo(92,98); c.lineTo(36,98); c.closePath(); c.fill(); c.restore();
+      emb(c,c=>{ polyP(c,[22,97,46,97,43,90,25,90]); polyP(c,[27,90,41,90,38,80,30,80]); polyP(c,[31.5,80,36.5,80,36,26,32,26]);
+        c.moveTo(32,30); c.bezierCurveTo(34,16,52,12,64,19); c.lineTo(64,23); c.bezierCurveTo(52,17,38,20,36,31); c.closePath();
+        polyP(c,[60,22,68,22,68,26,60,26]); circP(c,34,23,3.2); });
+      ink(c,c=>{ c.moveTo(36,40); c.bezierCurveTo(44,40,50,32,54,24); },'rgba(220,226,228,.55)',1.4);
+      emb(c,c=>{ polyP(c,[55,27,73,27,77,33,51,33]); polyP(c,[63,21,65,21,67,27,61,27]); });
+      glo(c,c=>polyP(c,[53,34,75,34,72,47,56,47]),warm,{x:64,y:40,r:12,blur:16});
+      ink(c,c=>{ c.moveTo(64,34); c.lineTo(64,47); c.moveTo(54.5,40.5); c.lineTo(73.5,40.5); },'rgba(90,40,6,.6)',1);
+      emb(c,c=>polyP(c,[55,47,73,47,70,51,58,51]),{blur:2});
+    },
+    bp_pole(c){   // 点灯竿: two lamplighter's poles crossed, one wick burning
+      const pole=(sx)=>{ c.save(); c.translate(50,54); c.scale(sx,1); c.rotate(-34*D2R);
+        c.moveTo(-2.6,46); c.lineTo(2.6,46); c.lineTo(2.2,-30); c.lineTo(-2.2,-30); c.closePath();
+        c.moveTo(-2,-30); c.lineTo(2,-30); c.lineTo(2,-40); c.bezierCurveTo(2,-48,12,-48,12,-40); c.lineTo(12,-36); c.lineTo(8.6,-36); c.lineTo(8.6,-39.5); c.bezierCurveTo(8.6,-44,5.4,-44,5.4,-39.5); c.lineTo(5.4,-30); c.lineTo(2,-30);
+        c.moveTo(-4.4,30); c.lineTo(4.4,30); c.lineTo(4.4,35); c.lineTo(-4.4,35); c.closePath(); c.restore(); };
+      emb(c,c=>pole(1)); emb(c,c=>pole(-1));
+      emb(c,c=>{ ringP(c,50,54,7.5,4.2); });
+      // the lit wick on the right pole's hook
+      c.save(); c.translate(50,54); c.rotate(-34*D2R); const wx=10.3, wy=-34;
+      c.beginPath(); flameP(c,wx,wy,15,5.2); c.shadowColor=warm; c.shadowBlur=14;
+      const fg=c.createLinearGradient(0,wy-15,0,wy); fg.addColorStop(0,'#fff7d8'); fg.addColorStop(0.5,'#ffc24e'); fg.addColorStop(1,'#e2560e');
+      c.fillStyle=fg; c.fill(); c.fill(); c.restore();
+      for(const [x,y,r] of [[78,16,1.6],[84,24,1.1],[70,10,1.2]]) glo(c,c=>circP(c,x,y,r),warm,{flat:1,blur:6});
+    },
+    bp_moth(c){   // 灯蛾: a moth drawn to a lamp, its wings marked with eyes of light
+      c.save(); const g=c.createRadialGradient(50,46,2,50,46,40); g.addColorStop(0,'rgba(255,220,150,.5)'); g.addColorStop(1,'rgba(255,170,60,0)'); c.fillStyle=g; c.fillRect(0,0,100,100); c.restore();
+      const wing=(sx)=>{ c.save(); c.translate(50,50); c.scale(sx,1);
+        c.moveTo(2,-6); c.bezierCurveTo(10,-30,34,-38,44,-30); c.bezierCurveTo(48,-22,40,-6,30,0); c.bezierCurveTo(20,4,10,2,2,0); c.closePath();
+        c.moveTo(2,2); c.bezierCurveTo(14,4,30,8,32,20); c.bezierCurveTo(30,32,18,36,10,30); c.bezierCurveTo(4,22,2,12,2,2); c.closePath(); c.restore(); };
+      emb(c,c=>{ wing(1); wing(-1); });
+      ink(c,c=>{ for(const sx of [1,-1]){ c.moveTo(50+sx*4,46); c.bezierCurveTo(50+sx*18,34,50+sx*30,26,50+sx*42,22); c.moveTo(50+sx*4,52); c.bezierCurveTo(50+sx*14,58,50+sx*22,66,50+sx*24,74); } },'rgba(30,34,36,.4)',1.1);
+      for(const sx of [1,-1]){ glo(c,c=>circP(c,50+sx*27,35,5.6),warm,{x:50+sx*27,y:35,r:6,blur:10}); emb(c,c=>circP(c,50+sx*27,35,2),{blur:0,dy:0,fill:'#3a1a04'});
+        glo(c,c=>circP(c,50+sx*17,63,3.2),'#ffd27a',{flat:1,blur:7}); }
+      emb(c,c=>{ ellP(c,50,52,4.2,17,0); circP(c,50,33,4.4); });
+      ink(c,c=>{ for(let y=44;y<66;y+=4){ c.moveTo(46.6,y); c.lineTo(53.4,y); } },'rgba(30,34,36,.35)',1);
+      ink(c,c=>{ for(const sx of [1,-1]){ c.moveTo(50+sx*2,30); c.bezierCurveTo(50+sx*6,20,50+sx*12,14,50+sx*18,12); } },'rgba(230,236,238,.9)',1.5);
+    },
+    bp_senko(c){  // 千灯紋: one flame in a ring of eight small ones
+      emb(c,c=>{ ringP(c,50,52,40,35.5); ringP(c,50,52,24,21.5); });
+      for(let i=0;i<8;i++){ const a=(-90+i*45)*D2R, x=50+Math.cos(a)*30, y=52+Math.sin(a)*30;
+        c.save(); c.beginPath(); c.translate(x,y); flameP(c,0,4,10,3.4); c.shadowColor=warm; c.shadowBlur=9;
+        const fg=c.createLinearGradient(0,-6,0,4); fg.addColorStop(0,'#fff6d0'); fg.addColorStop(1,'#ff8a1e'); c.fillStyle=fg; c.fill(); c.restore(); }
+      c.save(); c.beginPath(); flameP(c,50,66,32,11); c.shadowColor=warm; c.shadowBlur=18;
+      const fg=c.createLinearGradient(0,34,0,66); fg.addColorStop(0,'#fffbe8'); fg.addColorStop(0.45,'#ffc65a'); fg.addColorStop(1,'#d24a0c'); c.fillStyle=fg; c.fill(); c.fill(); c.restore();
+      c.save(); c.beginPath(); flameP(c,50,64,15,4.8); c.fillStyle='rgba(255,255,240,.85)'; c.fill(); c.restore();
+      emb(c,c=>polyP(c,[40,66,60,66,56,72,44,72]),{blur:3});
+    }
+  });
+  /* frame parts (200 x 200, the icon square is FC..200-FC; wings are drawn for the left and mirrored) */
+  Object.assign(A.WING,{
+    lamps(c,big){ const s=big?1.15:1;   // a bracket with two hanging lanterns
+      c.save(); c.translate(40,100); c.scale(s,s);
+      c.moveTo(0,-34); c.bezierCurveTo(-14,-38,-26,-32,-30,-22); c.lineTo(-27,-21); c.bezierCurveTo(-23,-29,-13,-33,0,-30); c.closePath();
+      c.moveTo(0,6); c.bezierCurveTo(-10,4,-18,8,-20,16); c.lineTo(-17,17); c.bezierCurveTo(-15,11,-9,9,0,10); c.closePath();
+      for(const [x,y,w,h] of [[-28.5,-20,8,14],[-18.5,18,6.5,11]]){ c.moveTo(x-w*0.6,y); c.lineTo(x+w*0.6,y); c.lineTo(x+w*0.75,y+2.5); c.lineTo(x-w*0.75,y+2.5); c.closePath();
+        c.moveTo(x-w*0.7,y+h); c.lineTo(x+w*0.7,y+h); c.lineTo(x+w*0.4,y+h+3); c.lineTo(x-w*0.4,y+h+3); c.closePath(); }
+      c.restore(); },
+    rays(c,big){ const s=big?1.2:1;     // a fan of thin beams
+      for(const [a,l,w] of [[-62,22,3],[-40,34,3.6],[-18,44,4.2],[4,40,3.8],[26,30,3.4],[48,20,3]]){ c.save(); c.translate(38,100); c.rotate((180+a)*D2R); c.scale(s,s);
+        c.moveTo(0,-w); c.lineTo(l,-0.6); c.lineTo(l+3,0); c.lineTo(l,0.6); c.lineTo(0,w); c.closePath(); c.restore(); } }
+  });
+  Object.assign(A.CREST,{
+    lamp(c,f,big){   // a street-lamp head over the top; with lamps wings, their windows are lit too
+      fpart(c,f,c=>{ polyP(c,[98.6,FC-40,101.4,FC-40,102.4,FC-32,97.6,FC-32]); c.moveTo(86,FC-22); c.quadraticCurveTo(100,FC-38,114,FC-22); c.closePath();
+        polyP(c,[86,FC-21,114,FC-21,114,FC-18,86,FC-18]); polyP(c,[88,FC-1,112,FC-1,108,FC+4,92,FC+4]); });
+      c.save(); c.beginPath(); polyP(c,[87.5,FC-17,112.5,FC-17,109,FC-2,91,FC-2]); c.shadowColor=f.gl||warm; c.shadowBlur=16;
+      const g=c.createRadialGradient(100,FC-10,0.5,100,FC-10,13); g.addColorStop(0,'#fffbe6'); g.addColorStop(0.5,'#ffc65a'); g.addColorStop(1,'#c8580e'); c.fillStyle=g; c.fill(); c.fill(); c.restore();
+      c.save(); c.strokeStyle=rgba(f.col[2],0.7); c.lineWidth=1.1; c.beginPath(); c.moveTo(100,FC-17); c.lineTo(100,FC-2); c.stroke(); c.restore();
+      gemAt(c,f,100,FC-42,3.2);
+      if(f.wing==='lamps'){ const s=big?1.15:1;
+        for(const m of [0,1]){ c.save(); if(m){ c.translate(200,0); c.scale(-1,1); } c.translate(40,100); c.scale(s,s);
+          for(const [x,y,w,h] of [[-28.5,-20,8,14],[-18.5,18,6.5,11]]){ c.save(); c.beginPath(); c.rect(x-w*0.62,y+2.5,w*1.24,h-2.5); c.shadowColor=f.gl||warm; c.shadowBlur=12;
+            const g2=c.createLinearGradient(0,y,0,y+h); g2.addColorStop(0,'#fff4cc'); g2.addColorStop(1,'#ff9a2a'); c.fillStyle=g2; c.fill(); c.fill(); c.restore(); }
+          c.restore(); } }
+    },
+    senko(c,f,big){  // 千灯: a crown of small lights over the top, a flame on a cup in the middle
+      for(let i=0;i<11;i++){ const a=(-160+i*14)*D2R, r=(i%2?82:88)*(big?1:0.96), x=100+Math.cos(a)*r, y=100+Math.sin(a)*r, k=i%2?0.8:1;
+        c.save(); c.beginPath(); ellP(c,x,y,3.6*k,4.8*k,0); c.shadowColor=f.gl||warm; c.shadowBlur=10;
+        const g=c.createRadialGradient(x,y-1,0.3,x,y,5*k); g.addColorStop(0,'#fffbe8'); g.addColorStop(0.55,'#ffcc66'); g.addColorStop(1,'#e06a14'); c.fillStyle=g; c.fill(); c.fill(); c.restore();
+        fpart(c,f,c=>{ polyP(c,[x-2.2*k,y-4.6*k,x+2.2*k,y-4.6*k,x+1.4*k,y-6.4*k,x-1.4*k,y-6.4*k]); },{blur:1,hi:0,lw:0.6}); }
+      fpart(c,f,c=>{ polyP(c,[86,FC-4,114,FC-4,108,FC+4,92,FC+4]); c.moveTo(88,FC-5); c.quadraticCurveTo(100,FC+1,112,FC-5); c.closePath(); });
+      c.save(); c.beginPath(); flameP(c,100,FC-5,big?34:30,9); c.shadowColor=f.gl||warm; c.shadowBlur=18;
+      const g=c.createLinearGradient(0,FC-40,0,FC-5); g.addColorStop(0,'#fffbe8'); g.addColorStop(0.45,'#ffd070'); g.addColorStop(1,'#e2560e'); c.fillStyle=g; c.fill(); c.fill(); c.restore();
+      c.save(); c.beginPath(); flameP(c,100,FC-6,14,4); c.fillStyle='rgba(255,255,244,.88)'; c.fill(); c.restore();
+    }
+  });
+  /* the text that says how a pass item is got (the level script shows it on locked items) */
+  const S1=BP_TABLE.SEASONS[0];
+  for(const x of BP_FRAMES.concat(BP_ICONS)) A.ACH_TEXT[x.src.ach]='バトルパス S'+S1.no+'「'+S1.n+'」 '+x.src.ach.split('_')[1]+'段';
+  for(const f of BP_FRAMES) if(!R.FRAMES.some(y=>y.id===f.id)) R.FRAMES.push(f);
+  for(const i of BP_ICONS) if(!R.ICONS.some(y=>y.id===i.id)) R.ICONS.push(i);
+  return true;
+}
+
+/* =================== time, seasons, quests =================== */
+let CLOCK=0;                                         // a test shift of the clock (ms); the game never sets it
+const now=()=>Date.now()+CLOCK;
+const jDay=ms=>Math.floor((ms+JST)/DAY);             // the JST day number (changes at 0:00 JST)
+const jWeek=d=>Math.floor((d-4)/7);                  // the JST week (from Monday 0:00 JST), as the skin shop
+const SEAS=T.SEASONS.map(s=>Object.assign({},s,{t0:Date.parse(s.start),t1:Date.parse(s.end)}));
+/** the season at a time: {…, t0, t1} or {pre:true, next} before the first one. After the listed seasons, the next ones follow
+    on their own (SEASON_DAYS long, the last listed row again; items already owned become coins) */
+function seasonAt(ms){
+  if(ms<SEAS[0].t0) return {pre:true,next:SEAS[0]};
+  for(const s of SEAS) if(ms<s.t1) return s;
+  const L=SEAS[SEAS.length-1], span=T.SEASON_DAYS*DAY, k=Math.floor((ms-L.t1)/span), no=L.no+1+k;
+  return Object.assign({},L,{id:'s'+no,no,n:'シーズン'+no,e:'SEASON '+no,t0:L.t1+k*span,t1:L.t1+(k+1)*span,gen:true,
+    d:'次のシーズンの準備が整うまで、前のシーズンの報酬の列をもう一度巡ります（持っている物はコインになります）。'});
+}
+const curSeason=()=>seasonAt(now());
+function xs(seed){ let x=(seed>>>0)||1; return ()=>{ x^=x<<13; x>>>=0; x^=x>>>17; x^=x<<5; x>>>=0; return x/4294967296; }; }
+function pickQ(pool,n,seed){ const R=xs(seed); R(); R(); const out=[], used=new Set(); let g=0;
+  while(out.length<n&&g++<400){ const q=pool[Math.floor(R()*pool.length)]; if(used.has(q.ev)) continue; used.add(q.ev); out.push(q); } return out; }
+const dailyQ=d=>pickQ(T.DAILY.pool,T.DAILY.n,Math.imul(d,2654435761)^0x5bd1e995);
+const weeklyQ=w=>pickQ(T.WEEKLY.pool,T.WEEKLY.n,Math.imul(w+7919,2246822519)^0x27d4eb2f);
+const qText=q=>q.t.replace('{n}',q.n.toLocaleString());
+
+/* =================== the pass state =================== */
+const tierOf=xp=>Math.min(T.TIERS,Math.floor(Math.max(0,xp)/T.PER_TIER));
+const bonusOf=xp=>Math.max(0,Math.min(T.BONUS.max,Math.floor(Math.max(0,xp)/T.PER_TIER)-T.TIERS));
+function pst(){ const P=P0(); const p=P&&P.data&&P.data.pass; return p&&typeof p==='object'?p:null; }
+/** a signed-in player's profile is only the device's copy until the server's has come (P.synced): nothing absolute
+    (a new season, given tiers, quest marks) is written before that, or it could cover newer progress from another device.
+    What happens meanwhile waits in BUF and goes in once the profile is in step (pass XP alone may go in: it is an increment) */
+const settled=()=>{ const P=P0(); return !!P&&(!P.user||!!P.synced); };
+const BUF={xp:0,ev:{}};
+/** the profile's pass belongs to the season of now (a new season starts it again; what it gave stays) */
+function ensure(){
+  const P=P0(), S=curSeason(); if(!P||S.pre||typeof P.passSeason!=='function') return null;
+  const p=pst(); if(p&&p.s===S.id) return S;
+  if(!settled()) return null;
+  P.passSeason(S.id); return S;
+}
+function flushBuf(){
+  if(!settled()) return;
+  if(BUF.xp>0){ const n=BUF.xp; BUF.xp=0; passAdd(n,'wait',false); }
+  if(Object.keys(BUF.ev).length){ const m=BUF.ev; BUF.ev={}; bump(m); }
+}
+/** today's / this week's quests with their progress */
+function questsNow(){
+  const d=jDay(now()), w=jWeek(d), p=pst()||{};
+  const pd=p.d&&p.d.k===d?p.d:{k:d,p:[],c:0}, pw=p.w&&p.w.k===w?p.w:{k:w,p:[],c:0};
+  return {d, w, day:dailyQ(d).map((q,i)=>({q,n:Math.min(q.n,pd.p[i]|0),done:!!(pd.c&1<<i)})), week:weeklyQ(w).map((q,i)=>({q,n:Math.min(q.n,pw.p[i]|0),done:!!(pw.c&1<<i)}))};
+}
+
+/* -- rewards: given when the tier is reached (no button to press) -- */
+const LOG=[];       // what was given lately (for the results card and the toast)
+function rewardInfo(r){
+  if(r.c) return {kind:'coin',n:r.c,label:r.c.toLocaleString()+' コイン'};
+  const P=P0();
+  if(r.k==='skin'){ const s=window.SKINS&&SKINS[r.id]; return {kind:'skin',id:r.id,s,tier:s?s.tier:0,label:'スキン「'+(s?s.name:r.id)+'」'}; }
+  const L=r.k==='frame'?BP_FRAMES:BP_ICONS, x=L.find(y=>y.id===r.id)||(window.RCProg&&(r.k==='frame'?RCProg.FRAMES:RCProg.ICONS).find(y=>y.id===r.id));
+  return {kind:r.k,id:r.id,tier:x&&x.tier,label:(r.k==='frame'?'フレーム「':'アイコン「')+(x?x.n:r.id)+'」'};
+}
+function give(r,S,t){
+  const P=P0(), why='bp'+S.no+'-'+t, info=rewardInfo(r);
+  if(r.c){ P.addCoins(r.c,why,{quiet:1}); return info; }
+  let dup=0;
+  if(r.k==='skin'&&!(window.SKINS&&SKINS[r.id])) dup=T.DUP.missing;
+  else if(P.owns(r.k,r.id)) dup=r.k==='skin'?T.DUP.skin[info.tier|0]:T.DUP[r.k]||100;
+  if(dup){ P.addCoins(dup,why+'dup',{quiet:1}); return Object.assign({},info,{dup}); }
+  if(!P.grantItem(r.k,r.id,why)){ P.addCoins(T.DUP.missing,why+'dup',{quiet:1}); return Object.assign({},info,{dup:T.DUP.missing}); }
+  return info;
+}
+let _claimBusy=false;
+/** every tier reached and not yet given: its rewards now (the mark goes first, so a reload can never give twice) */
+function claim(){
+  const P=P0(); if(!P||_claimBusy||!settled()) return [];
+  flushBuf();
+  const S=ensure(); if(!S) return [];
+  _claimBusy=true; const out=[];
+  try{
+    const p=pst(), t=tierOf(p.xp), got=p.got|0;
+    if(t>got){ P.passPut({got:t}); for(let k=got+1;k<=t;k++) for(const r of (S.track[k]||[])) out.push(Object.assign(give(r,S,k),{t:k})); }
+    const b=bonusOf(p.xp), bg=p.b|0;
+    if(b>bg){ P.passPut({b}); for(let k=bg+1;k<=b;k++){ P.addCoins(T.BONUS.coins,'bp'+S.no+'+'+k,{quiet:1}); out.push({kind:'coin',n:T.BONUS.coins,label:T.BONUS.coins+' コイン',t:T.TIERS+k,bonus:1}); } }
+  }catch(e){ console.error(e); }
+  _claimBusy=false;
+  if(out.length){ LOG.push(...out); while(LOG.length>60) LOG.shift(); bpToastTiers(out); }
+  return out;
+}
+
+/* -- pass XP: what play gives (the same number as the XP) and what quests give -- */
+const GAINS=[];     // {n, from, to, why} since the start; the results card reads the ones of its match
+function passAdd(n,why,own){
+  const P=P0(); if(!(n>0)||!P||typeof P.passXP!=='function') return null;
+  if(!ensure()){ if(!curSeason().pre&&!settled()&&!own) BUF.xp+=n; return null; }
+  const from=(pst().xp)|0; P.passXP(n,why,own); const g={n,from,to:(pst().xp)|0,why,own:!!own}; GAINS.push(g); while(GAINS.length>40) GAINS.shift();
+  return g;
+}
+/** something counted for the quests: ev with an amount. Quests done give their pass XP (one ledger line each) */
+const DONE=[];      // quests done lately {q, week}
+function bump(map){
+  const P=P0(); if(!P) return [];
+  if(!settled()){ if(!curSeason().pre) for(const k in map) if(map[k]>0) BUF.ev[k]=(BUF.ev[k]||0)+map[k]; return []; }
+  if(!ensure()) return [];
+  const p=pst(), d=jDay(now()), w=jWeek(d), done=[];
+  const dq=dailyQ(d), wq=weeklyQ(w);
+  const D=p.d&&p.d.k===d?{k:d,p:p.d.p.slice(),c:p.d.c|0}:{k:d,p:[],c:0}, W=p.w&&p.w.k===w?{k:w,p:p.w.p.slice(),c:p.w.c|0}:{k:w,p:[],c:0};
+  const step=(L,Q,isW)=>{ L.forEach((q,i)=>{ const a=map[q.ev]; if(!(a>0)) return; Q.p[i]=Math.min(q.n,(Q.p[i]|0)+a);
+      if(Q.p[i]>=q.n&&!(Q.c&1<<i)){ Q.c|=1<<i; done.push({q,week:isW}); } }); for(let i=0;i<L.length;i++) Q.p[i]=Q.p[i]|0; };
+  step(dq,D,false);
+  const nd=done.length; if(nd) map=Object.assign({},map,{daily:(map.daily|0)+nd});
+  step(wq,W,true);
+  const changed=JSON.stringify([D,W])!==JSON.stringify([p.d,p.w]);
+  if(changed) P.passPut({d:D,w:W});
+  for(const x of done) passAdd(x.q.xp,'q:'+x.q.id,true);
+  if(done.length){ DONE.push(...done); while(DONE.length>20) DONE.shift(); bpToastQuests(done); }
+  return done;
+}
+
+/* =================== hooks into the game =================== */
+const RUN={kill:0,hs:0};                 // kills counted in the match now played (put in at its end, or when leaving)
+function runOut(){ const m={kill:RUN.kill,hs:RUN.hs}; RUN.kill=RUN.hs=0; return m; }
+function onPlayXP(r){ if(!(r&&r.n>0)) return; passAdd(r.n,String(r.reason||'xp').slice(0,20),false); bump({xp:r.n}); claim(); }
+function wrapXP(){
+  const P=P0(); if(!P||typeof P.addXP!=='function'||P.addXP._bp) return;
+  const ax=P.addXP;
+  P.addXP=function(){ const r=ax.apply(this,arguments); try{ onPlayXP(r); }catch(e){ console.error(e); } return r; };
+  P.addXP._bp=1;
+}
+function bpHooks(){
+  if(typeof killActor==='function'){
+    const ka=killActor;
+    killActor=function(t,a,p){
+      const live=!!(t&&t.alive&&!t.isDemo); const r=ka.apply(this,arguments);
+      try{ if(live&&!t.alive&&a&&a===player&&t!==player&&!player.spectator&&GAME.mode!=='range'&&GAME.phase!=='menu'){
+        const foe=GAME.mode==='br'?t.brT!==player.brT:t.team!==player.team;
+        if(foe){ RUN.kill++; if(p==='head') RUN.hs++; } } }catch(e){}
+      return r; };
+  }
+  if(typeof endMatch==='function'){
+    const em=endMatch;
+    endMatch=function(){
+      const was=GAME.over, mark=GAINS.length, lmark=LOG.length;
+      const r=em.apply(this,arguments);
+      try{ if(!was&&GAME.mode!=='range'&&!player.spectator){
+        const w=GAME.matchWinner, won=(w==='A'||w==='B')&&((w==='A')===(player.team==='A'));
+        const rounds=player.team==='B'?GAME.roundB|0:GAME.roundA|0, k=runOut();
+        const online=typeof NET!=='undefined'&&NET.match, mm=online&&NET.mm;
+        const story=typeof STORY!=='undefined'&&STORY.active, sres=story&&STORY.res;
+        const m={match:1,win:won?1:0,round:rounds,kill:k.kill,hs:k.hs};
+        if(mm){ m.mm=1; if(won) m.mmwin=1; }
+        if(sres&&sres.won) m.story=1;
+        bump(m); claim();
+        const R={gains:GAINS.slice(mark),tiers:LOG.slice(lmark),story:!!story,shown:false};
+        LAST=R;
+        if(!story){ const card=gid('endcard')&&gid('endcard').querySelector('.card'); if(card) bpRow(card,R); }
+      } }catch(e){ console.error(e); }
+      return r;
+    };
+  }
+  if(typeof brShowEnd==='function'){
+    const be=brShowEnd; let paid=-1;
+    brShowEnd=function(){
+      const mark=GAINS.length, lmark=LOG.length;
+      const r=be.apply(this,arguments);
+      try{ if(paid!==ROY.gen&&!player.spectator){ paid=ROY.gen;
+        const m0=/#(\d+)/.exec((gid('brePlace')&&gid('brePlace').textContent)||''), place=m0?+m0[1]:99, k=runOut();
+        bump({match:1,br:1,brtop:place<=3?1:0,win:place===1?1:0,kill:k.kill,hs:k.hs}); claim();
+        const R={gains:GAINS.slice(mark),tiers:LOG.slice(lmark),shown:false}; LAST=R;
+        const card=gid('brend')&&gid('brend').querySelector('.card'); if(card) bpRow(card,R);
+      } }catch(e){ console.error(e); }
+      return r;
+    };
+  }
+  if(typeof storyResult==='function'){
+    const sr=storyResult;
+    storyResult=function(){ const r=sr.apply(this,arguments);
+      try{ const card=gid('stRes')&&gid('stRes').querySelector('.card'); if(card&&LAST&&LAST.story) bpRow(card,LAST); }catch(e){ console.error(e); }
+      return r; };
+  }
+  if(typeof toMenu==='function'){
+    const tm=toMenu;
+    toMenu=function(){ const k=runOut(); const r=tm.apply(this,arguments);
+      try{ if(k.kill||k.hs) bump(k); claim(); bpChip(); }catch(e){ console.error(e); }
+      return r; };
+  }
+}
+let LAST=null;
+
+/* =================== the pass screen (menu → バトルパス), the results line, the notices =================== */
+const gid=id=>document.getElementById(id);
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt=n=>(Math.max(0,Math.floor(n))||0).toLocaleString();
+const ui=f=>{ try{ if(typeof Audio3D!=='undefined'){ Audio3D.init(); Audio3D.ui(f); } }catch(e){} };
+const UI={on:false,tab:'row',sel:0,seen:0,seenQ:0};
+function left(ms){ ms=Math.max(0,ms); const d=Math.floor(ms/DAY), h=Math.floor(ms%DAY/3600000), m=Math.floor(ms%3600000/60000);
+  return d>=1?d+'日 '+h+'時間':h>=1?h+'時間 '+m+'分':Math.max(1,m)+'分'; }
+const jDate=ms=>{ const d=new Date(ms+JST); return (d.getUTCMonth()+1)+'月'+d.getUTCDate()+'日'; };
+function meta(){ try{ return window.RCProg?RCProg.myMeta():{}; }catch(e){ return {}; } }
+
+/* -- a skin's small picture: the equip screen's thumbnail when it has made one, else a drawn silhouette in its colours -- */
+/* boxy shapes like the game's models: [x,y,w,h,part] (part m = metal, a = accent, l = lens / visor) in a 160 x 100 picture */
+const SHAPE={
+  ar:[[12,44,32,14],[16,40,10,6,'m'],[44,37,58,17],[100,40,26,12],[124,43,24,5,'m'],[146,41,7,9,'m'],[60,30,26,7,'m'],[66,54,13,24],[49,54,10,17,'m'],[86,36,8,3,'a']],
+  smg:[[26,44,20,10,'m'],[46,35,54,19],[100,41,24,7,'m'],[122,40,6,9,'m'],[60,54,11,28],[50,54,9,16,'m'],[58,29,20,6,'m'],[80,38,12,3,'a']],
+  dmr:[[6,42,34,16],[10,40,12,5,'m'],[40,37,60,16],[100,41,52,5,'m'],[150,39,6,9,'m'],[48,23,48,10,'m'],[44,25,5,7,'l'],[95,25,5,7,'l'],[60,33,6,4,'m'],[80,33,6,4,'m'],[66,53,12,16],[50,53,9,17,'m'],[100,38,22,9]],
+  char:[[58,6,44,26],[54,14,8,14,'m'],[98,14,8,14,'m'],[62,20,36,9,'l'],[72,32,16,7,'m'],[36,40,24,22,'a'],[100,40,24,22,'a'],[46,40,68,52],[58,48,44,26,'m'],[46,80,68,6,'a'],[64,52,10,16],[86,52,10,16]]};
+const _skC=new Map();
+const hx=n=>'#'+(n>>>0&0xffffff).toString(16).padStart(6,'0');
+const TIERC=['#aeb8bd','#4fa8ff','#c27bff','#ffb02e'];
+function sh(h,a){ const n=parseInt(h.slice(1),16), c=[n>>16&255,n>>8&255,n&255].map(v=>Math.round(a>=0?v+(255-v)*a:v*(1+a))); return 'rgb('+c.join(',')+')'; }
+/** 'rekindle' (season 1 skins): v0 night windows coming back on, v1 lamp filaments in blue glass, v2 brass lines with lamps lit from below */
+function rkPat(c,s,col,glow,W,H,R){
+  const v=s.v|0, lamp=(x,y,r,a)=>{ c.globalAlpha=a; c.shadowColor=glow; c.shadowBlur=6; c.fillStyle=sh(glow,0.25); c.beginPath(); c.arc(x,y,r,0,7); c.fill(); c.shadowBlur=0; };
+  if(v===0){ const cw=7, ch=8; c.shadowBlur=0;
+    for(let y=2;y<H-3;y+=ch){ c.globalAlpha=0.55; c.fillStyle='rgba(0,0,0,.6)'; c.fillRect(0,y+ch-2,W,1);
+      for(let x=2;x<W-3;x+=cw){ const on=R(); c.globalAlpha=1;
+        if(on<0.55){ c.shadowColor=glow; c.shadowBlur=4; c.fillStyle=on<0.12?'#fff2cf':sh(glow,on*0.4-0.1); }
+        else { c.shadowBlur=0; c.fillStyle='rgba(10,14,24,.85)'; }
+        c.fillRect(x,y,cw-3,ch-4); } } }
+  else if(v===1){ c.fillStyle='rgba(190,235,255,.12)'; c.globalAlpha=1; c.fillRect(0,0,W,H*0.45);
+    for(let x=6,i=0;x<W;x+=13,i++){ const warm=(Math.sin(i*1.7)+1)/2;
+      c.strokeStyle=warm>0.45?sh(glow,0.2):'#7fa7b8'; c.shadowColor=glow; c.shadowBlur=warm>0.45?7:0; line(0.35+warm*0.6,1.3);
+      c.beginPath(); for(let y=0;y<=H;y+=2) c.lineTo(x+Math.sin(y*0.55+i)*3.2,y); c.stroke();
+      c.shadowBlur=0; line(0.25,0.8); c.strokeStyle='#cfefff'; c.beginPath(); c.moveTo(x-5,0); c.lineTo(x-5,H); c.stroke(); } }
+  else { const n=Math.max(3,Math.round(W/16));
+    for(let i=0;i<n;i++){ const x=(i+0.5)*W/n; c.shadowBlur=0; c.strokeStyle=col[1]; line(0.95,1.6); c.beginPath(); c.moveTo(x,0); c.lineTo(x,H); c.stroke();
+      const lit=H*(0.35+R()*0.55);
+      for(let y=H-4;y>2;y-=9){ const on=(H-y)<lit; if(on) lamp(x,y,2.1,0.95); else { c.globalAlpha=0.6; c.fillStyle=sh(col[1],-0.45); c.beginPath(); c.arc(x,y,1.6,0,7); c.fill(); } } } }
+  c.globalAlpha=1; c.shadowBlur=0;
+  function line(a,w){ c.globalAlpha=a; c.lineWidth=w; }
+}
+/** the pattern of a skin, painted inside the shape (only colours and light: a hint of the real finish) */
+function skPat(c,s,col,glow,W,H){
+  const R=xs([...s.id].reduce((h,ch)=>Math.imul(h^ch.charCodeAt(0),16777619),2166136261)), pat=s.pat;
+  const line=(a,w)=>{ c.globalAlpha=a; c.lineWidth=w; };
+  c.save();
+  if(pat==='camo'||pat==='ruin'){ for(let i=0;i<26;i++){ c.globalAlpha=0.75; c.fillStyle=[col[1],col[2],sh(col[0],-0.35)][i%3]; c.beginPath(); c.ellipse(R()*W,R()*H,5+R()*12,3+R()*7,R()*3,0,7); c.fill(); }
+    if(pat==='ruin'){ for(let i=0;i<40;i++){ c.globalAlpha=0.5; c.fillStyle=R()<0.5?'#5a2a10':'#d8b89a'; c.fillRect(R()*W,R()*H,1+R()*3,1+R()*2); } } }
+  else if(pat==='stripe'){ c.fillStyle=col[1]; for(let i=-H;i<W;i+=16){ c.beginPath(); c.moveTo(i,H); c.lineTo(i+8,H); c.lineTo(i+8+H,0); c.lineTo(i+H,0); c.closePath(); c.fill(); } }
+  else if(pat==='hex'||pat==='crystal'||pat==='panel'||pat==='carbon'){ c.strokeStyle=pat==='crystal'?'#fff':col[2]; line(pat==='crystal'?0.45:0.5,1);
+    for(let y=0;y<H;y+=9) for(let x=(y/9%2)*7;x<W;x+=14){ c.beginPath(); if(pat==='hex'){ for(let k=0;k<6;k++){ const a=k*Math.PI/3; c.lineTo(x+Math.cos(a)*6,y+Math.sin(a)*6); } c.closePath(); }
+      else if(pat==='crystal'){ c.moveTo(x,y-6); c.lineTo(x+7,y+3); c.lineTo(x-5,y+5); c.closePath(); } else c.rect(x,y,12,7); c.stroke(); } }
+  else if(pat==='seigaiha'||pat==='scale'||pat==='asanoha'){ c.strokeStyle=col[2]; line(0.6,1.1);
+    for(let y=0;y<H+8;y+=7) for(let x=(y/7%2)*7;x<W+8;x+=14) for(const r of [7,4.5,2]){ c.beginPath(); c.arc(x,y,r,Math.PI,0); c.stroke(); } }
+  else if(pat==='sakura'||pat==='firefly'||pat==='galaxy'||pat==='lantern'){ for(let i=0;i<Math.round((pat==='galaxy'?70:24)*W/120);i++){ const x=R()*W,y=R()*H,r=pat==='galaxy'?0.6+R()*1.2:1.6+R()*2.4;
+      c.globalAlpha=0.9; c.shadowColor=glow; c.shadowBlur=pat==='sakura'?0:8; c.fillStyle=pat==='sakura'?'#ffd0e0':pat==='lantern'?'#ffd28a':glow;
+      if(pat==='lantern'){ c.fillRect(x,y,4,6); } else { c.beginPath(); c.arc(x,y,r,0,7); c.fill(); } } }
+  else if(pat==='flame'||pat==='ember'){ for(let i=0;i<Math.round(W/7);i++){ const x=R()*W, h=H*(0.3+R()*0.45); c.globalAlpha=0.85; const g=c.createLinearGradient(0,H,0,H-h*1.6);
+      g.addColorStop(0,col[1]); g.addColorStop(0.6,col[2]); g.addColorStop(1,'rgba(255,240,200,0)'); c.fillStyle=g; c.beginPath(); c.moveTo(x-8,H); c.quadraticCurveTo(x-6,H-h,x,H-h*1.7); c.quadraticCurveTo(x+6,H-h,x+8,H); c.fill(); } }
+  else if(pat==='lightning'){ c.strokeStyle=glow; c.shadowColor=glow; c.shadowBlur=8; line(0.95,1.6);
+    for(let i=0;i<5;i++){ let x=R()*W, y=0; c.beginPath(); c.moveTo(x,y); while(y<H){ x+=(R()-0.5)*18; y+=6+R()*8; c.lineTo(x,y); } c.stroke(); } }
+  else if(pat==='neon'||pat==='circuit'){ c.strokeStyle=glow; c.shadowColor=glow; c.shadowBlur=7; line(0.95,1.4);
+    for(let i=0;i<9;i++){ let x=R()*W, y=R()*H; c.beginPath(); c.moveTo(x,y); for(let k=0;k<4;k++){ if(k%2) y+=(R()-0.5)*24; else x+=(R()-0.3)*36; c.lineTo(x,y); } c.stroke();
+      if(pat==='circuit'){ c.fillStyle=glow; c.beginPath(); c.arc(x,y,1.8,0,7); c.fill(); } } }
+  else if(pat==='caustic'||pat==='aurora'||pat==='dream'||pat==='void'){ for(let i=0;i<5;i++){ const y=R()*H; const g=c.createLinearGradient(0,y-10,0,y+10);
+      g.addColorStop(0,'rgba(0,0,0,0)'); g.addColorStop(0.5,pat==='void'?'#ff2a2a':glow); g.addColorStop(1,'rgba(0,0,0,0)'); c.globalAlpha=pat==='void'?0.6:0.5; c.fillStyle=g;
+      c.beginPath(); c.moveTo(0,y); for(let x=0;x<=W;x+=10) c.lineTo(x,y+Math.sin(x*0.06+i)*6); c.lineTo(W,y+14); c.lineTo(0,y+14); c.fill(); } }
+  else if(pat==='topo'||pat==='damascus'||pat==='filigree'||pat==='kintsugi'){ c.strokeStyle=pat==='kintsugi'?'#ffcf4a':pat==='filigree'?'#f2e2b0':col[2]; c.shadowColor=pat==='kintsugi'?'#ffb020':'transparent'; c.shadowBlur=pat==='kintsugi'?5:0; line(0.7,pat==='kintsugi'?1.5:1);
+    for(let i=0;i<(pat==='kintsugi'?5:12);i++){ const y0=R()*H; c.beginPath(); for(let x=0;x<=W;x+=6) c.lineTo(x,y0+Math.sin(x*(0.04+i*0.004)+i)*(pat==='kintsugi'?10:5)); c.stroke(); } }
+  else if(pat==='rekindle') rkPat(c,s,col,glow,W,H,R);
+  c.restore();
+}
+function skinPic(id){
+  const s=window.SKINS&&SKINS[id]; if(!s) return '';
+  const cat=s.kind==='weapon'?s.w:'char';
+  try{ const th=window.SkinShop&&SkinShop._ui&&SkinShop._ui.thumbs&&SkinShop._ui.thumbs.get(id+'|'+cat); if(th) return th; }catch(e){}
+  if(_skC.has(id)) return _skC.get(id);
+  const W=160,H=100, cv=document.createElement('canvas'); cv.width=W; cv.height=H; const c=cv.getContext('2d');
+  const col=(s.c||[0x666666,0x333333,0xff8a2a]).map(hx), tc=TIERC[s.tier|0], glow=hx(s.g!=null?s.g:s.c[2]);
+  const bg=c.createRadialGradient(80,60,4,80,56,96); bg.addColorStop(0,tc+'55'); bg.addColorStop(1,'rgba(8,10,12,0)'); c.fillStyle='#0c1013'; c.fillRect(0,0,W,H); c.fillStyle=bg; c.fillRect(0,0,W,H);
+  c.fillStyle='rgba(255,255,255,.04)'; c.fillRect(0,86,W,14);
+  const parts=SHAPE[cat==='*'?'ar':cat]||SHAPE.ar, all=new Path2D(), main=new Path2D();
+  for(const [x,y,w,h,k] of parts){ all.rect(x,y,w,h); if(!k) main.rect(x,y,w,h); }
+  c.save(); c.shadowColor=s.gi>0?glow:'rgba(0,0,0,.8)'; c.shadowBlur=s.gi>0?6+s.gi*12:8; c.shadowOffsetY=s.gi>0?0:3; c.fillStyle=col[1]; c.fill(all); c.restore();
+  for(const [x,y,w,h,k] of parts){ if(k==='l'){ c.save(); c.fillStyle=cat==='char'?sh(glow,0.2):'#9fd8ff'; c.shadowColor=cat==='char'?glow:'#9fd8ff'; c.shadowBlur=8; c.fillRect(x,y,w,h); c.restore(); continue; }
+    const g=c.createLinearGradient(0,y,0,y+h); const base=k==='m'?col[1]:k==='a'?col[2]:col[0]; g.addColorStop(0,sh(base,0.25)); g.addColorStop(0.5,base); g.addColorStop(1,sh(base,-0.35)); c.fillStyle=g; c.fillRect(x,y,w,h); }
+  let x0=W,y0=H,x1=0,y1=0; for(const [x,y,w,h] of parts){ x0=Math.min(x0,x); y0=Math.min(y0,y); x1=Math.max(x1,x+w); y1=Math.max(y1,y+h); }
+  c.save(); c.clip(main); c.translate(x0,y0); skPat(c,s,col,glow,x1-x0,y1-y0); c.restore();
+  c.save(); c.lineWidth=1; c.strokeStyle=s.gi>0.5?glow:'rgba(255,255,255,.28)'; c.globalAlpha=s.gi>0.5?0.9:1; for(const [x,y,w,h,k] of parts) if(k!=='l') c.strokeRect(x+0.5,y+0.5,w-1,h-1); c.restore();
+  c.save(); c.globalAlpha=0.16; c.fillStyle='#fff'; for(const [x,y,w,h,k] of parts) if(k!=='l') c.fillRect(x,y,w,Math.max(1,h*0.22)); c.restore();
+  let u=''; try{ u=cv.toDataURL('image/png'); }catch(e){} _skC.set(id,u); return u;
+}
+const SKCAT={ar:'RCW-1',smg:'RCW-3',dmr:'RCW-7',char:'キャラ','*':'全武器'};
+/** a reward as a small card's inside */
+function rewardHTML(r,size){
+  const I=rewardInfo(r);
+  if(I.kind==='coin') return '<span class="bpcoin" style="--z:'+size+'px"><i></i></span><b class="bpamt">'+fmt(I.n)+'</b>';
+  if(I.kind==='skin'){ const s=I.s, pic=skinPic(r.id); const cat=s?(s.kind==='weapon'?s.w:s.kind==='all'?'*':'char'):'';
+    return '<img class="bpsk" src="'+pic+'" alt="" draggable="false"><b class="bpnm">'+esc(s?s.name:r.id)+'</b><small class="bpk" style="--tc:'+TIERC[I.tier|0]+'">'+(s?['並','上','極','伝'][s.tier]+' · ':'')+(SKCAT[cat]||'')+'</small>'; }
+  const m=meta(), R=window.RCProg; if(!R) return '<b class="bpnm">'+esc(I.label)+'</b>';
+  const av=r.k==='frame'?R.avatarHTML({icon:m.icon,iconBg:m.iconBg,frame:r.id},size):R.avatarHTML({icon:r.id,iconBg:m.iconBg||'night',frame:'steel'},size);
+  return '<span class="bpav">'+av+'</span><b class="bpnm">'+esc((rewardInfo(r).label||'').replace(/^.*「|」$/g,''))+'</b><small class="bpk">'+(r.k==='frame'?'フレーム':'アイコン')+'</small>';
+}
+function cardKind(r){ return r.c?'coin':r.k; }
+
+/* -- the menu entry and the pane -- */
+function bpChip(){
+  const c=gid('bpChip'); if(!c) return;
+  const S=curSeason(), p=pst(), Q=questsNow();
+  const qd=Q.day.filter(x=>x.done).length+Q.week.filter(x=>x.done).length, qn=Q.day.length+Q.week.length;
+  const sub=S.pre?'シーズン'+S.next.no+' は '+jDate(S.next.t0)+' から':'S'+S.no+'「'+S.n+'」 · '+(p&&p.s===S.id?tierOf(p.xp):0)+'段 · 課題 '+qd+'/'+qn;
+  const fresh=LOG.length>UI.seen||DONE.length>UI.seenQ;
+  c.innerHTML='バトルパス'+(fresh?'<i class="bpdot"></i>':'')+'<small>'+esc(sub)+'</small>';
+}
+function bpUiInit(){
+  const nav=gid('playSel'); if(!nav) return;
+  const gap=nav.querySelector('.navgap'), how=nav.querySelector('.chip[data-play="howto"]');
+  const c=document.createElement('div'); c.className='chip'; c.id='bpChip'; c.dataset.play='pass';
+  nav.insertBefore(c,gap||how||null);
+  c.addEventListener('click',()=>{ ui(520); selectPane('pass'); });
+  const p=document.createElement('div'); p.id='bpPane'; p.className='mpane'; p.innerHTML='<div id="bpIn"></div>';
+  const qp=gid('quickPanel'); if(qp&&qp.parentNode) qp.parentNode.insertBefore(p,qp);
+  try{ PANES.pass='bpPane'; PANE_JP.pass='バトルパス'; }catch(e){}
+  const o=selectPane;
+  selectPane=function(sel){ const r=o.apply(this,arguments); try{ bpShow(sel==='pass'); }catch(e){ console.warn(e); } return r; };
+  p.addEventListener('click',bpClick);
+  p.addEventListener('wheel',e=>{ const t=e.target.closest('.bptrack'); if(!t||Math.abs(e.deltaY)<Math.abs(e.deltaX)) return;
+    const before=t.scrollLeft; t.scrollLeft+=e.deltaY; if(t.scrollLeft!==before) e.preventDefault(); },{passive:false});
+  bpChip();
+  setInterval(()=>{ try{ bpTick(); }catch(e){} },30000);
+}
+function bpShow(on){
+  UI.on=on;
+  if(on){ const st=gid('start'); if(st) st.style.visibility='hidden'; claim(); UI.sel=0; bpRender(true); UI.seen=LOG.length; UI.seenQ=DONE.length; bpChip(); }
+}
+/** a day or a season changed while the menu is open */
+let _lastKey='';
+function bpTick(){ const S=curSeason(), d=jDay(now()), k=(S.pre?'pre':S.id)+'|'+d;
+  if(k!==_lastKey){ _lastKey=k; claim(); }
+  bpChip(); if(UI.on) bpRender(false); }
+function bpClick(e){
+  const t=e.target.closest('[data-bp]'); if(!t) return;
+  const a=t.dataset.bp;
+  if(a==='tab'){ ui(560); UI.tab=t.dataset.v; bpRender(true); return; }
+  if(a==='paid'){ ui(300); bpToast('<b>プレミアムの列は準備中です</b><span>いまは購入できません。無料の列はすべて受け取れます。</span>'); return; }
+  if(a==='card'){ ui(640); UI.sel=+t.dataset.t; bpRender(false); return; }
+  if(a==='go'){ ui(600); const tr=gid('bpTrack'); if(tr) tr.scrollBy({left:(+t.dataset.v)*tr.clientWidth*0.8,behavior:'smooth'}); return; }
+  if(a==='now'){ ui(600); UI.sel=0; bpRender(true); return; }
+  if(a==='skin'){ ui(700); bpOpenSkin(t.dataset.id); return; }
+}
+/** show a reward skin in the equip screen */
+function bpOpenSkin(id){
+  const s=window.SKINS&&SKINS[id], U=window.SkinShop&&SkinShop._ui; if(!s||!U) return;
+  const cat=s.kind==='weapon'?s.w:'char'; U.tab='eq'; U.cat=cat; U.sel=id+'|'+cat; U.filt=-1;
+  selectPane('skins');
+}
+function bpRender(scroll){
+  const box=gid('bpIn'); if(!box) return;
+  const S=curSeason(); if(!S.pre) ensure();
+  const p=pst(), on=!S.pre&&p&&p.s===S.id, xp=on?p.xp|0:0, tier=tierOf(xp), got=on?p.got|0:0;
+  const ss=S.pre?S.next:S, Q=questsNow();
+  const into=tier>=T.TIERS?T.PER_TIER:xp-tier*T.PER_TIER, nextT=Math.min(T.TIERS,tier+1);
+  const nx=tier<T.TIERS?(ss.track[nextT]||[]):[];
+  const m=meta(), R=window.RCProg;
+  const emb=R?R.avatarHTML({icon:'bp_senko',iconBg:'night',frame:'bp_senko'},52):'';
+  let h='<div class="bphd"><div class="bpse">'+emb+'<div class="bpset"><div class="bpey">SEASON '+ss.no+(S.pre?' · '+jDate(ss.t0)+' 開始':' · 残り '+left(ss.t1-now()))+'</div>'+
+    '<h2>'+esc(ss.n)+'<em>'+esc(ss.e)+'</em></h2></div></div>'+
+    '<div class="bpnow"><div class="bptier"><b>'+tier+'</b><small>/ '+T.TIERS+' 段</small></div><div class="bpprog">'+
+    '<div class="bpbar"><i style="width:'+(tier>=T.TIERS?100:into/T.PER_TIER*100).toFixed(1)+'%"></i><span>'+(tier>=T.TIERS?'全段 到達 · 延長 '+bonusOf(xp)+'/'+T.BONUS.max:fmt(into)+' / '+fmt(T.PER_TIER)+' パスXP')+'</span></div>'+
+    '<div class="bpnext">'+(S.pre?'シーズンが始まると、試合のXPがそのままパスXPになります':tier>=T.TIERS?'50段を超えたパスXP '+fmt(T.PER_TIER)+' ごとに '+T.BONUS.coins+' コイン':'次の報酬（'+nextT+'段）：'+nx.map(r=>esc(rewardInfo(r).label)).join('、'))+'</div></div></div></div>';
+  const qd=Q.day.filter(x=>x.done).length+Q.week.filter(x=>x.done).length, qn=Q.day.length+Q.week.length;
+  h+='<div class="bptabs"><button type="button" class="'+(UI.tab==='row'?'sel':'')+'" data-bp="tab" data-v="row">報酬の列</button>'+
+    '<button type="button" class="'+(UI.tab==='q'?'sel':'')+'" data-bp="tab" data-v="q">課題 <em>'+qd+'/'+qn+'</em></button>'+
+    '<span class="bpinfo">'+(UI.tab==='row'?'段に届くと自動で受け取ります':'毎日 0:00 / 毎週 月曜 0:00 に入れ替え')+'</span>'+
+    '<button type="button" class="bppaid" data-bp="paid"><i></i>プレミアム<small>準備中</small></button></div>';
+  if(UI.tab==='row'){
+    h+='<div class="bptw"><button type="button" class="bpgo l" data-bp="go" data-v="-1" aria-label="前へ">‹</button><div class="bprl"><span>無料</span><span class="pd" data-bp="paid">有料</span></div><div class="bptrack" id="bpTrack">';
+    for(let t=1;t<=T.TIERS;t++){
+      const rs=ss.track[t]||[], rcv=t<=got, cur=t===nextT&&!rcv, z=t%5===0, zi=t/5-1;
+      const big=rs.length>1||rs.some(r=>r.k==='skin'&&rewardInfo(r).tier>=3||r.k==='frame'&&rewardInfo(r).tier>=3);
+      h+='<div class="bpcol'+(rcv?' got':'')+(cur?' cur':'')+(z?' z':'')+(UI.sel===t?' sel':'')+(t===T.TIERS?' last':'')+'">';
+      h+='<div class="bpzn">'+(z?'<i class="bplan'+(rcv?' lit':'')+'"></i><span>'+esc((ss.zones||[])[zi]||'')+'</span>':'')+'</div>';
+      h+='<div class="bpnum">'+t+'</div>';
+      const fin=t===T.TIERS&&rs.length>1, lead=fin?rs.filter(r=>r.k==='frame'||r.k==='icon'):[], rest=fin?rs.filter(r=>!lead.includes(r)):rs;
+      h+='<div class="bpcard free k-'+cardKind(rs[0]||{c:0})+(big?' big':'')+(fin?' fin':'')+'" data-bp="card" data-t="'+t+'">'+
+        (fin?'<span class="bprib">全点灯</span><div class="bpfin">'+(lead.length?'<div class="bpfa">'+lead.map(r=>rewardHTML(r,56)).join('')+'</div>':'')+'<div class="bpmulti">'+rest.map(r=>'<div'+(r.k==='skin'?' class="sk"':'')+'>'+rewardHTML(r,30)+'</div>').join('')+'</div></div>'
+        :rs.length>1?'<div class="bpmulti">'+rs.map(r=>'<div>'+rewardHTML(r,30)+'</div>').join('')+'</div>':rs.map(r=>rewardHTML(r,40)).join(''))+
+        (rcv?'<span class="bpok">受取済</span>':'')+'</div>';
+      h+='<div class="bpcard paid" data-bp="paid"><i></i><small>準備中</small></div></div>';
+    }
+    h+='</div><button type="button" class="bpgo r" data-bp="go" data-v="1" aria-label="次へ">›</button></div>';
+    const st=UI.sel||nextT, rs=ss.track[st]||[], rcv=st<=got;
+    h+='<div class="bpdet"><b>'+st+'段</b><span>'+rs.map(r=>esc(rewardInfo(r).label)).join(' ＋ ')+'</span><em>'+(rcv?'受け取り済み':S.pre?'シーズン開始前':'あと '+fmt(st*T.PER_TIER-xp)+' パスXP')+'</em>'+
+      rs.filter(r=>r.k==='skin'&&window.SKINS&&SKINS[r.id]).map(r=>'<button type="button" data-bp="skin" data-id="'+esc(r.id)+'">見た目を見る</button>').join('')+
+      (UI.sel?'<button type="button" data-bp="now">いまの段へ</button>':'')+'</div>';
+  } else {
+    const ql=(L,dn,key)=>L.map(({q,n,done})=>'<div class="bpq'+(done?' done':'')+'"><i class="bpck"></i><div class="bpqt"><span>'+esc(qText(q))+'</span>'+
+      '<div class="bpqb"><i style="width:'+(n/q.n*100).toFixed(1)+'%"></i></div></div><div class="bpqn">'+fmt(n)+' / '+fmt(q.n)+'</div><b class="bpqx">+'+fmt(q.xp)+'</b></div>').join('');
+    const dEnd=(Q.d+1)*DAY-JST, wEnd=((Q.w+1)*7+4)*DAY-JST;
+    h+='<div class="bpqs"><div class="bpqc"><div class="bpqh"><b>毎日の課題</b><span>入れ替えまで '+left(dEnd-now())+'</span></div>'+ql(Q.day)+'</div>'+
+      '<div class="bpqc"><div class="bpqh"><b>毎週の課題</b><span>入れ替えまで '+left(wEnd-now())+'</span></div>'+ql(Q.week)+'</div></div>'+
+      '<div class="bpqnote">課題の報酬はパスXPです。全員が同じ課題に挑みます。'+(S.pre?'（シーズン開始前は数えません）':'')+'</div>';
+  }
+  const tr0=gid('bpTrack'), keep=tr0?tr0.scrollLeft:0;
+  box.innerHTML=h;
+  const tr=gid('bpTrack');
+  if(tr){ const fc=tr.querySelector('.bpcard.free'); if(fc) box.style.setProperty('--lt',Math.max(0,Math.round(fc.getBoundingClientRect().top-tr.getBoundingClientRect().top))+'px');
+    if(scroll){ const col=tr.querySelector('.bpcol.cur')||tr.querySelector('.bpcol.sel')||tr.querySelectorAll('.bpcol')[Math.max(0,got-1)];
+      if(col) tr.scrollLeft=Math.max(0,col.offsetLeft-tr.clientWidth*0.35); } else tr.scrollLeft=keep; }
+}
+
+/* -- notices -- */
+function bpToast(html){
+  let el=gid('bpToast'); if(!el){ el=document.createElement('div'); el.id='bpToast'; document.body.appendChild(el); }
+  el.innerHTML=html; el.classList.remove('on'); void el.offsetWidth; el.classList.add('on');
+  clearTimeout(el._t); el._t=setTimeout(()=>el.classList.remove('on'),4200);
+}
+function bpToastTiers(out){
+  const ts=[...new Set(out.map(x=>x.t))], top=Math.max(...ts), items=out.filter(x=>x.kind!=='coin'), coins=out.reduce((s,x)=>s+(x.kind==='coin'?x.n:0)+(x.dup|0),0);
+  const L=items.slice(0,3).map(x=>esc(x.label)+(x.dup?'（所持済み→ '+fmt(x.dup)+' コイン）':''));
+  if(items.length>3) L.push('ほか '+(items.length-3)+' 件');
+  if(coins) L.push(fmt(coins)+' コイン');
+  bpToast('<b>バトルパス '+(top>T.TIERS?'延長':top+'段')+' 到達</b><span>'+L.join('　')+'</span>');
+  bpChip();
+}
+function bpToastQuests(done){
+  bpToast('<b>課題 達成</b><span>'+done.slice(0,3).map(x=>esc(qText(x.q))+' <em>+'+fmt(x.q.xp)+'</em>').join('<br>')+'</span>'); bpChip();
+}
+/** the pass line on a results card: pass XP got, the bar of the tier, the tiers reached */
+function bpRow(card,R){
+  // phones: inside the XP box, on its line (the card is short there); otherwise a line of its own under it
+  const xp=card.querySelector('.xpres'), inl=document.body.classList.contains('touch')&&xp&&xp.childNodes.length;
+  let el=card.querySelector('.bpres'); if(!el){ el=document.createElement('div'); el.className='bpres';
+    const br=card.querySelector('.btnrow'); if(inl) xp.appendChild(el); else if(xp&&xp.nextSibling) card.insertBefore(el,xp.nextSibling); else card.insertBefore(el,br||null); }
+  el.classList.toggle('in',!!inl);
+  const n=R.gains.reduce((s,g)=>s+g.n,0); if(!(n>0)){ el.remove(); return; }
+  R.shown=true;
+  const q=R.gains.filter(g=>g.own).reduce((s,g)=>s+g.n,0), a=R.gains[0].from, b=R.gains[R.gains.length-1].to;
+  const ta=tierOf(a), tb=tierOf(b), f0=tb>=T.TIERS?100:(tb>ta?0:(a-ta*T.PER_TIER)/T.PER_TIER*100), f1=tb>=T.TIERS?100:(b-tb*T.PER_TIER)/T.PER_TIER*100;
+  const items=R.tiers.filter(x=>x.kind!=='coin');
+  el.innerHTML='<span class="bpl">BATTLE PASS</span><b class="bpg">+'+fmt(n)+' <small>パスXP</small></b>'+(q?'<span class="bpqq">課題 +'+fmt(q)+'</span>':'')+
+    '<div class="bprb"><i style="width:'+f0.toFixed(1)+'%"></i></div><span class="bpt">'+(tb>ta?ta+' → <b>'+tb+'</b>段':tb+'段')+'</span>'+
+    (items.length?'<span class="bpit">'+esc(items[0].label)+(items.length>1?' ほか'+(items.length-1):'')+'</span>':'');
+  const bar=el.querySelector('.bprb i'); setTimeout(()=>{ if(bar) bar.style.width=f1.toFixed(1)+'%'; },350);
+}
+
+const BP_CSS=`
+#bpChip{position:relative}
+#bpChip .bpdot{position:absolute;right:30px;top:12px;width:8px;height:8px;border-radius:50%;background:#ffcf6a;box-shadow:0 0 8px #ff9a2e;animation:bpDot 1.6s ease-in-out infinite}
+@keyframes bpDot{50%{opacity:.35}}
+#bpPane{color:var(--bone)}
+#bpIn{display:flex;flex-direction:column;gap:10px;min-width:0}
+.bphd{display:flex;align-items:stretch;gap:16px;min-width:0;padding:10px 14px;position:relative;overflow:hidden;
+  background:linear-gradient(100deg,rgba(255,154,46,.16),rgba(28,14,48,.35) 55%,rgba(8,10,12,.2));border:1px solid rgba(255,190,110,.22)}
+.bphd:before{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(115deg,transparent 40%,rgba(255,210,140,.07) 48%,transparent 56%)}
+.bpse{display:flex;align-items:center;gap:12px;min-width:0;flex:0 1 auto}
+.bpset{min-width:0}
+.bpey{font-size:10px;letter-spacing:.22em;color:#ffcf8a;font-weight:700;white-space:nowrap}
+.bphd h2{font-size:26px;font-weight:900;letter-spacing:.06em;line-height:1.05;margin-top:3px;white-space:nowrap;text-shadow:0 0 18px rgba(255,160,60,.45)}
+.bphd h2 em{font-style:normal;font-size:10px;letter-spacing:.34em;color:var(--steel);margin-left:10px;font-weight:700;vertical-align:middle}
+.bpnow{flex:1;display:flex;align-items:center;gap:14px;min-width:0;justify-content:flex-end}
+.bptier{display:flex;align-items:baseline;gap:4px;white-space:nowrap}
+.bptier b{font-size:40px;font-weight:900;line-height:1;color:#ffd27a;text-shadow:0 0 16px rgba(255,170,60,.55)}
+.bptier small{font-size:12px;color:var(--steel);font-weight:700}
+.bpprog{flex:0 1 330px;min-width:0}
+.bpbar{position:relative;height:16px;background:rgba(255,255,255,.07);overflow:hidden;clip-path:polygon(6px 0,100% 0,calc(100% - 6px) 100%,0 100%)}
+.bpbar i{position:absolute;left:0;top:0;bottom:0;background:linear-gradient(90deg,#ff7a1a,#ffd27a);box-shadow:0 0 12px rgba(255,160,60,.6)}
+.bpbar span{position:absolute;inset:0;display:grid;place-items:center;font-size:10px;font-weight:800;letter-spacing:.06em;text-shadow:0 1px 2px #000;white-space:nowrap}
+.bpnext{font-size:11.5px;color:#c9d0d3;margin-top:5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bptabs{display:flex;align-items:center;gap:6px;min-width:0}
+.bptabs>button{font-family:inherit;cursor:pointer;background:rgba(255,255,255,.03);border:1px solid var(--line);color:var(--bone);padding:7px 16px;font-size:13px;font-weight:700;white-space:nowrap}
+.bptabs>button.sel{background:rgba(255,122,26,.14);border-color:rgba(255,122,26,.6);color:#fff}
+.bptabs>button em{font-style:normal;color:#ffcf8a;margin-left:4px;font-size:11.5px}
+.bpinfo{flex:1;min-width:0;font-size:11px;color:var(--steel);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-left:6px}
+.bptabs .bppaid{display:flex;align-items:center;gap:6px;border-style:dashed;border-color:rgba(190,160,255,.35);color:#cbb8ff;background:rgba(80,50,140,.12)}
+.bppaid small{font-size:10px;color:#9a8cc0;font-weight:700;letter-spacing:.1em}
+.bppaid i,.bpcard.paid i{display:inline-block;width:10px;height:12px;border:2px solid currentColor;border-radius:2px;position:relative;margin-top:3px}
+.bppaid i:before,.bpcard.paid i:before{content:"";position:absolute;left:0;top:-7px;width:6px;height:6px;border:2px solid currentColor;border-bottom:0;border-radius:5px 5px 0 0}
+.bptw{position:relative;display:flex;align-items:stretch;min-width:0}
+.bpgo{flex:0 0 26px;font-family:inherit;cursor:pointer;background:rgba(255,255,255,.04);border:1px solid var(--line);color:#ffcf8a;font-size:22px;line-height:1;padding:0}
+.bpgo:hover{background:rgba(255,122,26,.16)}
+.bptrack{flex:1;min-width:0;display:flex;gap:6px;overflow-x:auto;overflow-y:hidden;padding:0 4px 8px;scroll-snap-type:x proximity;scrollbar-width:thin;scrollbar-color:rgba(255,160,60,.5) transparent;position:relative}
+.bptrack::-webkit-scrollbar{height:6px}.bptrack::-webkit-scrollbar-thumb{background:rgba(255,160,60,.45)}
+.bprl{flex:0 0 20px;display:flex;flex-direction:column;gap:6px;padding-top:var(--lt,59px);margin:0 2px 0 4px}
+.bprl span{writing-mode:vertical-rl;font-size:10px;letter-spacing:.3em;color:#ffcf8a;font-weight:800;height:var(--fh,104px);display:flex;align-items:center;justify-content:center;
+  background:linear-gradient(180deg,rgba(255,154,46,.16),rgba(255,154,46,.04));border:1px solid rgba(255,190,110,.25)}
+.bprl span.pd{color:#a796d6;height:var(--ph,58px);background:rgba(120,90,200,.08);border:1px dashed rgba(160,130,230,.3);cursor:pointer}
+.bpcol{flex:0 0 var(--cw,96px);display:flex;flex-direction:column;gap:6px;scroll-snap-align:start;position:relative}
+.bpzn{height:30px;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:1px}
+.bpzn span{font-size:9px;color:#8f9aa0;white-space:nowrap;max-width:calc(var(--cw,96px) + 10px);overflow:hidden;text-overflow:ellipsis;letter-spacing:.02em}
+.bpcol.got .bpzn span{color:#ffd27a}
+.bplan{width:12px;height:15px;border-radius:5px 5px 4px 4px/7px 7px 4px 4px;background:#3a4246;border:1px solid #5a646a;position:relative}
+.bplan:before{content:"";position:absolute;left:3px;right:3px;top:-4px;height:3px;background:#5a646a}
+.bplan.lit{background:radial-gradient(circle at 50% 45%,#fffbe8,#ffc65a 50%,#d0560c);border-color:#ffd27a;box-shadow:0 0 10px #ff9a2e,0 0 22px rgba(255,150,40,.5)}
+.bpnum{text-align:center;font-size:12px;font-weight:900;color:#7d888e;letter-spacing:.04em;border-bottom:2px solid rgba(255,255,255,.08);padding-bottom:2px}
+.bpcol.got .bpnum{color:#ffd27a;border-color:#ff9a2e}
+.bpcol.cur .bpnum{color:#fff;border-color:#fff}
+.bpcard{position:relative;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;text-align:center;overflow:hidden;
+  border:1px solid var(--line2);background:linear-gradient(180deg,rgba(255,255,255,.05),rgba(255,255,255,.015))}
+.bpcard.free{height:var(--fh,104px);padding:6px 4px}
+.bpcard.free:hover{border-color:rgba(255,190,110,.6)}
+.bpcard.big{background:radial-gradient(110% 80% at 50% 35%,rgba(255,176,46,.22),rgba(255,255,255,.02));border-color:rgba(255,176,46,.5)}
+.bpcol.last .bpcard.free{border-color:#ffd27a;box-shadow:inset 0 0 18px rgba(255,170,60,.35),0 0 14px rgba(255,150,40,.35)}
+.bpcol.cur .bpcard.free{border-color:#fff;box-shadow:0 0 0 1px #fff,0 0 14px rgba(255,255,255,.25)}
+.bpcol.sel .bpcard.free{outline:2px solid #ffb648;outline-offset:-2px}
+.bpcol.got .bpcard.free>*:not(.bpok){opacity:.55}
+.bpok{position:absolute;left:0;right:0;bottom:0;font-size:9.5px;font-weight:800;letter-spacing:.12em;color:#141008;background:linear-gradient(90deg,#ffd27a,#ff9a2e);padding:1px 0}
+.bpcard.paid{height:var(--ph,58px);color:#7f72a8;border-style:dashed;border-color:rgba(160,130,230,.28);
+  background:repeating-linear-gradient(135deg,rgba(120,90,200,.10) 0 6px,rgba(0,0,0,0) 6px 12px)}
+.bpcard.paid small{font-size:9.5px;letter-spacing:.12em;font-weight:700}
+.bpnm{font-size:11px;font-weight:800;line-height:1.2;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bpk{font-size:9px;color:var(--tc,#9aa4a8);letter-spacing:.04em;white-space:nowrap}
+.bpamt{font-size:14px;font-weight:900;color:#ffd27a}
+.bpcoin{width:var(--z);height:var(--z);border-radius:50%;display:grid;place-items:center;
+  background:radial-gradient(circle at 35% 30%,#fff6c8,#ffcf4a 40%,#c4860e 75%,#6e4a08);box-shadow:0 0 12px rgba(255,190,60,.45),inset 0 0 0 2px rgba(110,74,8,.6)}
+.bpcoin i{width:44%;height:44%;border-radius:50%;border:2px solid rgba(110,74,8,.7)}
+.bpsk{width:100%;max-width:84px;aspect-ratio:16/10;object-fit:cover;border:1px solid rgba(255,255,255,.08)}
+.bpav{display:grid;place-items:center;height:46px}
+.bpmulti{display:grid;grid-template-columns:1fr;gap:2px;width:100%}
+.bpmulti>div{display:flex;align-items:center;gap:4px;justify-content:center;min-width:0}
+.bpmulti .bpav{height:30px}.bpmulti .bpsk{max-width:44px}.bpmulti .bpk{display:none}.bpmulti .bpnm{font-size:10px;max-width:60px}
+.bpmulti .bpcoin{--z:16px!important}.bpmulti .bpamt{font-size:11px}
+.bpdet{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:12px;min-height:30px;padding:4px 10px;border-left:2px solid #ff9a2e;background:rgba(255,255,255,.03)}
+.bpdet b{color:#ffd27a;font-size:13px}
+.bpdet em{font-style:normal;color:var(--steel);font-size:11px}
+.bpdet button{font-family:inherit;cursor:pointer;background:transparent;border:1px solid rgba(255,176,98,.55);color:#ffcf8a;padding:3px 10px;font-size:11px;margin-left:auto}
+.bpdet button+button{margin-left:0}
+.bpqs{display:grid;grid-template-columns:1fr 1fr;gap:12px;min-width:0}
+.bpqc{min-width:0;display:flex;flex-direction:column;gap:5px}
+.bpqh{display:flex;align-items:baseline;justify-content:space-between;gap:8px;border-bottom:1px solid var(--line2);padding-bottom:4px}
+.bpqh b{font-size:13px;letter-spacing:.06em}.bpqh span{font-size:10.5px;color:var(--steel);white-space:nowrap}
+.bpq{display:flex;align-items:center;gap:8px;padding:6px 8px;background:rgba(255,255,255,.03);border:1px solid var(--line);min-width:0}
+.bpq.done{border-color:rgba(255,190,110,.35);background:rgba(255,154,46,.07)}
+.bpck{flex:0 0 14px;height:14px;border:2px solid #5a646a;transform:rotate(45deg) scale(.8)}
+.bpq.done .bpck{border-color:#ffb648;background:#ffb648;box-shadow:0 0 8px #ff9a2e}
+.bpqt{flex:1;min-width:0}
+.bpqt span{display:block;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bpq.done .bpqt span{color:#c9d0d3}
+.bpqb{height:4px;background:rgba(255,255,255,.08);margin-top:4px}
+.bpqb i{display:block;height:100%;background:linear-gradient(90deg,#ff7a1a,#ffd27a)}
+.bpqn{font-size:10.5px;color:var(--steel);white-space:nowrap}
+.bpqx{font-size:12px;color:#ffd27a;white-space:nowrap;min-width:44px;text-align:right}
+.bpqnote{font-size:10.5px;color:var(--steel)}
+#bpToast{position:fixed;left:50%;bottom:15%;z-index:9460;pointer-events:none;transform:translate(-50%,8px);opacity:0;max-width:min(560px,92vw);
+  background:linear-gradient(100deg,rgba(40,22,6,.94),rgba(14,12,22,.94));border:1px solid rgba(255,190,110,.45);padding:9px 18px;
+  display:flex;flex-direction:column;align-items:center;gap:3px;text-align:center;box-shadow:0 8px 30px rgba(0,0,0,.5),0 0 24px rgba(255,150,40,.2)}
+#bpToast b{font-size:14px;letter-spacing:.1em;color:#ffd27a}
+#bpToast span{font-size:12px;color:#e6ebe9;line-height:1.5}
+#bpToast em{font-style:normal;color:#ffcf8a;font-weight:800}
+#bpToast.on{animation:bpT 4.2s ease both}
+@keyframes bpT{0%{opacity:0;transform:translate(-50%,8px)}8%,86%{opacity:1;transform:translate(-50%,0)}100%{opacity:0;transform:translate(-50%,-4px)}}
+.bpres{display:flex;align-items:center;gap:10px;margin:6px 0 2px;padding:6px 12px;border:1px solid rgba(255,190,110,.28);
+  background:linear-gradient(90deg,rgba(255,154,46,.10),rgba(255,255,255,.01));text-align:left;font-size:11.5px;min-width:0}
+.bpres .bpl{font-size:9.5px;letter-spacing:.22em;font-weight:800;color:#ffcf8a;white-space:nowrap}
+.bpres .bpg{font-size:14px;font-weight:900;color:#ffd27a;white-space:nowrap}
+.bpres .bpg small{font-size:9.5px;font-weight:700;color:#ffcf8a}
+.bpres .bpqq{font-size:10.5px;color:#c9d0d3;white-space:nowrap}
+.bpres .bprb{flex:1;min-width:50px;height:7px;background:rgba(255,255,255,.08);position:relative;overflow:hidden}
+.bpres .bprb i{position:absolute;left:0;top:0;bottom:0;background:linear-gradient(90deg,#ff7a1a,#ffd27a);transition:width 1.1s cubic-bezier(.2,.8,.2,1)}
+.bpres .bpt{white-space:nowrap;color:#c9d0d3}.bpres .bpt b{color:#ffd27a;font-size:13px}
+.bpres .bpit{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:200px;color:#ffe6b0;border:1px solid rgba(255,190,110,.35);padding:0 6px}
+.bpcol.last{flex-basis:calc(var(--cw,96px)*1.9)}
+.bpcard.fin{padding-top:14px}
+.bprib{position:absolute;left:0;right:0;top:0;font-size:9.5px;font-weight:900;letter-spacing:.3em;color:#1a0d02;background:linear-gradient(90deg,#ff9a2e,#ffe6a0,#ff9a2e);padding:1px 0}
+.bpfin{display:flex;align-items:center;gap:6px;width:100%;justify-content:center}
+.bpfa{display:flex;flex-direction:column;align-items:center;gap:2px}
+.bpfa .bpav{height:62px}.bpfa .bpk{display:none}
+.bpfin .bpmulti{width:auto;justify-items:start}
+.bpfin .bpmulti>div{justify-content:flex-start}
+.bpfin .bpmulti .bpsk{max-width:52px}
+.bpfin .bpmulti .bpnm{max-width:70px}
+.bpfin .bpmulti>div.sk{flex-direction:column;align-items:center;gap:1px}
+.bpfin .bpmulti .sk .bpsk{max-width:78px}
+.bpfin .bpmulti .sk .bpnm{max-width:84px}
+body.touch .bpcol.last{flex-basis:calc(var(--cw,68px)*1.9)}
+body.touch .bpfa .bpav{height:40px}
+body.touch .bpfa .bpav .rca{--s:36px!important}
+body.touch .bpfa .bpnm{display:block;font-size:9px}
+body.touch .bpfin .bpmulti .bpsk{max-width:40px}
+body.touch .bpfin .bpmulti .sk .bpsk{max-width:52px}
+body.touch .bpcard.fin{padding-top:12px}
+body.touch .bpfin{gap:3px}
+body.touch .bpfin .bpamt{font-size:10px}
+body.touch .bpfin .bpcoin{--z:13px!important}
+body.touch .bprib{font-size:8px}
+body.touch .bpres.in{margin:0;padding:0 0 0 10px;border:0;border-left:1px solid rgba(255,190,110,.35);background:none;flex:0 0 auto;gap:6px}
+body.touch .bpres.in .bprb,body.touch .bpres.in .bpqq,body.touch .bpres.in .bpit{display:none}
+body.touch #bpIn{gap:6px}
+body.touch .bphd{padding:6px 10px;gap:10px}
+body.touch .bphd .rca{--s:38px!important}
+body.touch .bpse{gap:8px}
+body.touch .bpey{font-size:8.5px;letter-spacing:.14em}
+body.touch .bphd h2{font-size:17px}
+body.touch .bphd h2 em{display:none}
+body.touch .bptier b{font-size:26px}
+body.touch .bptier small{font-size:10px}
+body.touch .bpnow{gap:8px}
+body.touch .bpbar{height:13px}
+body.touch .bpbar span{font-size:9px}
+body.touch .bpnext{font-size:10px;margin-top:3px}
+body.touch .bptabs>button{padding:4px 10px;font-size:11.5px;min-height:0}
+body.touch .bpinfo{display:none}
+body.touch .bptabs .bppaid{margin-left:auto}
+body.touch #bpPane{--cw:68px;--fh:80px;--ph:32px;--lt:47px}
+body.touch .bptrack{gap:4px;padding-bottom:6px}
+body.touch .bpzn{height:24px}
+body.touch .bpzn span{font-size:8px}
+body.touch .bpnum{font-size:10.5px}
+body.touch .bpcol{gap:4px}
+body.touch .bprl{flex-basis:16px;gap:4px}
+body.touch .bprl span{font-size:8.5px;letter-spacing:.1em}
+body.touch .bpav{height:32px}
+body.touch .bpav .rca{--s:30px!important}
+body.touch .bpnm{font-size:9.5px}
+body.touch .bpk{display:none}
+body.touch .bpcoin{--z:26px!important}
+body.touch .bpamt{font-size:12px}
+body.touch .bpsk{max-width:60px}
+body.touch .bpcard.paid small{display:none}
+body.touch .bpmulti .bpnm{display:none}
+body.touch .bpmulti .bpav .rca{--s:20px!important}
+body.touch .bpmulti .bpav{height:20px}
+body.touch .bpdet{font-size:10.5px;min-height:24px;padding:2px 8px;gap:6px}
+body.touch .bpdet button{padding:2px 8px;font-size:10px}
+body.touch .bpgo{flex-basis:20px;font-size:17px}
+body.touch .bpqs{grid-template-columns:1fr 1fr;gap:8px}
+body.touch .bpq{padding:4px 6px;gap:6px}
+body.touch .bpqt span{font-size:10.5px}
+body.touch .bpqn{display:none}
+body.touch .bpqx{font-size:10.5px;min-width:34px}
+body.touch .bpqh b{font-size:11.5px}
+body.touch .bpqnote{display:none}
+body.touch .bpres{margin:3px 0 0;padding:3px 10px;gap:8px;font-size:10.5px}
+body.touch .bpres .bpl{font-size:8.5px;letter-spacing:.14em}
+body.touch .bpres .bpg{font-size:12px}
+body.touch .bpres .bpit{max-width:130px}
+body.touch #bpToast{bottom:10%;padding:6px 12px}
+body.touch #bpToast b{font-size:12px}
+body.touch #bpToast span{font-size:10.5px}
+@media (max-width:980px){ body:not(.touch) .bpinfo{display:none} body:not(.touch) .bphd h2 em{display:none} }
+@media (prefers-reduced-motion:reduce){#bpChip .bpdot{animation:none}}
+`;
+
+/* =================== start-up =================== */
+try{ bpArt(); }catch(e){ console.warn('pass art',e); }      // before the level script fills Profile.catalog (DOMContentLoaded)
+try{ wrapXP(); }catch(e){ console.warn('pass xp',e); }
+function bpInit(){
+  const st=document.createElement('style'); st.id='bpStyle'; st.textContent=BP_CSS; document.head.appendChild(st);
+  try{ const P=P0(); if(P&&P.catalog){ for(const f of BP_FRAMES) P.catalog.frame[f.id]=Object.assign(P.catalog.frame[f.id]||{},{n:f.n,tier:f.tier});
+    for(const i of BP_ICONS) P.catalog.icon[i.id]=Object.assign(P.catalog.icon[i.id]||{},{n:i.n}); } }catch(e){}
+  for(const [n,f] of [['hooks',bpHooks],['menu',bpUiInit]]) try{ f(); }catch(e){ console.warn('pass '+n,e); }
+  const P=P0();
+  if(P){
+    let t=0; P.onChange(()=>{ clearTimeout(t); t=setTimeout(()=>{ try{ claim(); bpChip(); if(UI.on) bpRender(false); }catch(e){} },80); });
+    if(P.ready&&P.ready.then) P.ready.then(()=>{ try{ claim(); bpChip(); }catch(e){} });
+  }
+}
+window.RCPass={table:T, pic:skinPic, season:curSeason, settled, buf:BUF, seasonAt, quests:questsNow, daily:dailyQ, weekly:weeklyQ, tierOf, claim, bump, state:()=>pst(),
+  open:()=>selectPane('pass'), log:LOG, gains:GAINS, done:DONE, jDay, jWeek,
+  /** tests only: shift the clock by ms (the season and the quests follow it) */
+  _clock:ms=>{ CLOCK=+ms||0; try{ claim(); bpChip(); if(UI.on) bpRender(true); }catch(e){} return curSeason(); }};
+if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',()=>{ try{ bpInit(); }catch(e){ console.warn('pass',e); } });
+else try{ bpInit(); }catch(e){ console.warn('pass',e); }
 })();
 
 </script>
@@ -5267,6 +6151,7 @@ const Audio3D = (()=>{
       else if(b==='bolt'){ noise(0.18,0.22*g,pan,6000,900,1.4,'bandpass'); tone(80,0.25,0.07*g,pan,'square',45); }
       else if(b==='void'){ tone(320,0.45,0.06*g,pan,'sine',55); noise(0.2,0.08*g,pan,1800,300,3,'bandpass'); }
       else if(b==='lantern'||b==='tomo'){ tone(523,0.7,0.035*g,pan,'sine'); tone(784,0.6,0.028*g,pan,'sine'); tone(1046,0.5,0.022*g,pan,'sine'); if(b==='tomo') tone(1318,0.8,0.018*g,pan,'sine'); }
+      else if(b==='rekindle'){ noise(0.05,0.05*g,pan,3800,2400,2,'bandpass'); tone(392,0.9,0.03*g,pan,'sine'); tone(587,0.8,0.026*g,pan,'sine'); tone(784,0.7,0.02*g,pan,'triangle'); }
       else if(b==='wisp'){ tone(440,0.5,0.035*g,pan,'sine',880); tone(660,0.4,0.02*g,pan,'triangle',990); }
       else if(b==='aurora'){ tone(660,0.6,0.03*g,pan,'sine',700); tone(990,0.6,0.02*g,pan,'sine',1050); }
       else tone(1200,0.15,0.03*g,pan,'sine');
@@ -19598,8 +20483,8 @@ function mapNullKernel(){
   //            ways in from the middle (five of them a single doorway), three rooms with a front door, a back door and waist-high cover
   //            at the back. Its boot bay is a room in the middle of it with three doorways. Walls: [x,z,w,d]; pillars where walls end ----------
   { const H=5, PH=5.3, G=M.nkGlowR;
-    const MW=[[8.8,-30.9,1,1.8],[8.8,-24.6,1,6],[8.8,24.6,1,6],[8.8,30.9,1,1.8],[13.6,-18.6,1,6],[13.6,-12,1,2.4],[13.6,-7.8,1,1.2],[13.6,7.8,1,1.2],[13.6,12,1,2.4],[13.6,18.6,1,6],[18.4,-24,1,4.8],[18.4,24.6,1,6],[18.4,30.9,1,1.8],[23.2,-29.1,1,5.4],[23.2,-2.4,1,38.4],[28,-19.2,1,4.8],[28,24.3,1,15],[32.8,-26.7,1,10.2],[32.8,-9,1,15.6],[32.8,9,1,15.6],[32.8,29.1,1,5.4],[37.6,17.4,1,1.2],[37.6,23.4,1,6],[42.4,-30.9,1,1.8],[42.4,-22.2,1,10.8],[11.2,-26.4,4.8,1],[25.6,-26.4,4.8,1],[16,-21.6,4.8,1],[30.4,-21.6,4.8,1],[42.7,-21.6,10.2,1],[11.2,-16.8,4.8,1],[20.8,-16.8,4.8,1],[32.8,-16.8,9.6,1],[16,-12,4.8,1],[25.6,-12,4.8,1],[37.6,-12,9.6,1],[20.8,-7.2,4.8,1],[33.4,-7.2,10.8,1],[44.5,-7.2,6.6,1],[16,-2.4,4.8,1],[25.6,-2.4,4.8,1],[25.6,2.4,14.4,1],[16,7.2,4.8,1],[25.6,7.2,4.8,1],[35.8,7.2,6,1],[44.5,7.2,6.6,1],[20.8,12,4.8,1],[37.6,12,9.6,1],[11.2,16.8,4.8,1],[20.8,16.8,4.8,1],[30.4,16.8,4.8,1],[40,16.8,4.8,1],[18.4,21.6,9.6,1],[30.4,21.6,4.8,1],[37.6,26.4,9.6,1],[14.1,-6.1,0.6,2.2],[14.1,6.1,0.6,2.2]];
-    const MP=[[8.8,-30],[8.8,-27.6],[8.8,-26.4],[8.8,-21.6],[8.8,-16.8],[8.8,16.8],[8.8,21.6],[8.8,27.6],[8.8,30],[13.6,-26.4],[13.6,-21.6],[13.6,-16.8],[13.6,-15.6],[13.6,-13.2],[13.6,-12],[13.6,-10.8],[13.6,-8.4],[13.6,-7.2],[13.6,-2.4],[13.6,7.2],[13.6,8.4],[13.6,10.8],[13.6,13.2],[13.6,15.6],[13.6,16.8],[13.6,21.6],[18.4,-26.4],[18.4,-21.6],[18.4,-16.8],[18.4,-12],[18.4,-7.2],[18.4,-2.4],[18.4,2.4],[18.4,7.2],[18.4,12],[18.4,16.8],[18.4,21.6],[18.4,27.6],[18.4,30],[23.2,-26.4],[23.2,-21.6],[23.2,-16.8],[23.2,-12],[23.2,-7.2],[23.2,-2.4],[23.2,7.2],[23.2,12],[23.2,16.8],[23.2,21.6],[28,-26.4],[28,-21.6],[28,-16.8],[28,-12],[28,-7.2],[28,-2.4],[28,7.2],[28,16.8],[28,21.6],[32.8,-21.6],[32.8,-16.8],[32.8,-12],[32.8,-1.2],[32.8,1.2],[32.8,2.4],[32.8,7.2],[32.8,12],[32.8,16.8],[32.8,21.6],[32.8,26.4],[37.6,-21.6],[37.6,-16.8],[37.6,16.8],[37.6,18],[37.6,20.4],[37.6,26.4],[38.8,-7.2],[38.8,7.2],[41.2,-7.2],[41.2,7.2],[42.4,-30],[42.4,-27.6],[42.4,-16.8],[42.4,-12],[42.4,12],[42.4,16.8],[42.4,26.4]];
+    const MW=[[8.8,-30.9,1,1.8],[8.8,-24.6,1,6],[8.8,24.6,1,6],[8.8,30.9,1,1.8],[13.6,-18.6,1,6],[13.6,-12,1,2.4],[13.6,-7.8,1,1.2],[13.6,7.8,1,1.2],[13.6,12,1,2.4],[13.6,18.6,1,6],[18.4,-24,1,4.8],[18.4,24.6,1,6],[18.4,30.9,1,1.8],[23.2,-29.1,1,5.4],[23.2,-2.4,1,38.4],[28,-19.2,1,4.8],[28,24.3,1,15],[32.8,-26.7,1,10.2],[32.8,-9,1,15.6],[32.8,9,1,15.6],[32.8,29.1,1,5.4],[37.6,0.6,1,6],[37.6,6.6,1,1.2],[37.6,17.4,1,1.2],[37.6,23.4,1,6],[42.4,-30.9,1,1.8],[42.4,-22.2,1,10.8],[11.2,-26.4,4.8,1],[25.6,-26.4,4.8,1],[16,-21.6,4.8,1],[30.4,-21.6,4.8,1],[42.7,-21.6,10.2,1],[11.2,-16.8,4.8,1],[20.8,-16.8,4.8,1],[32.8,-16.8,9.6,1],[16,-12,4.8,1],[25.6,-12,4.8,1],[37.6,-12,9.6,1],[20.8,-7.2,4.8,1],[33.4,-7.2,10.8,1],[44.5,-7.2,6.6,1],[16,-2.4,4.8,1],[25.6,-2.4,4.8,1],[35.2,-2.4,4.8,1],[25.6,2.4,14.4,1],[16,7.2,4.8,1],[25.6,7.2,4.8,1],[35.8,7.2,6,1],[44.5,7.2,6.6,1],[20.8,12,4.8,1],[37.6,12,9.6,1],[11.2,16.8,4.8,1],[20.8,16.8,4.8,1],[30.4,16.8,4.8,1],[40,16.8,4.8,1],[18.4,21.6,9.6,1],[30.4,21.6,4.8,1],[37.6,26.4,9.6,1],[14.1,-6.1,0.6,2.2],[14.1,6.1,0.6,2.2]];
+    const MP=[[8.8,-30],[8.8,-27.6],[8.8,-26.4],[8.8,-21.6],[8.8,-16.8],[8.8,16.8],[8.8,21.6],[8.8,27.6],[8.8,30],[13.6,-26.4],[13.6,-21.6],[13.6,-16.8],[13.6,-15.6],[13.6,-13.2],[13.6,-12],[13.6,-10.8],[13.6,-8.4],[13.6,-7.2],[13.6,-2.4],[13.6,7.2],[13.6,8.4],[13.6,10.8],[13.6,13.2],[13.6,15.6],[13.6,16.8],[13.6,21.6],[18.4,-26.4],[18.4,-21.6],[18.4,-16.8],[18.4,-12],[18.4,-7.2],[18.4,-2.4],[18.4,2.4],[18.4,7.2],[18.4,12],[18.4,16.8],[18.4,21.6],[18.4,27.6],[18.4,30],[23.2,-26.4],[23.2,-21.6],[23.2,-16.8],[23.2,-12],[23.2,-7.2],[23.2,-2.4],[23.2,7.2],[23.2,12],[23.2,16.8],[23.2,21.6],[28,-26.4],[28,-21.6],[28,-16.8],[28,-12],[28,-7.2],[28,-2.4],[28,7.2],[28,16.8],[28,21.6],[32.8,-21.6],[32.8,-16.8],[32.8,-12],[32.8,-2.4],[32.8,-1.2],[32.8,1.2],[32.8,2.4],[32.8,7.2],[32.8,12],[32.8,16.8],[32.8,21.6],[32.8,26.4],[37.6,-21.6],[37.6,-16.8],[37.6,-2.4],[37.6,3.6],[37.6,6],[37.6,7.2],[37.6,16.8],[37.6,18],[37.6,20.4],[37.6,26.4],[38.8,-7.2],[38.8,7.2],[41.2,-7.2],[41.2,7.2],[42.4,-30],[42.4,-27.6],[42.4,-16.8],[42.4,-12],[42.4,12],[42.4,16.8],[42.4,26.4]];
     for(const [x,z,w,d] of MW){ box(x,0,z,w,H,d,M.nkWall,true,0); const lx=w>d;
       pushBox(G,x,H+0.004,z,lx?w:0.1,0.008,lx?0.1:d,0,0,0,false);
       for(const sd of [-1,1]) pushBox(M.nkGlowGrid,x+(lx?0:sd*(w/2+0.012)),3.6,z+(lx?sd*(d/2+0.012):0),lx?w:0.02,0.06,lx?0.02:d,0,0,0,false); }
@@ -39374,7 +40259,7 @@ if(document.readyState==='loading') document.addEventListener('DOMContentLoaded'
 /* =====================================================================
    SKINS — weapon and operator finishes. Everything is drawn in code (shaders + one canvas texture); no image files.
    window.SKINS[id] = {id, name, kind:'weapon'|'char'|'all', w:'ar'|'smg'|'dmr'|'*' (weapon only), tier 0..3 (並 上 極 伝),
-                       series, pat, c:[c1,c2,c3], ... , src:{t:'shop'|'level'|'story'|'ach', ...}}
+                       series, pat, c:[c1,c2,c3], ... , src:{t:'shop'|'level'|'story'|'ach'|'pass', ...}}
    Owned:   Profile.data.inv.skin[id] = time it was got
    Worn:    Profile.data.equip.char = id,  Profile.data.equip.weapon[<weapon key>] = id   ('' / missing = the standard look)
    A skin only changes colours, finish, light and small effects: never the shape, the hit boxes, the team colour of the
@@ -39388,11 +40273,11 @@ const SKIN_TIERS=[
 ];
 const SKIN_SERIES={
   base:'基本', ruin:'廃墟の街', wagara:'和柄', lantern:'灯籠街', abyss:'深海', polar:'極地', orbit:'宇宙', dream:'夢見',
-  neon:'ネオン', craft:'金属工芸', crystal:'結晶', flame:'炎', thunder:'雷', null:'虚無', path:'灯の道'
+  neon:'ネオン', craft:'金属工芸', crystal:'結晶', flame:'炎', thunder:'雷', null:'虚無', path:'灯の道', rekindle:'再点灯'
 };
 /* the shader patterns (index = SK_PAT in the shader) */
 const SKIN_PATS=['solid','camo','stripe','hex','seigaiha','asanoha','sakura','scale','lantern','lacquer','caustic','aurora','galaxy','dream',
-  'neon','circuit','damascus','carbon','filigree','kintsugi','crystal','flame','lightning','void','ruin','topo','panel','ember','firefly','grad'];
+  'neon','circuit','damascus','carbon','filigree','kintsugi','crystal','flame','lightning','void','ruin','topo','panel','ember','firefly','grad','rekindle'];
 /* the weapons a skin can go on (the keys of WEAPONS) */
 const SKIN_WKEYS=['ar','smg','dmr'];
 
@@ -39521,6 +40406,16 @@ S('lv85','篝火の陣','char',3,'path','flame',[0x2f2725,0xff5d1c,0xffd24c],{gi
 S('lv90','陽炎','*',3,'path','dream',[0xd9b66d,0x2c2620,0xfff0c8],{v:1,g:0xffd27a,gi:0.55,sp:1,m:[0.75,0.25,0.85,0.3],e:[0.8,2],fx:{k:'swap',s:'ember'},src:LV(90)},'熱で揺らぐ金色。持ち替えるたび、陽炎が立つ。');
 S('lv95','灯守','char',3,'path','ember',[0x2c3542,0xff7b2b,0xe8c16b],{gi:0.8,sp:1,e:[1,2],fx:{k:'kill',s:'tomo'},src:LV(95)},'灯を守る者。装甲の奥で熾が脈打つ。');
 S('lv100','灯火','all',3,'path','ember',[0x2b221d,0xff8b2b,0xf3d07b],{cc:[0xe6dccb,0xff8b2b,0xf3d07b],v:1,gi:1,sp:1,e:[1,3],fx:{k:['kill','reload','swap'],s:'tomo'},src:LV(100)},'灯の道の果て。消えない灯を、装備にも、すべての武器にも。撃破・装填・持ち替えのすべてに灯がともる。');
+/* ---------------- battle pass, season 1 「再点灯」 (REKINDLE): never in the shop; the pass hands them out ---------------- */
+const BP1={t:'pass',s:1};
+S('bp1_01','点灯夫','char',3,'rekindle','rekindle',[0x353d24,0xc8964a,0xffc35a],{v:2,g:0xffcf6e,gi:0.9,sp:1,m:[0.08,0.78,0.85,0.3],e:[1,3],fx:{k:'kill',s:'rekindle'},src:BP1},
+  '消えた街灯を一本ずつ灯して回る者の外套。真鍮の筋に沿って、灯が下から順にともる。倒した場所には街灯がひとつ立つ。');
+S('bp1_02','回収班','char',2,'rekindle','topo',[0x323c46,0x23282d,0xf0a33c],{sc:2.2,g:0xffb24a,gi:0.5,sp:1,m:[0.06,0.7,0.8,0.32],e:[1,2],src:BP1},
+  '区画をひとつずつ巡る回収班の作業着。区画の地図を刷り込み、灯油のボンベを背負って歩く。');
+S('bp1_03','街灯り','ar',3,'rekindle','rekindle',[0x1c2232,0x14161b,0xffc25e],{g:0xffd27a,gi:0.9,sp:1,m:[0.3,0.5,0.85,0.3],e:[0.8,3],fx:{k:['kill','reload'],s:'rekindle'},src:BP1},
+  '夜の街並みを刷った銃。窓の灯がひとつずつ戻ってくる。倒した場所には街灯が立ち、弾を込めると銃身に灯が走る。');
+S('bp1_04','火種','*',2,'rekindle','rekindle',[0x5f8c84,0x6b4a2a,0xffcf86],{v:1,g:0xffa246,gi:0.7,sp:1,m:[0.0,0.3,0.85,0.32],e:[0.8,2],src:BP1},
+  '古い街灯の青いガラス。奥に残った芯が、ゆっくり温まって灯り、また冷めていく。');
 
 const SKINS={};
 SKIN_LIST.forEach(s=>{ s.patN=SKIN_PATS.indexOf(s.pat); SKINS[s.id]=s; });
@@ -39775,6 +40670,50 @@ void skPat(vec2 uv, float role, float ed, inout vec3 col, inout float mt, inout 
   if(v>.5){ vec3 mid=mix(skC1,skC3,.5)*vec3(1.2,.75,1.25); col=m<.5?mix(skC1,mid,m*2.):mix(mid,skC3,m*2.-1.); }
   else col=mix(skC1,skC3,m);
   col*=.88+.24*skN(vec2(uv.x*2.,uv.y*60.));
+#elif SK_PAT==30
+  /* rekindle (battle pass S1): the lights come back. One slow cycle: everything goes dark for a moment, then the lights
+     return one by one. v0 night windows of a street, v1 lamp filaments warming up, v2 the lamplighter's coat (brass lines, lamps lit in turn up each line) */
+  float cyc=fract(t*.045+.35);
+  float back=1.-smoothstep(.955,.985,cyc);
+  if(v<.5){
+    vec2 q=uv*vec2(2.7,3.6); vec2 ci=floor(q), cf=fract(q);
+    float hx=skH(ci), turn=.06+.82*(.5*hx+.5*fract(ci.x*.137+ci.y*.071));
+    float on=max(smoothstep(turn,turn+.025,cyc)*back, step(.9,skH(ci+3.))*.85);
+    on*=1.-.35*step(.94,skH(ci+8.))*(.5+.5*sin(t*9.+hx*40.));
+    float wn=(1.-skStep(.26,abs(cf.x-.5)))*(1.-skStep(.27,abs(cf.y-.56)));
+    float mull=skLine(abs(cf.x-.5),.012)*wn;
+    float ledge=skLine(cf.y,.035);
+    vec3 fac=B*(.8+.22*skF(uv*3.))*(1.-.18*step(.5,skH(vec2(ci.x,0.))));
+    fac=mix(fac,skC2*1.25,ledge*.8);
+    vec3 warm=mix(skC3,skGl,skH(ci+5.))*(.75+.2*cf.y);
+    vec3 glass=B*.32+vec3(.02,.025,.035);
+    col=mix(fac,mix(glass,warm,on),wn*(1.-mull)); col=mix(col,skC2,mull);
+    mt=mix(mt,.25,wn); rf=mix(.7,.18+.5*on,wn);
+    ge=skC3*gi*wn*(1.-mull)*on*.7;
+  } else if(v<1.5){
+    // frosted lamp glass with a coiled filament inside: it warms up, glows through the glass, cools again
+    vec2 q=uv*vec2(1.,2.6); float row=floor(q.y);
+    float y0=fract(q.y)-.5, ph=q.x*30.+row*2.1;
+    float d=abs(y0-.12*sin(ph)), d2=abs(y0+.12*sin(ph));          // a helix: the near side of the coil and, dimmer, the far side
+    float coil=max(skLine(d,.04),skLine(d2,.028)*.5), halo=exp(-y0*y0*18.);
+    float heat=.5+.5*sin(t*.9+row*1.9+q.x*.45); heat=heat*heat*back+(1.-back)*.05;
+    col=B*(.86+.14*skF(uv*3.)); col*=1.-.3*skLine(abs(fract(q.y+.5)-.5),.04);
+    col=mix(col,col*.6+skC3*.55,halo*heat); rf=.3; mt=.0;
+    vec3 hot=mix(skC2*.8,skC3*1.2,heat);
+    col=mix(col,hot*(.6+.6*heat),coil); mt=mix(mt,.5,coil); rf=mix(rf,.3,coil);
+    ge=gi*(skGl*coil*heat*1.5+skGl*halo*heat*.3);
+  } else {
+    col=B*(.88+.1*skN(uv*vec2(38.,38.))+.05*sin((uv.x+uv.y)*70.));
+    float px=uv.x*1.3, py=uv.y*1.6; float cx=floor(px), fx=fract(px)-.5, ky=floor(py), fy=fract(py)-.5;
+    float ln=skLine(abs(fx),.014);
+    col=mix(col,skC2*1.15,ln); mt=mix(mt,.85,ln); rf=mix(rf,.35,ln);
+    float turn=fract(ky*.11+skH(vec2(cx,4.))*.6)*.85+.05;
+    float on=smoothstep(turn,turn+.03,cyc)*back;
+    float d=length(vec2(fx,fy*1.3));
+    float lamp=skLine(d,.1), hal=exp(-d*d*22.);
+    col=mix(col,mix(skC2*.45,skC3,on),lamp); col+=skC3*hal*on*.18; rf=mix(rf,.25,lamp);
+    ge=skGl*gi*(lamp*on*1.6+hal*on*.4);
+  }
 #endif
 }
 
@@ -40010,7 +40949,8 @@ const SK_KITS={
   ch_navigator:'visor chest emblem tanks antenna paul', ch_ghost:'visor band emblem antenna shin belt',
   ch_raimei:'crest paul antenna emblem shin waistB', ch_void:'visor mask chest emblem waistB paul',
   lv65:'lantern paul crest emblem waistF', lv75:'chest emblem paul scarf waistS crest', lv85:'paul waistF waistS crest belt emblem',
-  lv95:'visor chest lantern paul shin emblem', lv100:'visor crest paul chest emblem lantern waistF waistS shin scarf'
+  lv95:'visor chest lantern paul shin emblem', lv100:'visor crest paul chest emblem lantern waistF waistS shin scarf',
+  bp1_01:'band lantern scarf tail waistF waistB belt shin', bp1_02:'visor tanks belt shin antH waistS'
 };
 function skKitClear(model){
   if(!model.__skKit) return;
@@ -40151,6 +41091,14 @@ function skBurst(F,st,p,sk,sc){
     for(let i=0;i<(st==='tomo'?8:6);i++) F.add(at(skRr(-.3,.3),skRr(-.2,.3),skRr(-.3,.3)),{v:V(skRr(-.15,.15),skRr(.45,.8),skRr(-.15,.15)),drag:.2,life:skRr(1.4,2),s0:skRr(.16,.24)*sc,s1:.1*sc,c:i%2?c3:gl,a:.75,sw:.35*sc,tw:5});
     for(let i=0;i<14;i++) F.add(at(skRr(-.2,.2),skRr(-.3,.2),skRr(-.2,.2)),{v:V(skRr(-1,1),skRr(.8,2),skRr(-1,1)),g:-.5*sc,drag:1.6,life:skRr(.6,1),s0:.05*sc,c:c2});
     if(st==='tomo'){ const ax=at(0,0,0); for(let i=0;i<18;i++){ const a=i/18*6.28; F.add(at(Math.cos(a)*.55,-.6+i*.02,Math.sin(a)*.55),{v:V(0,.9,0),ax,spin:3.2,drag:.3,life:1.3,s0:.09*sc,s1:.03*sc,c:i%2?c3:W,a:.9,del:i*.015}); } }
+  } else if(st==='rekindle'){
+    // a street lamp comes on where the body fell: the post rises from the ground, the lamp lights, a few sparks fall
+    const top=.75;
+    for(let i=0;i<16;i++) F.add(at(0,-1.15+i*(top+1.15)/15,0),{life:1.5-i*.03,s0:.045*sc,s1:.03*sc,c:c2,a:.55,del:i*.022});
+    F.add(at(0,top+.05,0),{life:1.7,s0:.42*sc,s1:.28*sc,c:gl,a:.8,del:.36,tw:6});
+    F.add(at(0,top+.05,0),{life:1.5,s0:.12*sc,s1:.1*sc,c:W,a:.95,del:.36});
+    for(let i=0;i<12;i++) F.add(at(skRr(-.06,.06),top,skRr(-.06,.06)),{v:V(skRr(-.5,.5),skRr(.2,.9),skRr(-.5,.5)),g:-2.2*sc,drag:.9,life:skRr(.6,1),s0:.035*sc,c:i%2?c3:gl,del:.4+skRr(0,.1)});
+    for(let i=0;i<6;i++) F.add(at(skRr(-.35,.35),skRr(-.4,.3),skRr(-.35,.35)),{v:V(skRr(-.1,.1),skRr(.35,.6),skRr(-.1,.1)),life:skRr(1.4,2),s0:.07*sc,s1:.02*sc,c:c3,a:.7,sw:.4*sc,tw:7,del:.5});
   } else if(st==='wisp'){
     for(let i=0;i<18;i++) F.add(at(skRr(-.25,.25),skRr(-.3,.2),skRr(-.25,.25)),{v:V(skRr(-.3,.3),skRr(1,2),skRr(-.3,.3)),drag:.8,life:skRr(.7,1.1),s0:skRr(.12,.2)*sc,s1:.02*sc,c:i%2?c2:c3,sw:1.6*sc,a:.8});
   } else if(st==='aurora'){
@@ -40329,6 +41277,8 @@ function skSrcText(s){
   if(t==='ach'){ const P=skProf(), now=P&&P.data&&P.data.stats?(+P.data.stats[s.src.k]||0):0;
     const what=s.src.k==='uraWins'?'裏バトル（Ω-NULL）に '+s.src.n+' 回勝つ':s.src.k==='kills'?'撃破 累計 '+s.src.n:s.src.k==='wins'?'勝利 累計 '+s.src.n:s.src.k+' '+s.src.n;
     return '実績：'+what+'（いま '+Math.min(now,s.src.n).toLocaleString()+'）'; }
+  if(t==='pass') return s.src.txt||('バトルパス シーズン'+(s.src.s||1));
+  if(t!=='shop') return s.src.txt||'限定';
   return skInShop(s.id)?'ショップ（いま並んでいます）':'ショップ（日替わり・週替わりで並びます）';
 }
 function skToast(s){
@@ -40582,6 +41532,8 @@ function skStartView(){
   const rim=new THREE.DirectionalLight(0x9fc0ff,0.7); rim.position.set(3,1.5,-3); sc.add(rim);
   const cam=new THREE.PerspectiveCamera(30,1,0.05,50);
   SKUI.r=r; SKUI.scene=sc; SKUI.cam=cam; SKUI.models={}; SKUI.fx=new SkParts(260,false); sc.add(SKUI.fx.pts);
+  // the preview canvas is see-through: add light to the colour only and leave its alpha alone (else every glow shows as a dark square)
+  { const fm=SKUI.fx.m; fm.blending=THREE.CustomBlending; fm.blendEquation=fm.blendEquationAlpha=THREE.AddEquation; fm.blendSrc=fm.blendDst=THREE.OneFactor; fm.blendSrcAlpha=THREE.ZeroFactor; fm.blendDstAlpha=THREE.OneFactor; }
   requestAnimationFrame(skViewLoop);
 }
 function skStopView(){
@@ -40666,6 +41618,42 @@ function skViewLoop(now){
    comes from Math.random too: make the skin objects draw from the skins' own generator so a skin never shifts the match's dice */
 const skNR=f=>function(){ const mr=Math.random; Math.random=skR; try{ return f.apply(this,arguments); } finally{ Math.random=mr; } };
 skScrollTex=skNR(skScrollTex); skEnv=skNR(skEnv); skMat=skNR(skMat); skWorldFx=skNR(skWorldFx); skVmFx=skNR(skVmFx);
+/* ---------------- adding a skin from outside (the battle pass of later seasons, events) ----------------
+   SKINS.register(def) / SkinShop.register(def). def = {
+     id:'bp2_01' (a-z 0-9 _), name, kind:'char' | 'all' (body and every weapon) | 'ar'|'smg'|'dmr' | '*' (every weapon),
+     tier:0..3, series:'rekindle' (or a new key with seriesName:'…'), pat: one of SkinShop.pats, c:[main, metal, accent] (0xRRGGBB),
+     g, gi, sp, v, sc, m, e, fx, gv, cc  (as in S() above),  d: the description,
+     src: where it comes from, e.g. {t:'pass', s:2} → 「バトルパス シーズン2」 ({txt:'…'} to write it yourself). Default {t:'pass', s:1}.
+       Only src.t==='shop' ever goes on sale; anything else never shows in the shop.
+     kit: (operator skins) the small pieces on the body, e.g. 'visor chest belt shin' — the names of SkinShop.kitParts }
+   Returns the skin (the same object if the id is already there, unchanged), or null when def is not usable (a warning says why).
+   Only looks and names: a registered skin cannot change the shape, the hit boxes or the numbers of a weapon. */
+function skRegister(def){
+  const bad=w=>{ console.warn('skins: register: '+w); return null; };
+  if(!def||typeof def!=='object') return bad('no definition');
+  const id=String(def.id||''); if(!/^[a-z0-9_]{2,40}$/.test(id)) return bad('id "'+id+'"');
+  if(SKINS[id]) return SKINS[id];
+  const kw=def.kind==='char'||def.kind==='all'||def.kind==='*'||SKIN_WKEYS.includes(def.kind)?def.kind:null; if(!kw) return bad(id+': kind "'+def.kind+'"');
+  const tier=def.tier|0; if(!(tier>=0&&tier<=3)) return bad(id+': tier');
+  const pat=SKIN_PATS.includes(def.pat)?def.pat:null; if(!pat) return bad(id+': pattern "'+def.pat+'"');
+  const c=Array.isArray(def.c)&&def.c.length===3&&def.c.every(x=>Number.isFinite(x)&&x>=0&&x<=0xffffff)?def.c.slice():null; if(!c) return bad(id+': colours');
+  const name=String(def.name||id).slice(0,40);
+  let series=String(def.series||'rekindle'); if(!SKIN_SERIES[series]) SKIN_SERIES[series]=String(def.seriesName||series).slice(0,20);
+  const o={}; for(const k of ['g','gi','sp','v','sc','m','e','fx','gv','cc']) if(def[k]!=null) o[k]=def[k];
+  const nums=(x,n)=>Array.isArray(x)&&x.length===n&&x.every(Number.isFinite);
+  if(o.m&&!nums(o.m,4)) delete o.m; if(o.e&&!nums(o.e,2)) delete o.e; if(o.cc&&!nums(o.cc,3)) delete o.cc;
+  for(const k of ['g','gi','sp','v','sc','gv']) if(k in o&&!Number.isFinite(o[k])) delete o[k];
+  o.src=def.src&&typeof def.src==='object'&&def.src.t?Object.assign({},def.src):{t:'pass',s:1};
+  if(o.fx&&!['kill','reload','swap'].some(k=>skHas({fx:o.fx},k))) delete o.fx;
+  S(id,name,kw,tier,series,pat,c,o,String(def.d||'').slice(0,200));
+  const s=SKIN_LIST[SKIN_LIST.length-1]; s.patN=SKIN_PATS.indexOf(s.pat); SKINS[id]=s;
+  if(def.kit&&(kw==='char'||kw==='all')) SK_KITS[id]=String(def.kit).split(/\s+/).filter(k=>SK_KITP[k]).join(' ');
+  try{ const P=skProf(); if(P&&P.catalog){ P.catalog.skin=P.catalog.skin||{}; P.catalog.skin[id]=Object.assign(P.catalog.skin[id]||{},{n:s.name,tier:s.tier}); } }catch(e){}
+  try{ if(SKUI.on) skRender(); }catch(e){}
+  try{ skAuto(); }catch(e){}
+  return s;
+}
+Object.defineProperty(SKINS,'register',{value:skRegister,enumerable:false});
 /* names for the account side (level-up list, rank-up card) */
 try{ const P=skProf(); if(P&&P.catalog){ P.catalog.skin=P.catalog.skin||{}; for(const sk of SKIN_LIST) P.catalog.skin[sk.id]=Object.assign(P.catalog.skin[sk.id]||{},{n:sk.name,tier:sk.tier}); } }catch(e){}
 try{ skHooks(); }catch(e){ console.warn('skins: hooks',e); }
@@ -40673,6 +41661,7 @@ try{ skUiInit(); }catch(e){ console.warn('skins: menu',e); }
 requestAnimationFrame(skTick);
 try{ const P=skProf(); if(P&&P.ready&&P.ready.then) P.ready.then(()=>{ try{ skAuto(); }catch(e){} }); }catch(e){}
 window.SkinShop._ui=SKUI;
+window.SkinShop.register=skRegister; window.SkinShop.pats=SKIN_PATS.slice(); window.SkinShop.kitParts=Object.keys(SK_KITP);
 window.SkinShop._fx={kill:skOnKill,vm:skOnVm};
 
 })();
