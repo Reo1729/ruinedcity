@@ -183,6 +183,17 @@ body.specdark #specdark{opacity:.8}
 /* squad list */
 #squad{position:absolute;left:22px;top:282px;display:flex;flex-direction:column;gap:5px}
 @media(max-height:640px){#minimap{display:none}#squad{top:92px}}
+/* PC, any window (not only fullscreen): the corner plates, the scores, the banners and the result / pause cards shrink
+   together with the window (--pcz from pcFit: 1 at 1000x720 and up, less below), so nothing runs off an edge or into its
+   neighbour and the layout stays the one made for 1280x720. The minimap stays on short windows (it used to be dropped). */
+body:not(.touch) :is(#topbar,#compass,#cneedle,#minimap,#squad,#enemyct,#feed,#notice,#comms,#vitals,#ammo,#range,#spec,#introCap,#banner,
+  #brtop,#brmm,#brvit,#brinv,#brslots,#brpick,#bruse,#brglide,#brspec,#brmates){zoom:var(--pcz,1)}
+body:not(.touch) :is(#endcard,#pausescr,#brend) .card, body:not(.touch) .sbwrap{zoom:var(--pcz,1);max-height:calc(100vh / var(--pcz,1) - 16px);overflow-y:auto}
+body:not(.touch) #endcard #ecBoard{max-height:max(140px,calc(100vh / var(--pcz,1) - 310px))}
+@media(max-height:640px){body:not(.touch) #minimap{display:block}body:not(.touch) #squad{top:282px}}
+body.touch #pcFsRow{display:none}
+/* a long zone name broke "TAC MAP" onto two lines and the taller minimap ran into the squad list: the name gets the "…" instead */
+#minimap .mmlbl>span:first-child{white-space:nowrap;flex:none} #minimap .mmlbl #mmZone{min-width:0}
 .sqrow{display:flex;align-items:center;gap:8px;background:var(--panel);padding:6px 10px;border-left:3px solid var(--ally);width:200px;
   clip-path:polygon(0 0,100% 0,100% calc(100% - 7px),calc(100% - 7px) 100%,0 100%)}
 .sqrow.dead{opacity:.32;border-left-color:#555}
@@ -1660,6 +1671,12 @@ window.addEventListener('error', function(ev){
     <div id="qualNote" style="display:none;font-size:11px;color:var(--signal);margin-top:8px">
       アンチエイリアスの変更はページ再読み込み後に反映されます（設定は保存済み）
     </div></div>
+  <div class="setrow" id="pcFsRow"><label>全画面</label>
+    <div class="row" id="pcFsSel" style="margin-top:6px">
+      <div class="chip sel" data-fs="0">オフ</div>
+      <div class="chip" data-fs="1">オン</div>
+    </div>
+    <div style="font-size:11px;color:var(--steel);margin-top:8px;line-height:1.6">オンにすると試合中は全画面になります（Esc で解除）。オフでもウィンドウの大きさに合わせて表示が変わります</div></div>
   <div class="setrow"><label>しゃがみ</label>
     <div class="row" id="crouchSel" style="margin-top:6px">
       <div class="chip" data-crouch="0">Ctrl / C キー</div>
@@ -2893,7 +2910,14 @@ const camera = new THREE.PerspectiveCamera(75, VW()/VH(), 0.05, 600);
 const gunCam = new THREE.PerspectiveCamera(58, VW()/VH(), 0.01, 12); // viewmodel layer
 const gunScene = new THREE.Scene();
 
+/** PC: how much the HUD and the cards shrink to fit this window (see the --pcz rules); phones lay out on their own */
+function pcFit(){
+  const W=innerWidth||1280, H=innerHeight||720, z=clamp(Math.min(H/720,W/1000),0.55,1);
+  try{ document.documentElement.style.setProperty('--pcz',z.toFixed(3)); }catch(e){}
+}
+pcFit();
 addEventListener('resize',()=>{
+  pcFit();
   viewMeasure();
   camera.aspect = gunCam.aspect = VW()/VH();
   camera.updateProjectionMatrix(); gunCam.updateProjectionMatrix();
@@ -23333,18 +23357,27 @@ let pointerLocked=false;
 let adsHeld=false;      // true while right-mouse is physically held
 const cv = renderer.domElement;
 
-/* Fullscreen + Keyboard Lock API: while playing, the browser hands Ctrl+W /
-   Ctrl+T over to the game instead of closing the tab (Chrome / Edge). */
+/* 全画面 (PC): off by default. A match no longer takes the whole screen and the whole keyboard by itself (the Windows key,
+   Alt+Tab and the rest stay with the system); the page fits whatever window it is in. Turned on in 設定, a match goes
+   fullscreen and only the game's letter keys are held (Ctrl+W while crouch-walking does not close the tab); Esc still
+   lets go of the mouse and leaves fullscreen as usual. Phones keep their own setting (TSET.fs). */
 let KEYLOCK=false;
+const PCFS={on:false, keys:['KeyW','KeyA','KeyS','KeyD','KeyQ','KeyE','KeyR','KeyF','KeyT','KeyN','KeyG','KeyB','KeyH','KeyP']};
+try{ PCFS.on=localStorage.getItem('rc_pcfs')==='1'; }catch(e){}
 function grabKeyboard(){
   if(TOUCHDEV.on){ if(TSET.fs) tGoFs(); return; }
+  if(!PCFS.on) return;
   try{
     const lock=()=>{ if(navigator.keyboard&&navigator.keyboard.lock){
-      navigator.keyboard.lock().then(()=>{KEYLOCK=true;}).catch(()=>{}); } };
+      navigator.keyboard.lock(PCFS.keys).then(()=>{KEYLOCK=true;}).catch(()=>{}); } };
     if(!document.fullscreenElement && document.documentElement.requestFullscreen){
-      document.documentElement.requestFullscreen({navigationUI:'hide'}).then(lock).catch(lock);
+      document.documentElement.requestFullscreen({navigationUI:'hide'}).then(lock).catch(()=>{});
     } else lock();
   }catch(e){}
+}
+function pcFsSet(on){
+  PCFS.on=!!on; try{ localStorage.setItem('rc_pcfs',on?'1':'0'); }catch(e){}
+  if(!on){ releaseKeyboard(); try{ if(document.fullscreenElement && document.exitFullscreen){ const p=document.exitFullscreen(); if(p&&p.catch) p.catch(()=>{}); } }catch(e){} }
 }
 function releaseKeyboard(){
   try{ if(navigator.keyboard&&navigator.keyboard.unlock){ navigator.keyboard.unlock(); KEYLOCK=false; } }catch(e){}
@@ -24782,7 +24815,7 @@ function endIntro(){
 }
 
 function goLive(){
-  GAME.phase='live'; GAME.live=true;
+  GAME.phase='live'; GAME.live=true; GAME.bothUp=false;
   countdown('GO',true);        // just the GO stamp - no overlapping banner text
   // 3 s of spawn protection for everyone (ends early when you leave the spawn or shoot)
   for(const a of actors){ if(!a.alive||a.spectator) continue; a.protUntil=GAME.time+3; a.protPos=(a.protPos||new V3()).copy(a.pos); }
@@ -25198,6 +25231,8 @@ wireSel('qualSel','qual',v=>parseInt(v,10),()=>{
   $('qualNote').style.display = (aaNow!==aaWant)?'block':'none';
 });
 wireSel('crouchSel','crouchBind',v=>parseInt(v,10));
+document.querySelectorAll('#pcFsSel .chip').forEach(o=>o.classList.toggle('sel',(o.dataset.fs==='1')===PCFS.on));
+wireSelRaw('pcFsSel','fs',v=>pcFsSet(v==='1'));
 /* 音の方向表示 (PHEAR): on by default, remembered */
 document.querySelectorAll('#sndDirSel .chip').forEach(o=>o.classList.toggle('sel',(o.dataset.snd==='1')===PHEAR.on));
 wireSelRaw('sndDirSel','snd',v=>PHEAR.setOn(v==='1'));
@@ -25296,7 +25331,7 @@ function goPane(sel){
   if(inOnlineRoom() && sel!=='online' && sel!=='howto' && sel!=='settings'){ askLeaveRoom(PANE_JP[sel]||sel,()=>selectPane(sel)); return; }
   selectPane(sel);
 }
-addEventListener('beforeunload',e=>{ if(inOnlineRoom()){ e.preventDefault(); e.returnValue=''; } });
+addEventListener('beforeunload',e=>{ if(inOnlineRoom() || (!TOUCHDEV.on && document.pointerLockElement && GAME.phase!=='menu')){ e.preventDefault(); e.returnValue=''; } });   // mid-match on a PC: Ctrl+W (crouch + forward) asks first
 document.querySelectorAll('#playSel .chip').forEach(o=>{
   o.addEventListener('click',()=>{
     Audio3D.init(); Audio3D.ui(520);
@@ -31733,9 +31768,10 @@ function brKill(target,attacker,part){
   { const sp=Audio3D.spat(target.pos,camera.position,camDirFlat,60); Audio3D.flesh(sp.g*1.3,sp.pan); }
   if(attacker && attacker!==target) attacker.kills++;
   target.brPlace=ROY.alive; ROY.alive--;
-  const TT=ROY.teams[target.brT];
-  if(TT && !TT.out && !TT.members.some(m=>m.alive)){ TT.out=true; TT.place=ROY.tAlive; ROY.tAlive--;
-    if(ROY.tsize>1 && TT.k!==0 && player.alive) pushNotice('<b>'+TT.name+'</b> 全滅<span class="cnt">残り '+ROY.tAlive+' チーム</span>',''); }
+  const TT=ROY.teams[target.brT], TTwas=!TT||TT.out;
+  brSyncTeams(true);      // teams standing are counted from who is alive (a running tally went wrong once and never came back)
+  try{
+  if(TT && TT.out && !TTwas && ROY.tsize>1 && TT.k!==0 && player.alive) pushNotice('<b>'+TT.name+'</b> 全滅<span class="cnt">残り '+ROY.tAlive+' チーム</span>','');
   // the feed
   { const d=document.createElement('div'); d.className='fk';
     const nm=a=>'<span class="n '+(a.team===player.team?'ally':'hostile')+'">'+(a===player?'あなた':a.name)+'</span>';
@@ -31759,13 +31795,24 @@ function brKill(target,attacker,part){
   } else if(ROY.alive<=5 && ROY.alive>1 && player.alive && ROY.tsize===1) pushNotice('残り <b>'+ROY.alive+'</b> 人','');
   if(target!==player && !player.alive && ROY.teams[0] && ROY.teams[0].out && !ROY.done && !ROY.endShown && ROY.tAlive>1){ ROY.endShown=true; const g=ROY.gen; setTimeout(()=>{ if(GAME.mode==='br' && ROY.gen===g) brShowEnd(false); },1800); }
   if(target===ROY.spec) ROY.spec = (attacker && attacker.alive) ? attacker : null;
-  if(ROY.tAlive<=1 && !ROY.done) brFinish();
+  } finally { brSyncTeams(); }      // whatever above went wrong, the match ends the moment one team is left
+}
+/** which teams still have somebody standing. A team with nobody left is out (placed behind the teams still in);
+    one team left (or none) ends the match at once - yours or a CPU team, a mate watched or not. Also run every frame. */
+function brSyncTeams(noFin){
+  const TS=ROY.teams; if(!TS || !TS.length) return;
+  const up=m=>m.alive && !m.spectator;
+  let n=0, left=0; for(const T of TS){ if(!T.out) left++; if(T.members.some(up)) n++; }
+  for(const T of TS) if(!T.out && !T.members.some(up)){ T.out=true; T.place=left--; }
+  ROY.tAlive=n;
+  if(!noFin && !ROY.done && ((n<=1 && TS.length>1) || n===0)) brFinish();
 }
 function brFinish(){
   ROY.done=true;
-  const w=actors.find(a=>a.alive && !a.spectator && a.bi && a===player) || actors.find(a=>a.alive && !a.spectator && a.bi);
-  ROY.winner=w||null; ROY.winTeam=w?ROY.teams[w.brT]:null; if(ROY.winTeam) ROY.winTeam.place=1;
-  if(w && w.team===player.team){
+  const up=m=>m.alive && !m.spectator, WT=ROY.teams.find(T=>T.members.some(up)) || ROY.teams.find(T=>T.place===1) || null;
+  const w=WT ? (WT.members.find(m=>m===player && up(m)) || WT.members.find(up) || WT.members[0] || null) : null;
+  ROY.winner=w; ROY.winTeam=WT; if(WT) WT.place=1;
+  if(WT && WT===ROY.teams[player.brT|0]){
     banner('#1  勝利！',(ROY.tsize>1?'チームで最後まで生き残った — ':'最後の1人まで生き残った — ')+ROY.kills+' 撃破',5);
     Audio3D.bgmStop(); Audio3D.victory&&Audio3D.victory();
     GAME.phase='over'; GAME.over=true;
@@ -31778,7 +31825,8 @@ function brFinish(){
 }
 function brShowEnd(win){
   releasePointer();
-  const myT=ROY.teams[0], team=ROY.tsize>1, total=team?ROY.teams.length:ROY.teams.length||clamp(ROY.n|0,2,44);
+  const myT=ROY.teams[player.brT|0], team=ROY.tsize>1, total=team?ROY.teams.length:ROY.teams.length||clamp(ROY.n|0,2,44);
+  if(!win && ROY.done && myT && ROY.winTeam===myT) win=true;
   const place=win?1:(team?(myT&&myT.place)||ROY.tAlive+1:(player.brPlace||ROY.alive+1));
   const secs=Math.max(0,Math.round((player.alive?GAME.time:(ROY.deathT||GAME.time))-ROY.startT));
   $('breEye').textContent=win?'WINNER':'ELIMINATED';
@@ -31959,6 +32007,7 @@ function brFrame(dt){
   } else { brSpecCam(dt); }
   for(let i=0;i<actors.length;i++){ const a=actors[i]; if(a===player) continue; a.update(dt); }
   brRegenTick(dt);
+  if(!ROY.done) brSyncTeams();
   if(!ROY.done || ROY.alive>0) brStormTick(dt);
   if(ROY.online && NET.match) brNetFlush(dt);
   // dropped gear in flight
@@ -36227,6 +36276,8 @@ function frame(now){
         endRound(a>0&&b===0?'A':b>0&&a===0?'B':timeoutWinner());
       }
     } else {
+      { const nA=aliveCount('A'), nB=aliveCount('B');      // one side wiped out: the round is called, even when the kill itself never got that far
+        if(nA>0 && nB>0) GAME.bothUp=true; else if(GAME.bothUp && !(NET.match && NET.role==='guest')) GAME.endDelay=0.7; }
       GAME.timer-=dt;
       if(GAME.timer<=0){ GAME.timer=0; endRound(timeoutWinner()); }
     }
