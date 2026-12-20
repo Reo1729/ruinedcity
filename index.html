@@ -1748,7 +1748,7 @@ window.addEventListener('error', function(ev){
               <div class="chip stage" data-stage="11">豪華客船<small>アトリウム · 客室廊下 · サンデッキ</small></div>
               <div class="chip stage" data-stage="12">極地の前線基地<small>3層の掘削シャフト · 迷路の基地 · 屋上と雪原</small></div>
               <div class="chip stage" data-stage="13">荒野の町<small>給水塔の広場 · 酒場と路地 · 岩の高台</small></div>
-              <div class="chip stage" data-stage="14">夢見の回廊<small>雲のプール · ボールプール · 開かない扉の廊下</small></div>
+              <div class="chip stage" data-stage="14">夢見の回廊<small>パステルの家並み · 水の廊下 · 暗いテレビ部屋</small></div>
             </div>
             <div id="stagePrev">
               <canvas id="prevCanvas" width="640" height="360"></canvas>
@@ -17184,17 +17184,24 @@ function mapFrontier(){
   nx_done();
 }
 /* ---------------------------------------------------------------------
-   LUCID HALLS (夢見の回廊): a pastel building from a half-remembered childhood dream, under a sky that is a little
-   too blue. Some rooms have ceilings and buzzing light panels; the big halls are open to the sky, where clouds and
-   eyes drift and watch. Nothing is quite where it should be.
+   LUCID HALLS (夢見の回廊): a pastel building from a half-remembered childhood dream, under a sky that cannot decide
+   whether it is noon or night. The bright rooms are too bright and too empty; further in, the lights have gone out,
+   the floor is under still, shin-deep water, and the televisions show nothing but snow. Nothing is quite where it
+   should be, and nobody is there.
    West half (the east half is the same turned about the centre):
    - the pink waiting room at the end (spawn; doors only north and south)
-   - north: the blue lobby, the ball pit with its slide tower, the north lounge; behind them the long checker
-     corridor of doors that do not open, cut by two rainbow partitions, which runs out onto the other side's street
+   - north: the blue lobby, the ball pit with its slide tower, the north lounge with two toy blocks far too big;
+     behind them the long corridor of doors that do not open (some of them mirrors), flooded ankle-deep: bright at the
+     lounge end, its lights failing one by one towards the dark door at the far end; it runs out onto the other
+     side's street
    - middle: the checker hall of free-standing doors, then the pool hall in the centre (a shallow pool sunk in a deck,
      a cloud in the water, a lifeguard perch)
-   - south: the flooded room, the room of jigsaw mats and old televisions, the south lounge with a stair that climbs
-     to a door in the wall; then the street of pastel houses
+   - south: the flooded room (dusk-blue sky on the walls, soft-play blocks standing in the water, two lights left),
+     the dark room of old televisions (no light but the snow on the screens and the green lamps over the doors),
+     the south lounge with a stair that climbs to a door in the wall; then the street of pastel houses
+   Light: no lamps are added (mobile). Dark rooms are dark by their colours; light on floors, walls and water is
+   painted on (additive glows), and the failing tubes flicker slowly (never more than a few dips a second).
+   Writing: the signs are in no language at all - glyphs half-remembered from a dream, blurred, never readable.
    --------------------------------------------------------------------- */
 const NX_SPL=new THREE.SphereGeometry(1,10,7), NX_TOR=(()=>{ const g=new THREE.TorusGeometry(1,0.32,8,18); g.rotateX(Math.PI/2); return g; })(),
       NX_RB=[0,1,2,3,4].map(k=>new THREE.RingGeometry(0.6+0.08*k,0.68+0.08*k,24,1,0,Math.PI));
@@ -17267,15 +17274,107 @@ Object.assign(MAT,{
   nx_lRB2:   new THREE.MeshStandardMaterial({color:0xf8e58c, roughness:.6, side:THREE.DoubleSide}),
   nx_lRB3:   new THREE.MeshStandardMaterial({color:0x9fe3b8, roughness:.6, side:THREE.DoubleSide}),
   nx_lRB4:   new THREE.MeshStandardMaterial({color:0x9ec7f5, roughness:.6, side:THREE.DoubleSide})
+
 });
-/** a glowing sign: dark glass, the words lit from inside (made once per text) */
-const NX_NEON={};
-function nx_neon(text,col){ const k=text+col; if(NX_NEON[k]) return NX_NEON[k];
-  const t=edo_cv(1024,256,4181,(g,W,H)=>{ g.fillStyle='#2a1530'; g.fillRect(0,0,W,H); g.textAlign='center'; g.textBaseline='middle';
-    let s=150; g.font='900 '+s+'px '+JPFONT; while(g.measureText(text).width>W*0.88&&s>20){ s-=4; g.font='900 '+s+'px '+JPFONT; }
-    g.shadowColor=col; g.shadowBlur=28; g.fillStyle=col; g.fillText(text,W/2,H/2); g.shadowBlur=10; g.fillStyle='#fff6fb'; g.fillText(text,W/2,H/2);
-    g.shadowBlur=0; g.strokeStyle=col; g.lineWidth=6; g.strokeRect(14,14,W-28,H-28); },true);
-  return NX_NEON[k]=new THREE.MeshBasicMaterial({map:t}); }
+/* the dream's other side: water, painted light, mirrors, snow on the screens, signs in no language */
+/** a tileable caustic: the bright edges between Voronoi cells, as light on a shallow floor through moving water */
+function nx_caustic(seed){ return edo_cv(128,128,seed,(g,W,H,R)=>{ const P=[]; for(let i=0;i<22;i++) P.push([R()*W,R()*H]);
+  const im=g.createImageData(W,H), d=im.data;
+  for(let y=0;y<H;y++) for(let x=0;x<W;x++){ let f1=1e9, f2=1e9;
+    for(const [px,py] of P){ let dx=Math.abs(x-px), dy=Math.abs(y-py); if(dx>W/2) dx=W-dx; if(dy>H/2) dy=H-dy; const q=dx*dx+dy*dy; if(q<f1){ f2=f1; f1=q; } else if(q<f2) f2=q; }
+    const e=Math.sqrt(f2)-Math.sqrt(f1), v=Math.max(0,1-e/4), c=128+Math.round(110*v*v), k=(y*W+x)*4; d[k]=c; d[k+1]=c; d[k+2]=c; d[k+3]=255; }
+  g.putImageData(im,0,0); }); }
+Object.assign(NX_LTX,{
+  caustic: nx_caustic(4201),
+  /** a soft round light (painted glows: on water, floors, walls) */
+  glow: edo_cv(128,128,4203,(g,W,H)=>{ const q=g.createRadialGradient(W/2,H/2,0,W/2,H/2,W/2); q.addColorStop(0,'rgba(255,255,255,1)'); q.addColorStop(0.35,'rgba(255,255,255,0.55)'); q.addColorStop(1,'rgba(255,255,255,0)'); g.fillStyle=q; g.fillRect(0,0,W,H); },true),
+  /** a mirror: pale silver, the room behind you blurred in it (a doorway, a strip of light, pastel shapes) */
+  mirror: edo_cv(128,256,4205,(g,W,H,R)=>{ const q=g.createLinearGradient(0,0,W,H); q.addColorStop(0,'#eef2f8'); q.addColorStop(0.45,'#c6d0dc'); q.addColorStop(1,'#e4e9f1'); g.fillStyle=q; g.fillRect(0,0,W,H);
+    for(const [x,y,r,c] of [[30,150,46,'rgba(243,176,201,0.45)'],[96,190,40,'rgba(166,226,198,0.42)'],[64,70,30,'rgba(255,255,255,0.7)']]){ const s=g.createRadialGradient(x,y,0,x,y,r); s.addColorStop(0,c); s.addColorStop(1,'rgba(255,255,255,0)'); g.fillStyle=s; g.fillRect(0,0,W,H); }
+    g.fillStyle='rgba(70,64,96,0.28)'; g.fillRect(44,96,40,110); g.fillStyle='rgba(255,255,255,0.35)'; for(let i=0;i<3;i++) g.fillRect(14+i*36+R()*6,0,5,H);
+    g.strokeStyle='rgba(255,255,255,0.9)'; g.lineWidth=5; g.strokeRect(3,3,W-6,H-6); },true),
+  /** snow on an old screen (repeats, so it can be scrolled about) */
+  snow: edo_cv(128,96,4207,(g,W,H,R)=>{ for(let y=0;y<H;y+=2) for(let x=0;x<W;x+=2){ g.fillStyle=nx_g(40+R()*200); g.fillRect(x,y,2,2); }
+    for(let y=0;y<H;y+=6){ g.fillStyle='rgba(255,255,255,0.07)'; g.fillRect(0,y,W,2); } }),
+  /** a soft-play foam texture (the giant toy blocks' sides) */
+  foam: edo_cv(128,128,4209,(g,W,H,R)=>{ g.fillStyle='#fff'; g.fillRect(0,0,W,H); for(let i=0;i<900;i++){ g.fillStyle='rgba(0,0,0,'+(R()*0.05)+')'; g.fillRect(R()*W,R()*H,1+R()*2,1+R()*2); }
+    g.strokeStyle='rgba(255,255,255,0.9)'; g.lineWidth=10; g.strokeRect(5,5,W-10,H-10); g.strokeStyle='rgba(0,0,0,0.10)'; g.lineWidth=2; g.strokeRect(11,11,W-22,H-22); },true)
+});
+NX_LTX.caustic.anisotropy=2;
+/** glyphs from a dream: strokes that look like writing and read as nothing. One list of strokes per glyph, drawn
+    several times over (glow, body, core) and once more a little off, so it is soft and never quite in focus */
+function nx_glyphs(g,R,x0,x1,cy,s,n,col,core){ const cw=(x1-x0)/n, G=[];
+  for(let i=0;i<n;i++){ const cx=x0+cw*(i+0.5)+(R()-0.5)*cw*0.15, L=[], k=2+(R()*3|0);
+    for(let j=0;j<k;j++){ const t=R();
+      if(t<0.24){ const x=cx+(R()-0.5)*s*0.7; L.push(['l',x,cy-s*0.42,x+(R()-0.5)*s*0.3,cy+s*0.42]); }
+      else if(t<0.42){ const y=cy+(R()-0.5)*s*0.7; L.push(['l',cx-s*0.36,y,cx+s*0.36,y+(R()-0.5)*s*0.25]); }
+      else if(t<0.72){ const r=s*(0.16+R()*0.2), a=R()*6.28; L.push(['a',cx+(R()-0.5)*s*0.25,cy+(R()-0.5)*s*0.25,r,a,a+Math.PI*(0.7+R()*1.2)]); }
+      else if(t<0.9){ L.push(['q',cx-s*0.34,cy-s*0.34*(R()<0.5?1:-1),cx+(R()-0.5)*s,cy+(R()-0.5)*s*0.5,cx+s*0.34,cy+s*0.38*(R()<0.5?1:-1)]); }
+      else L.push(['d',cx+(R()-0.5)*s*0.5,cy+(R()-0.5)*s*0.6,s*0.055]); }
+    G.push(L); }
+  const path=(L,ox,oy)=>{ g.beginPath(); for(const o of L){
+      if(o[0]==='l'){ g.moveTo(o[1]+ox,o[2]+oy); g.lineTo(o[3]+ox,o[4]+oy); }
+      else if(o[0]==='a'){ g.moveTo(o[1]+ox+Math.cos(o[4])*o[3],o[2]+oy+Math.sin(o[4])*o[3]); g.arc(o[1]+ox,o[2]+oy,o[3],o[4],o[5]); }
+      else if(o[0]==='q'){ g.moveTo(o[1]+ox,o[2]+oy); g.quadraticCurveTo(o[3]+ox,o[4]+oy,o[5]+ox,o[6]+oy); }
+      else { g.moveTo(o[1]+ox+o[3],o[2]+oy); g.arc(o[1]+ox,o[2]+oy,o[3],0,6.29); } } };
+  g.lineCap='round'; g.lineJoin='round';
+  const lw=s*0.09;
+  for(const L of G){ g.globalAlpha=0.35; g.shadowColor=col; g.shadowBlur=s*0.25; g.strokeStyle=col; g.lineWidth=lw*1.6; path(L,s*0.06,s*0.03); g.stroke(); }
+  g.globalAlpha=1;
+  for(const L of G){ g.shadowBlur=s*0.3; g.strokeStyle=col; g.lineWidth=lw*1.5; path(L,0,0); g.stroke(); }
+  for(const L of G){ g.shadowBlur=s*0.12; g.strokeStyle=core||'#fff6fb'; g.lineWidth=lw*0.6; path(L,0,0); g.stroke(); }
+  g.shadowBlur=0; }
+/** the glowing signs in no language: dark glass, glyphs lit from inside. All of them share one texture (one strip per
+    sign, 8 strips), so every sign of the stage is drawn in a single batch. nx_dream(seed,col) -> {mat, uv:[u0,v0,u1,v1]} */
+const NX_DREAMS=[[4231,'#ff7fc0'],[4233,'#ff7fc0'],[4235,'#8fe0ff'],[4237,'#8fe0ff'],[4239,'#ffb35c'],[4241,'#ffb35c'],[4243,'#b58cff'],[4245,'#b58cff']];
+let NX_DREAMM=null;
+function nx_dream(seed,col){ const N=NX_DREAMS.length, i=NX_DREAMS.findIndex(e=>e[0]===seed&&e[1]===col);
+  if(!NX_DREAMM){ const t=edo_cv(1024,256*N,1,(g,W,H)=>{ g.fillStyle='#24122c'; g.fillRect(0,0,W,H);
+      NX_DREAMS.forEach(([sd,c],k)=>{ const R=edo_rng(sd), h=256; g.save(); g.translate(0,k*h);
+        nx_glyphs(g,R,W*0.1,W*0.9,h*0.5,h*0.55,5+(R()*3|0),c);
+        g.shadowColor=c; g.shadowBlur=16; g.strokeStyle=c; g.lineWidth=6; g.strokeRect(14,14,W-28,h-28); g.shadowBlur=0; g.restore(); }); },true);
+    NX_DREAMM=new THREE.MeshBasicMaterial({map:t,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-8}); }
+  const k=i<0?0:i; return {mat:NX_DREAMM,uv:[0,1-(k+1)/N+0.5/(256*N),1,1-k/N-0.5/(256*N)]}; }
+/** a face of a giant toy block: a foam colour, a glyph in raised paint */
+function nx_blockMat(seed,bg,col){ const t=edo_cv(256,256,seed,(g,W,H,R)=>{ g.fillStyle=bg; g.fillRect(0,0,W,H);
+    for(let i=0;i<1400;i++){ g.fillStyle='rgba(0,0,0,'+(R()*0.05)+')'; g.fillRect(R()*W,R()*H,1+R()*2,1+R()*2); }
+    g.strokeStyle='rgba(255,255,255,0.85)'; g.lineWidth=14; g.strokeRect(10,10,W-20,H-20);
+    nx_glyphs(g,R,W*0.25,W*0.75,H*0.52,H*0.55,1,col,col); },true);
+  return new THREE.MeshStandardMaterial({map:t,roughness:.75}); }
+const NX_GLOW=(c,o)=>new THREE.MeshBasicMaterial({map:NX_LTX.glow,color:c,transparent:true,opacity:o,blending:THREE.AdditiveBlending,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-8});
+Object.assign(MAT,{
+  // the water: see-through, a caustic net of light on it, drifting (scrolled by the stage's clock)
+  nx_lWaterS:(()=>{ const t=NX_LTX.caustic.clone(); t.needsUpdate=true; t.wrapS=t.wrapT=THREE.RepeatWrapping;
+    const m=new THREE.MeshStandardMaterial({color:0x7fd0e0,map:t,emissive:0x3a8090,emissiveMap:t,emissiveIntensity:0.22,roughness:.08,metalness:.05,transparent:true,opacity:0.42,depthWrite:false});
+    m.userData.nx_t=1.7; return m; })(),
+  nx_lTileU: nx_tm(NX_LTX.tile,1.2,0x3d7f8c,{roughness:.25}),          // tiles under water
+  nx_lCheckU:nx_tm(NX_LTX.check,1.6,0xc8d8ee,{roughness:.3}),           // the corridor's checker under water
+  nx_lCheckD:nx_tm(NX_LTX.check,1.6,0x1e1e2e,{roughness:.3}),           // ... where its lights have failed
+  nx_lTileMD:nx_tm(NX_LTX.tile,1.6,0x1c302c,{roughness:.35}),           // the corridor's mint tiles, unlit
+  nx_lCeilD: nx_tm(NX_LTX.tile,2.4,0x141420,{roughness:.9}),            // a ceiling with no light under it
+  nx_lCeilB: nx_tm(NX_LTX.tile,2.4,0x262c44,{roughness:.9}),            // the flooded room's ceiling (dim)
+  nx_lCloudD:nx_tm(NX_LTX.clouds,3.2,0x2e3c6a,{roughness:.8}),          // the flooded room's walls: a dusk sky indoors
+  nx_lDarkW: nx_tm(NX_LTX.tile,1.6,0x0f0d1c,{roughness:.6}),            // the dark room's walls
+  nx_lJigD:  nx_tm(NX_LTX.jig,1.6,0x100e1e,{roughness:.8}),             // its jigsaw mats, in the dark
+  nx_lBeigeD:new THREE.MeshStandardMaterial({color:0x1e1c18, roughness:.6}),
+  nx_lToyD:  new THREE.MeshStandardMaterial({color:0x1c1530, roughness:.6}),
+  nx_lPanelOff:new THREE.MeshStandardMaterial({color:0x8a8a96, roughness:.5}),   // a tube that has gone out
+  nx_lPanelF:  new THREE.MeshStandardMaterial({color:0xfdfaff, emissive:0xfff0fa, emissiveIntensity:1.1}), // failing (flickers)
+  nx_lPanelG:  new THREE.MeshStandardMaterial({color:0xdfe4ff, emissive:0xcfd8ff, emissiveIntensity:0.6}), // the dark room's last tube
+  nx_lExit:    new THREE.MeshStandardMaterial({color:0x0c3a1c, emissive:0x22d06a, emissiveIntensity:1.0}),
+  nx_lTVs:   (()=>{ const t=NX_LTX.snow.clone(); t.needsUpdate=true; t.wrapS=t.wrapT=THREE.RepeatWrapping; return new THREE.MeshBasicMaterial({map:t,color:0xdce6ff,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-8}); })(),
+  nx_lMirror:new THREE.MeshStandardMaterial({map:NX_LTX.mirror,emissive:0xffffff,emissiveMap:NX_LTX.mirror,emissiveIntensity:0.35,roughness:.12,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-8}),
+  nx_lRefl:  NX_GLOW(0xfff4fb,0.5),          // a lit tube seen in the water
+  nx_lReflF: NX_GLOW(0xfff4fb,0.5),          // ... the failing one
+  nx_lPoolG: NX_GLOW(0xb8c8ff,0.22),         // the dark room's last tube, on the floor
+  nx_lTVG:   NX_GLOW(0xa8c4ff,0.3),
+  nx_lPanelOffD:new THREE.MeshStandardMaterial({color:0x1c1c24, roughness:.5}),          // snow light on the floor
+  nx_lExitG: NX_GLOW(0x30ff80,0.5),         // green light round the lamps over the doors
+  nx_lBlkP:  nx_blockMat(4211,'#f3a9c4','#7a3a6a'),
+  nx_lBlkM:  nx_blockMat(4213,'#9edfc6','#2f6a5a'),
+  nx_lBlkY:  nx_blockMat(4215,'#f8de7e','#8a5a2a'),
+  nx_lSignB: new THREE.MeshStandardMaterial({color:0x2a1830, roughness:.4})
+});
 /** a wall from a to b (along x or z), 0.3 thick, with white trim round its openings; ops: {at (from a), w, y0, y1};
     e0 / e1 shorten it at either end (where it meets a post) */
 function nx_lw(F,ax,az,bx,bz,h,mat,ops,e0,e1){ const L=Math.hypot(bx-ax,bz-az), ux=(bx-ax)/L, uz=(bz-az)/L; e0=e0||0; e1=e1||0;
@@ -17289,15 +17388,6 @@ function nx_sofa(F,x,z,r,mat){ const G=nx_at(F,x,z,r);
   G.box(0,0,0.05,2.0,0.45,0.9,mat,true);
   const bx=G.X(0,-0.42), bz=G.Z(0,-0.42); pushShape(mat,NX_CYL,bx,0.75,bz,0.34,2.0,0.34,G.rot+Math.PI/2,Math.PI/2); addCollider(bx,0.41,bz,2.0,0.68,0.68,G.rot);
   for(const sx of [-1,1]){ const ax=G.X(sx*1.15,0.05), az=G.Z(sx*1.15,0.05); pushShape(mat,NX_CYL,ax,0.5,az,0.3,1.0,0.3,G.rot,Math.PI/2); addCollider(ax,0.2,az,0.6,0.6,1.0,G.rot); } }
-/** an old television on a trolley, its screen full of snow */
-function nx_tv(F,x,z,r){ const G=nx_at(F,x,z,r), M=MAT;
-  G.box(0,0,0,1.0,0.7,0.7,M.nx_lBeige,true); G.vis(0,0.06,0,1.04,0.12,0.74,M.nx_black);
-  G.box(0,0.7,-0.05,0.9,0.76,0.72,M.nx_lBeige,true); G.vis(0,1.08,0.315,0.68,0.52,0.02,M.nx_lTV);
-  for(const s of [-1,1]) G.vis(s*0.14,1.66,-0.1,0.02,0.4,0.02,M.nx_black,0,0,s*0.5); }
-/** a door painted on a wall: on the local +z face at (x,z) */
-function nx_fdoor(F,x,z,r,mat){ const G=nx_at(F,x,z,r), M=MAT;
-  G.vis(0,1.1,0.02,1.0,2.2,0.04,mat); G.vis(-0.54,1.14,0.03,0.08,2.28,0.06,M.nx_white); G.vis(0.54,1.14,0.03,0.08,2.28,0.06,M.nx_white); G.vis(0,2.24,0.03,1.16,0.08,0.06,M.nx_white);
-  G.vis(0.36,1.05,0.06,0.07,0.07,0.04,M.nx_brass); }
 /** a rainbow over a doorway on the local +z face at (x,y,z): five bands, outer radius R */
 function nx_rainbow(F,x,y,z,R,r){ const G=nx_at(F,x,z,r||0), M=MAT, mats=[M.nx_lRB4,M.nx_lRB3,M.nx_lRB2,M.nx_lRB1,M.nx_lRB0];
   for(let k=0;k<5;k++) pushShape(mats[k],NX_RB[k],G.X(0,0.01+k*0.002),y,G.Z(0,0.01+k*0.002),R,R,1,G.rot,0,false); }
@@ -17326,10 +17416,65 @@ function nx_cloudS(x,y,z,s,mat){ const M=MAT; mat=mat||M.nx_lCloudGlow; for(cons
 function nx_eye(x,y,z,R,tx,ty,tz,iris){ const M=MAT, dx=tx-x, dy=ty-y, dz=tz-z, L=Math.hypot(dx,dy,dz), ux=dx/L, uy=dy/L, uz=dz/L;
   pushShape(M.nx_lEyeGlow,NX_SPL,x,y,z,R,R,R,0,0,false); pushShape(iris,NX_SPL,x+ux*R*0.62,y+uy*R*0.62,z+uz*R*0.62,R*0.48,R*0.48,R*0.48,0,0,false);
   pushShape(M.nx_lPupilGlow,NX_SPL,x+ux*R*0.86,y+uy*R*0.86,z+uz*R*0.86,R*0.22,R*0.22,R*0.22,0,0,false); }
+/** a flat picture (UV 0..1 over it): upright on the local +z side of frame G, lz out from its plane, or lying face up (flat) */
+function nx_lpic(G,mat,lx,y0,lz,w,h,uv){ const P=[[lx-w/2,y0],[lx+w/2,y0],[lx+w/2,y0+h],[lx-w/2,y0+h]].map(([a,y])=>[G.X(a,lz),y,G.Z(a,lz)]);
+  const [u0,v0,u1,v1]=uv||[0,0,1,1]; edo_poly(mat,P,[[u0,v0],[u1,v0],[u1,v1],[u0,v1]]); }
+function nx_lflat(G,mat,lx,lz,w,d,y){ const P=[[lx-w/2,lz-d/2],[lx-w/2,lz+d/2],[lx+w/2,lz+d/2],[lx+w/2,lz-d/2]].map(([a,b])=>[G.X(a,b),y,G.Z(a,b)]); edo_poly(mat,P,[[0,1],[0,0],[1,0],[1,1]]); }
+/** a glowing sign in no language on a wall: a solid board 10 cm deep set against the wall face, the picture 3 mm in
+    front of the board with a polygon offset. d = nx_dream(...). (x,z) = the wall face, r turns the frame so that local +z points out of the wall */
+function nx_dsign(F,d,x,y,z,w,h,r){ const G=nx_at(F,x,z,r||0);
+  G.box(0,y-h/2,0.05,w,h,0.1,MAT.nx_lSignB,true); nx_lpic(G,d.mat,0,y-h/2+0.03,0.103,w-0.06,h-0.06,d.uv); }
+/** a ceiling tube: lit, failing (flickers), or gone out */
+function nx_tube(F,x,y,z,mat){ F.vis(x,y-0.025,z,1.2,0.05,0.6,mat||MAT.nx_lPanel); }
+/** a thin lining over one face of a wall (side sd = +1 / -1 along the wall's normal): drawn only, 3 cm, with the
+    wall's own openings, so one room can be dark on its side of a wall that is bright on the other */
+function nx_line(F,ax,az,bx,bz,sd,h,mat,ops){ const alongX=Math.abs(bx-ax)>Math.abs(bz-az), L=alongX?Math.abs(bx-ax):Math.abs(bz-az),
+    sx=alongX?Math.sign(bx-ax):0, sz=alongX?0:Math.sign(bz-az), off=(0.15+0.016)*sd;
+  const piece=(p0,p1,y0,y1)=>{ if(p1-p0<0.02||y1-y0<0.02) return; const m=(p0+p1)/2;
+    F.vis(ax+sx*m+(alongX?0:off),(y0+y1)/2,az+sz*m+(alongX?off:0),alongX?p1-p0:0.03,y1-y0,alongX?0.03:p1-p0,mat); };
+  let cur=0; for(const o of (ops||[]).slice().sort((a,b)=>a.at-b.at)){ const a=o.at-o.w/2, b=o.at+o.w/2, y1=o.y1||2.4; piece(cur,a,0,h); if(y1<h) piece(a,b,y1,h); cur=b; }
+  piece(cur,L,0,h); }
+/** a sill across a doorway into a flooded room: a low tiled step that holds the water in (0.34 m: walked over) */
+function nx_sill(F,x,z,w,alongX){ F.box(x,0,z,alongX?w:0.7,0.34,alongX?0.7:w,MAT.nx_lTileW,true); F.vis(x,0.35,z,alongX?w+0.02:0.74,0.02,alongX?0.74:w+0.02,MAT.nx_white); }
+/** shin-deep water over the local rectangle, its surface at y */
+function nx_water(F,x0,z0,x1,z1,y){ F.vis((x0+x1)/2,y,(z0+z1)/2,Math.abs(x1-x0),0.006,Math.abs(z1-z0),MAT.nx_lWaterS); }
+/** an old television on a trolley, its screen full of snow (body: its plastic, dark in the dark room) */
+function nx_tv(F,x,z,r,body){ const G=nx_at(F,x,z,r), M=MAT; body=body||M.nx_lBeige;
+  G.box(0,0,0,1.0,0.7,0.7,body,true); G.vis(0,0.06,0,1.04,0.12,0.74,M.nx_black);
+  G.box(0,0.7,-0.05,0.9,0.76,0.72,body,true); G.vis(0,1.08,0.315,0.74,0.58,0.02,M.nx_black); nx_lpic(G,M.nx_lTVs,0,0.8,0.33,0.66,0.5);
+  for(const s of [-1,1]) G.box(s*0.14+s*0.1,1.46,-0.1,0.03,0.38,0.03,M.nx_black,true); }
+/** a door painted on a wall (on its face at local z=0, facing local +z), or a mirror in a white frame */
+function nx_fdoor(F,x,z,r,mat,mirror){ const G=nx_at(F,x,z,r), M=MAT;
+  G.box(-0.54,0,0.03,0.08,2.28,0.06,M.nx_white,true); G.box(0.54,0,0.03,0.08,2.28,0.06,M.nx_white,true); G.box(0,2.2,0.03,1.16,0.08,0.06,M.nx_white,true);
+  if(mirror){ G.box(0,0,0.01,1.0,2.2,0.02,M.nx_lSignB,true); nx_lpic(G,M.nx_lMirror,0,0.01,0.024,0.98,2.18); return; }
+  G.box(0,0,0.02,1.0,2.2,0.04,mat,true); G.box(0.36,1.02,0.05,0.07,0.07,0.04,M.nx_brass,true); }
+/** a giant toy block (soft foam, far too big): five faces with a glyph each, one collider */
+function nx_toy(F,x,z,s,r,mat){ const G=nx_at(F,x,z,r), h=s/2;
+  for(const k of [0,1,2,3]){ const Q=nx_at(G,0,0,k*Math.PI/2); nx_lpic(Q,mat,0,0,h,s,s); }
+  nx_lflat(G,mat,0,0,s,s,s); addCollider(G.X(0,0),0,G.Z(0,0),s,s,s,G.rot); }
+/** one stage clock for everything that moves: scrolling water, snow on the screens, failing tubes, splashes */
+function nx_lucidAnim(wet){ const M=MAT, W=M.nx_lWaterS.map, TV=M.nx_lTVs.map, seen=new Map(); let tvT=0, last=0;
+  // a failing tube: on, with now and then a short run of dips (at most ~3 a second, at most 4 dips), sometimes out for a moment
+  const fail=(t,ph)=>{ const c=(t+ph)%8.5; if(c<1.3){ const k=Math.floor(c/0.36), u=c-k*0.36; return u<0.11?(k%2?0.12:0.3):1; } if(c>6.9&&c<7.6) return 0.06; return 1; };
+  const wetAt=(p)=>{ for(const r of wet) if(p.x>r[0]&&p.x<r[1]&&p.z>r[2]&&p.z<r[3]&&p.y<r[4]) return true; return false; };
+  const fn=(t)=>{
+    W.offset.set((t*0.011)%1,(t*0.006)%1);
+    if(t-tvT>0.07||t<tvT){ tvT=t; TV.offset.set(Math.random(),Math.random()); M.nx_lTVG.opacity=0.26+Math.random()*0.12; }
+    const a=fail(t,0), b=fail(t,3.7);
+    M.nx_lPanelF.emissiveIntensity=1.1*a; M.nx_lReflF.opacity=0.5*a; M.nx_lPanelG.emissiveIntensity=0.6*b; M.nx_lPoolG.opacity=0.22*b;
+    // footsteps in water also splash (the same step as the ordinary footstep, so they say nothing it does not)
+    if(typeof actors==='undefined'||typeof Audio3D==='undefined'||!Audio3D.ready) return;
+    for(const s of actors){ const st=s.stepT, prev=seen.get(s); seen.set(s,st);
+      if(prev===undefined||!(st>prev+0.4)||!s.alive||s.crouch>0.5||!wetAt(s.pos)) continue;
+      let g=0.55, pan=0; if(s!==player){ const sp=Audio3D.spat(s.pos,camera.position,camDirFlat,44); g=sp.g*0.9; pan=sp.pan; }
+      if(g<0.004) continue; Audio3D.impact(g*0.55,pan); setTimeout(()=>Audio3D.impact(g*0.35,pan),55); }
+  };
+  const ctl=new THREE.Mesh(new THREE.BoxGeometry(0.01,0.01,0.01),new THREE.MeshBasicMaterial({colorWrite:false,depthWrite:false}));
+  ctl.frustumCulled=false; ctl.position.set(0,-30,0); ctl.onBeforeRender=()=>fn(performance.now()/1000); world.add(ctl); }
 function mapLucid(){
   MAP.minx=-51.0001; MAP.maxx=51.0001; MAP.minz=-31.8001; MAP.maxz=31.8001;  // a hair past the grid, so the nav grid is symmetric
   RNG=mulberry(52241);
-  const M=MAT, F0=nx_F(0,0,0), H4=4.4, H6=6.0, HB=8.0, wt=M.nx_white;
+  const M=MAT, F0=nx_F(0,0,0), H4=4.4, H6=6.0, HB=8.0, wt=M.nx_white, WY=0.3;
   bounds(30);
   nx_ground(M.nx_lTileW);
   SPAWN.A=[]; SPAWN.B=[];
@@ -17350,8 +17495,8 @@ function mapLucid(){
     // ===== the walls =====
     // the corridor's south side (doors to the lobby, the ball pit and the north lounge)
     nx_lw(F,-50.2,-22,-36,-22,H4,M.nx_lTileM,[D(7.2,1.6)],0,0.2); nx_lw(F,-36,-22,-22,-22,H4,M.nx_lTileM,[D(11,1.6)],0.2,0.2); nx_lw(F,-22,-22,0,-22,H6,M.nx_lTileM,[D(14,2.0,2.6)],0.2,0);
-    // the corridor's two rainbow partitions, the lintel over its open end
-    nx_lw(F,-34,-25.85,-34,-22.15,3.2,M.nx_lTileB,[D(1.25,1.6)]); nx_lw(F,-18,-25.85,-18,-22.15,3.2,M.nx_lTileB,[D(2.45,1.6)]);
+    // the corridor's two rainbow partitions (wall to wall), the lintel over its open end
+    nx_lw(F,-34,-26.0,-34,-22.15,3.2,M.nx_lTileB,[D(1.4,1.6)]); nx_lw(F,-18,-26.0,-18,-22.15,3.2,M.nx_lTileB,[D(2.6,1.6)]);
     F.box(-0.15,3.2,-24,0.3,H6-3.2,3.7,M.nx_lTileM,true);
     // the lobby, the spawn room and the flooded room against the west wall
     nx_lw(F,-50.2,-8,-36,-8,H4,M.nx_lTileP,[D(4.2,2.4,2.6)],0,0.2); nx_lw(F,-50.2,8,-36,8,H4,M.nx_lCloudW,[D(10.2,2.4,2.6)],0,0.2);
@@ -17362,48 +17507,68 @@ function mapLucid(){
     nx_lw(F,-12,-8,-12,8,H6,M.nx_lTileL,[D(10,2.4,2.6)],0.2,0.2);
     // the street's north side
     nx_lw(F,-50.2,22,-36,22,H4,M.nx_lCloudW,[D(6.2,1.6)],0,0.2); nx_lw(F,-36,22,-22,22,H4,M.nx_lTileY,[D(7,1.6)],0.2,0.2); nx_lw(F,-22,22,0,22,H6,M.nx_lTileM,[D(14,2.0,2.6)],0.2,0);
-    // ceilings over the closed rooms, their lights
-    for(const [x0,z0,x1,z1,h] of [[-50.2,-21.85,-36.2,-8.15,H4],[-50.2,-7.85,-36.15,7.85,H4],[-50.2,8.15,-36.2,21.85,H4],[-35.8,-21.85,-22.15,-8.15,H4],[-35.8,8.15,-22.15,21.85,H4],[-50.2,-25.85,-0.3,-22.15,3.2]]){
-      nx_blk(F,x0,z0,x1,z1,h,h+0.2,M.nx_lCeil,true); }
-    nx_lights(F,-50.2,-21.85,-36.2,-8.15,H4,3,3); nx_lights(F,-50.2,-7.85,-36.15,7.85,H4,3,4); nx_lights(F,-50.2,8.15,-36.2,21.85,H4,3,3);
-    nx_lights(F,-35.8,-21.85,-22.15,-8.15,H4,3,3); nx_lights(F,-35.8,8.15,-22.15,21.85,H4,3,3);
-    for(let x=-48;x<0;x+=4) F.vis(x,3.175,-24,1.2,0.05,0.6,M.nx_lPanel);
+    // ceilings over the closed rooms (the flooded room's and the dark room's unlit, the corridor's dark past its first partition)
+    for(const [x0,z0,x1,z1,h,m] of [[-50.2,-21.85,-36.2,-8.15,H4,M.nx_lCeil],[-50.2,-7.85,-36.15,7.85,H4,M.nx_lCeil],[-50.2,8.15,-36.2,21.85,H4,M.nx_lCeilB],
+        [-35.8,-21.85,-22.15,-8.15,H4,M.nx_lCeil],[-35.8,8.15,-22.15,21.85,H4,M.nx_lCeilD],[-50.2,-26.0,-34,-22.15,3.2,M.nx_lCeilD],[-34,-26.0,-0.3,-22.15,3.2,M.nx_lCeil]])
+      nx_blk(F,x0,z0,x1,z1,h,h+0.2,m,true);
+    nx_lights(F,-50.2,-21.85,-36.2,-8.15,H4,3,3); nx_lights(F,-50.2,-7.85,-36.15,7.85,H4,3,4); nx_lights(F,-35.8,-21.85,-22.15,-8.15,H4,3,3);
 
-    // ===== the corridor: checker floor, doors that do not open, a dark door at the end =====
-    nx_decal(F,-50.2,-25.85,0,-22.15,0,M.nx_lCheck);
+    // ===== the corridor: flooded ankle-deep; doors that do not open (three are mirrors); its lights fail towards the dark door =====
+    nx_decal(F,-50.2,-26.0,-34,-22.15,0,M.nx_lCheckD); nx_decal(F,-34,-26.0,0,-22.15,0,M.nx_lCheckU);
+    nx_water(F,-50.25,-26.0,0,-22.15,WY);
+    nx_sill(F,-43,-22,1.6,true); nx_sill(F,-25,-22,1.6,true); nx_sill(F,-8,-22,2.0,true); nx_sill(F,0,-24.07,3.86,false);
+    // past the first partition the walls are darker (their lights are out)
+    nx_line(F,-50.2,-22,-34,-22,-1,3.2,M.nx_lTileMD,[D(7.2,1.6)]); nx_line(F,-50.2,-26.15,-34,-26.15,1,3.2,M.nx_lTileMD);
+    nx_line(F,-50.35,-26.0,-50.35,-22.15,1,3.2,M.nx_lTileMD); nx_line(F,-34,-26.0,-34,-22.15,-1,3.2,M.nx_lTileMD,[D(1.4,1.6)]);
     { const C=[M.nx_lPink,M.nx_lYel,M.nx_lBlue,M.nx_lLil,M.nx_lMint]; let k=0;
-      for(const x of [-46.5,-41,-38,-30.5,-27,-23.5,-14.5,-11,-6.5,-3]) nx_fdoor(F,x,-25.85,0,C[(k++)%5]); }
-    F.vis(-50.18,1.2,-24,0.04,2.4,1.3,M.nx_lDark); for(const z of [-24.72,-23.28]) F.vis(-50.16,1.24,z,0.06,2.48,0.12,wt); F.vis(-50.16,2.46,-24,0.06,0.12,1.56,wt);
-    for(const [x,z] of [[-34,-24.6],[-18,-23.4]]) { nx_rainbow(F,x+0.15,2.55,z,0.62,Math.PI/2); nx_rainbow(F,x-0.15,2.55,z,0.62,-Math.PI/2); }
+      for(const x of [-46.5,-41,-38,-30.5,-27,-23.5,-14.5,-11,-6.5,-3]){ nx_fdoor(F,x,x<-34?-25.968:-26.0,0,C[(k++)%5],x===-38||x===-23.5||x===-6.5); } }
+    // the dark door at the far end: a doorway onto nothing
+    F.box(-50.15,0,-24,0.06,2.4,1.3,M.nx_lDark,true); for(const z of [-24.72,-23.28]) F.box(-50.13,0,z,0.1,2.48,0.12,wt,true); F.box(-50.13,2.4,-24,0.1,0.12,1.56,wt,true);
+    nx_rainbow(F,-33.84,2.55,-24.6,0.62,Math.PI/2); nx_rainbow(F,-34.2,2.55,-24.6,0.62,-Math.PI/2);
+    nx_rainbow(F,-17.84,2.55,-23.4,0.62,Math.PI/2); nx_rainbow(F,-18.16,2.55,-23.4,0.62,-Math.PI/2);
+    // the tubes: lit at the lounge end, failing, then out; the lit ones shine back from the water
+    for(let x=-48;x<0;x+=4){ const st=x>=-20||x===-28?1:(x===-24||x===-40)?2:0;
+      nx_tube(F,x,3.2,-24,st===1?M.nx_lPanel:st===2?M.nx_lPanelF:M.nx_lPanelOff);
+      if(st) nx_lflat(F,st===1?M.nx_lRefl:M.nx_lReflF,x,-24,1.7,1.1,WY+0.006); }
 
     // ===== the spawn room: the pink waiting room =====
     nx_decal(F,-50.2,-7.85,-36.15,7.85,0,M.nx_lTileY);
     nx_sofa(F,-37.2,-4.2,-Math.PI/2,M.nx_lPuffM); nx_sofa(F,-37.2,3.0,-Math.PI/2,M.nx_lPuffP);
     nx_cyl(F,M.nx_lLil,-39.4,0,-0.6,0.55,0.5);
-    nx_sign(F,nx_neon(E?'もう少しだけ':'まだ起きないで','#ff7fc0'),-36.17,2.9,-0.6,3.6,0.9,-Math.PI/2);
+    nx_dsign(F,nx_dream(E?4231:4233,'#ff7fc0'),-36.15,2.9,-0.6,3.6,0.9,-Math.PI/2);
     for(const z of [-7.2,7.2]){ nx_cyl(F,M.nx_lPink,-49.5,0,z,0.35,0.7); pushShape(M.nx_lMint,NX_SPL,F.X(-49.5,z),1.05,F.Z(-49.5,z),0.42,0.4,0.42,0,0); addCollider(F.X(-49.5,z),0.7,F.Z(-49.5,z),0.7,0.72,0.7,F.rot); }
 
-    // ===== the blue lobby =====
+    // ===== the blue lobby (two of its doors are mirrors) =====
     nx_decal(F,-50.2,-21.85,-36.2,-8.15,0,M.nx_lCheckB);
     F.box(-49.2,0,-15.5,1.4,1.1,5.0,M.nx_lPink,true); F.vis(-49.2,1.13,-15.5,1.5,0.06,5.1,wt);
     nx_pillar(F,-44,-14,H4,M.nx_lPuffP); nx_pillar(F,-40,-18.5,H4,M.nx_lPuffP);
     nx_sofa(F,-43.0,-19.8,0,M.nx_lPuffL); nx_sofa(F,-39.6,-11.5,Math.PI/2,M.nx_lPuffM);
     for(const [x,c] of [[-38.4,M.nx_lPink],[-37.2,M.nx_lMint]]){ F.box(x,0,-21.3,1.1,1.9,0.8,c,true); F.vis(x,1.25,-20.89,0.8,0.9,0.02,M.nx_lPanel); }
-    nx_sign(F,nx_neon(E?'ここは前にも来た':'おかえりなさい','#8fe0ff'),-50.18,2.9,-15.5,3.2,0.8,Math.PI/2);
+    for(const z of [-17,-14.6]) nx_fdoor(F,-36.15,z,-Math.PI/2,null,true);
+    nx_dsign(F,nx_dream(E?4235:4237,'#8fe0ff'),-50.2,2.9,-15.5,3.2,0.8,Math.PI/2);
 
-    // ===== the flooded room =====
-    nx_decal(F,-50.2,8.15,-36.2,21.85,0,M.nx_lTileB);
-    F.vis(-43.2,0.075,15,14.0,0.02,13.7,M.nx_lWater);
+    // ===== the flooded room: dusk on the walls, two lights left, soft-play blocks standing in the water =====
+    nx_decal(F,-50.2,8.15,-36.2,21.85,0,M.nx_lTileU);
+    nx_water(F,-50.25,8.1,-36.1,21.9,WY);
+    nx_sill(F,-40,8,2.4,true); nx_sill(F,-36,15,1.6,false); nx_sill(F,-44,22,1.6,true);
+    nx_line(F,-50.2,8,-36,8,1,H4,M.nx_lCloudD,[D(10.2,2.4,2.6)]); nx_line(F,-50.2,22,-36,22,-1,H4,M.nx_lCloudD,[D(6.2,1.6)]);
+    nx_line(F,-50.35,8,-50.35,22,1,H4,M.nx_lCloudD); nx_line(F,-36,8,-36,22,-1,H4,M.nx_lCloudD,[D(7,1.6)]);
     for(const [x,z,w,h,d,c] of [[-47,12,1.2,0.6,1.2,M.nx_lRed],[-43.4,17.6,1.2,0.6,1.2,M.nx_lBlue],[-39.2,13.2,1.2,1.2,0.6,M.nx_lYel],[-46.6,19.6,0.6,1.2,1.2,M.nx_lMint],[-41.0,20.2,1.2,0.6,1.2,M.nx_lPink],[-44.6,11.0,0.6,0.6,0.6,M.nx_lYel],[-38.4,17.6,1.2,0.6,1.2,M.nx_lLil]])
       F.box(x,0,z,w,h,d,c,true);
     F.box(-41.0,0.6,20.2,0.6,0.6,0.6,M.nx_lBlue,true);
-    nx_rainbow(F,-44,2.6,21.85,0.9,Math.PI); nx_rainbow(F,-36.15,2.6,15,0.9,-Math.PI/2);
+    nx_rainbow(F,-44,2.6,21.8,0.9,Math.PI); nx_rainbow(F,-36.2,2.6,15,0.9,-Math.PI/2);
+    { const xs=[-47.87,-43.2,-38.53], zs=[10.43,15,19.57];
+      for(let i=0;i<3;i++) for(let k=0;k<3;k++){ const st=(i===2&&k===0)||(i===0&&k===2)?1:(i===1&&k===1)?2:0;
+        nx_tube(F,xs[i],H4,zs[k],st===1?M.nx_lPanel:st===2?M.nx_lPanelF:M.nx_lPanelOff);
+        if(st) nx_lflat(F,st===1?M.nx_lRefl:M.nx_lReflF,xs[i],zs[k],1.9,1.3,WY+0.006); } }
 
-    // ===== the ball pit and its slide tower =====
+    // ===== the ball pit and its slide tower (a few balls have got out) =====
     nx_decal(F,-35.8,-21.85,-22.15,-8.15,0,M.nx_lCheck);
     nx_fence(F,-32,-21.85,-32,-20.7,0,0.45,0.3,M.nx_lPuffP); nx_fence(F,-32,-19.3,-32,-15.0,0,0.45,0.3,M.nx_lPuffP); nx_fence(F,-31.85,-15,-22.15,-15,0,0.45,0.3,M.nx_lPuffP);
     nx_decal(F,-31.85,-21.85,-28.6,-20.6,0.38,M.nx_lBalls,0.04); nx_decal(F,-31.85,-19.4,-28.6,-15.15,0.38,M.nx_lBalls,0.04); nx_decal(F,-28.6,-21.85,-22.15,-15.15,0.38,M.nx_lBalls,0.04);
-    { const C=[M.nx_lPink,M.nx_lYel,M.nx_lBlue,M.nx_lMint,M.nx_lLil]; for(let i=0;i<14;i++){ const lx=-31.2+((i*37)%90)/10, lz=-21.2+((i*53)%58)/10; if(lx<-28.2&&lz>-21&&lz<-19) continue; const [x,z]=W(lx,lz); pushShape(C[i%5],NX_SPL,x,0.53,z,0.12,0.12,0.12,0,0,false); } }
+    { const C=[M.nx_lPink,M.nx_lYel,M.nx_lBlue,M.nx_lMint,M.nx_lLil]; let i=0;
+      for(const [lx,lz] of [[-27.2,-13.4],[-24.1,-9.6],[-30.6,-9.2],[-33.3,-11.6],[-23.0,-13.9],[-28.6,-10.3],[-24.6,-12.9]]){ const [x,z]=W(lx,lz);
+        pushShape(C[(i++)%5],NX_SPL,x,0.15,z,0.13,0.13,0.13,0,0); addCollider(x,0,z,0.26,0.28,0.26,0); } }
     nx_blk(F,-35.85,-21.85,-32.6,-18.8,0,2.0,M.nx_lTileP,true);
     nx_ramp(F,-28.6,-20.0,-Math.PI/2,2.0,4.0,1.2,M.nx_lTileP,0,M.nx_lPink);
     nx_steps(F,-34.2,-14.8,Math.PI,8,0.25,0.5,1.4,M.nx_lTileY);
@@ -17411,11 +17576,21 @@ function mapLucid(){
     nx_rail(F,-35.8,-18.85,-34.95,-18.85,2.0,1.0,M.nx_lLil); nx_rail(F,-33.45,-18.85,-32.7,-18.85,2.0,1.0,M.nx_lLil);
     { const G=nx_at(F,-26.4,-11.2,0); pushShape(M.nx_lYel,NX_ARCH,G.X(0,0),0,G.Z(0,0),0.9,0.9,2.4,G.rot+Math.PI/2,0); addCollider(G.X(0,0),0,G.Z(0,0),2.4,0.9,1.8,G.rot); }
 
-    // ===== the room of jigsaw mats and old televisions =====
-    nx_decal(F,-35.8,8.15,-22.15,21.85,0,M.nx_lJig);
-    F.box(-29,0,15,3.2,2.1,0.6,M.nx_lBeige,true); for(let i=0;i<3;i++) for(let k=0;k<2;k++) for(const sz of [-1,1]) F.vis(-30+i*1.0,0.6+k*0.85,15+sz*0.31,0.8,0.6,0.02,M.nx_lTV);
-    nx_tv(F,-33.4,11.0,0.4); nx_tv(F,-25.6,10.8,-0.3); nx_tv(F,-33.0,19.2,2.8); nx_tv(F,-25.4,19.6,3.5); nx_tv(F,-24.2,15.6,1.2);
-    F.box(-34.8,0,20.8,0.8,0.8,0.8,M.nx_lMint,true); F.box(-23.2,0,9.4,0.8,0.8,0.8,M.nx_lPink,true); F.box(-31.2,0,16.8,0.8,0.8,0.8,M.nx_lYel,true);
+    // ===== the dark room: old televisions full of snow, green lamps over the doors, one tube still trying =====
+    nx_decal(F,-35.8,8.15,-22.15,21.85,0,M.nx_lJigD);
+    nx_line(F,-36,8,-22,8,1,H4,M.nx_lDarkW,[D(7,1.6)]); nx_line(F,-36,22,-22,22,-1,H4,M.nx_lDarkW,[D(7,1.6)]);
+    nx_line(F,-36,8,-36,22,1,H4,M.nx_lDarkW,[D(7,1.6)]); nx_line(F,-22,8,-22,22,-1,H4,M.nx_lDarkW,[D(4,1.8)]);
+    F.box(-29,0,15,3.2,2.1,0.6,M.nx_lBeigeD,true);
+    for(const r of [0,Math.PI]){ const G=nx_at(F,-29,15,r);
+      for(let i=0;i<3;i++) for(let k=0;k<2;k++){ G.vis(-1+i,0.6+k*0.85,0.31,0.84,0.64,0.02,M.nx_black); nx_lpic(G,M.nx_lTVs,-1+i,0.3+k*0.85,0.325,0.76,0.56); }
+      nx_lflat(G,M.nx_lTVG,0,1.2,3.6,1.8,0.04); }
+    for(const [x,z,r] of [[-33.4,11.0,0.4],[-25.6,10.8,-0.3],[-33.0,19.2,2.8],[-25.4,19.6,3.5],[-24.2,15.6,1.2]]){ nx_tv(F,x,z,r,M.nx_lBeigeD); nx_lflat(nx_at(F,x,z,r),M.nx_lTVG,0,1.15,1.7,1.7,0.04); }
+    F.box(-34.8,0,20.8,0.8,0.8,0.8,M.nx_lToyD,true); F.box(-23.2,0,9.4,0.8,0.8,0.8,M.nx_lToyD,true); F.box(-31.2,0,16.8,0.8,0.8,0.8,M.nx_lToyD,true);
+    for(const [x,z,r] of [[-35.81,15,Math.PI/2],[-22.19,12,-Math.PI/2],[-29,8.19,0],[-29,21.81,Math.PI]]){ const G=nx_at(F,x,z,r);
+      G.box(0,2.62,0.05,0.42,0.16,0.1,M.nx_lExit,true); nx_lpic(G,M.nx_lExitG,0,2.25,0.03,1.7,0.95); }
+    { const xs=[-33.53,-28.98,-24.42], zs=[10.43,15,19.57];
+      for(let i=0;i<3;i++) for(let k=0;k<3;k++){ const lit=(i===0&&k===2)||(i===2&&k===0); nx_tube(F,xs[i],H4,zs[k],lit?M.nx_lPanelG:M.nx_lPanelOffD);
+        if(lit) nx_lflat(F,M.nx_lPoolG,xs[i],zs[k],3.4,2.6,0.045); } }
 
     // ===== the checker hall of free-standing doors =====
     nx_decal(F,-35.85,-7.85,-12.15,7.85,0,M.nx_lCheckB);
@@ -17425,24 +17600,26 @@ function mapLucid(){
 
     // ===== the pool hall: a deck round a shallow pool, a cloud in the water, a lifeguard perch =====
     nx_blk(F,-11.85,-7.85,-7,7.85,0,0.4,M.nx_lTileW,true); nx_blk(F,-7,-7.85,0,-4.5,0,0.4,M.nx_lTileW,true); nx_blk(F,-7,4.5,0,7.85,0,0.4,M.nx_lTileW,true);
-    nx_decal(F,-7,-4.5,0,4.5,0,M.nx_lTileA);
-    F.vis(-3.5,0.25,0,7,0.02,9,M.nx_lWater);
-    { const [x,z]=W(-3.4,-1.5); nx_cloudS(x,0.9,z,0.8,M.nx_lPuffW); addCollider(x,0,z,2.6,1.7,1.6,F.rot); }
+    nx_blk(F,-7,-4.5,0,4.5,0,0.12,M.nx_lTileU,true);
+    nx_water(F,-7,-4.5,0,4.5,0.32);
+    { const [x,z]=W(-3.4,-1.5); nx_cloudS(x,0.9,z,0.8,M.nx_lPuffW); addCollider(x,0.12,z,2.2,1.62,1.5,F.rot);
+      for(const sx of [-1,1]){ const [ex,ez]=W(-3.4+sx*1.05,-1.5); addCollider(ex,0.12,ez,1.0,1.1,1.2,F.rot); } }
     nx_blk(F,-11.85,-6.6,-9.85,-4.6,0.4,2.0,M.nx_lTileB,true);
     nx_steps(F,-11.1,-1.6,Math.PI,6,1.6/6,0.5,1.4,M.nx_lTileY,0.4);
     nx_rail(F,-9.9,-6.55,-9.9,-4.65,2.0,1.0,M.nx_lLil); nx_rail(F,-11.8,-6.55,-9.95,-6.55,2.0,1.0,M.nx_lLil); nx_rail(F,-10.35,-4.65,-9.95,-4.65,2.0,1.0,M.nx_lLil);
     nx_pillar(F,-9.6,5.4,H6-0.4,M.nx_lPuffP,0.4); nx_pillar(F,-3.4,-6.2,H6-0.4,M.nx_lPuffM,0.4);
     for(const [x,z,r] of [[-5.2,6.2,0],[-9.4,2.6,Math.PI/2]]){ const G=nx_at(F,x,z,r); G.box(0,0.4,0,1.8,0.35,0.7,M.nx_lMint,true); G.box(0,0.75,-0.28,1.8,0.45,0.14,M.nx_lMint,true); }
-    { const [x,z]=W(-5.4,2.8); pushShape(M.nx_lPink,NX_TOR,x,0.3,z,0.6,0.6,0.6,0,0,false); } { const [x,z]=W(-1.2,-3.4); pushShape(M.nx_lYel,NX_TOR,x,0.3,z,0.5,0.5,0.5,0,0,false); }
-    for(const z of [-3,3]) for(const dz of [-0.25,0.25]) F.vis(-7.06,0.55,z+dz,0.06,0.9,0.06,M.nx_steelL);
+    for(const [lx,lz,sc,c] of [[-5.4,2.8,0.6,M.nx_lPink],[-1.2,-3.4,0.5,M.nx_lYel]]){ const [x,z]=W(lx,lz); pushShape(c,NX_TOR,x,0.32,z,sc,sc,sc,0,0,false); addCollider(x,0.13,z,sc*2.5,0.38,sc*2.5,0); }
+    for(const z of [-3,3]) for(const dz of [-0.25,0.25]) F.box(-7.06,0.1,z+dz,0.06,0.9,0.06,M.nx_steelL,true);
 
-    // ===== the north lounge: pillars, sofas, vending machines =====
+    // ===== the north lounge: pillars, sofas, vending machines, two toy blocks far too big =====
     nx_decal(F,-21.85,-21.85,0,-8.15,0,M.nx_lTileP);
     for(const [x,z] of [[-18,-17],[-11,-17],[-4,-12.6]]) nx_pillar(F,x,z,H6,M.nx_lPuffL);
     nx_sofa(F,-15,-11.4,0.25,M.nx_lPuffP); nx_sofa(F,-7.4,-15.6,-0.4,M.nx_lPuffM);
     for(const [x,c] of [[-13.6,M.nx_lPink],[-12.4,M.nx_lBlue],[-11.2,M.nx_lYel]]){ F.box(x,0,-21.4,1.1,1.9,0.8,c,true); F.vis(x,1.25,-20.99,0.8,0.9,0.02,M.nx_lPanel); }
     F.box(-20.2,0,-10.2,1.8,2.3,1.8,M.nx_lYel,true); F.vis(-20.2,1.4,-9.29,1.2,1.0,0.02,M.nx_pane);
-    nx_sign(F,nx_neon(E?'出口はこちら':'ずっとここにいて','#ffb35c'),-21.83,3.4,-15,3.6,0.9,Math.PI/2);
+    nx_toy(F,-3.2,-19.3,1.7,0.35,E?M.nx_lBlkY:M.nx_lBlkP); nx_toy(F,-19.6,-19.9,1.3,-0.4,M.nx_lBlkM);
+    nx_dsign(F,nx_dream(E?4239:4241,'#ffb35c'),-21.85,3.4,-15,3.6,0.9,Math.PI/2);
 
     // ===== the south lounge: a stair up to a door in the wall =====
     nx_decal(F,-21.85,8.15,0,21.85,0,M.nx_lTileM);
@@ -17452,17 +17629,17 @@ function mapLucid(){
     { const G=nx_at(F,-14.8,21.85,Math.PI); G.vis(0,3.5,0.02,1.0,2.2,0.04,M.nx_lLil); G.vis(0,4.64,0.03,1.16,0.08,0.06,wt); for(const s of [-1,1]) G.vis(s*0.54,3.54,0.03,0.08,2.28,0.06,wt); G.vis(0.36,3.45,0.06,0.07,0.07,0.04,M.nx_brass); }
     for(const [x,z] of [[-17,13],[-8,17.2],[-3.5,11.6]]) nx_pillar(F,x,z,H6,M.nx_lPuffP);
     nx_sofa(F,-11.2,12.2,Math.PI*0.85,M.nx_lPuffL); nx_sofa(F,-19.4,16.4,Math.PI/2,M.nx_lPuffM);
-    nx_sign(F,nx_neon(E?'目を閉じないで':'あと五分だけ','#b58cff'),-21.83,3.4,16.5,3.6,0.9,Math.PI/2);
+    nx_dsign(F,nx_dream(E?4243:4245,'#b58cff'),-21.85,3.4,16.5,3.6,0.9,Math.PI/2);
 
     // ===== the street of pastel houses =====
     nx_decal(F,-50.2,22.15,0,26.4,0,M.nx_lAsph); for(let x=-48;x<0;x+=4) F.vis(x+1,0.03,24.3,2.0,0.02,0.16,wt);
     F.box(-25.1,0,26.8,50.2,0.12,0.8,M.nx_lWalk,true); nx_decal(F,-50.2,27.2,0,28,0,M.nx_lLawn);
     { const HC=[M.nx_lPink,M.nx_lYel,M.nx_lMint,M.nx_lBlue,M.nx_lLil,M.nx_lPink], DC=[M.nx_lBlue,M.nx_lPink,M.nx_lYel,M.nx_lLil,M.nx_lMint,M.nx_lYel];
       for(let i=0;i<6;i++) nx_house(F,-45.5+i*8,28.0,HC[(i+(E?3:0))%6],DC[i],i%2===1);
-      for(let i=0;i<6;i++){ F.vis(-43.6+i*8,0.55,27.0,0.06,0.86,0.06,wt); F.vis(-43.6+i*8,1.05,27.0,0.4,0.26,0.24,DC[(i+2)%6]); } }
+      for(let i=0;i<6;i++){ F.box(-43.6+i*8,0.12,27.0,0.06,0.86,0.06,wt,true); F.box(-43.6+i*8,0.92,27.0,0.4,0.26,0.24,DC[(i+2)%6],true); } }
     nx_car(F,-33.5,23.25,0,E?M.nx_lMint:M.nx_lBlue);
     F.box(-45.0,0,24.6,3.0,1.0,0.9,M.nx_lLawn,true); F.box(-24.8,0,23.6,2.4,1.0,0.9,M.nx_lLawn,true); F.box(-9.4,0,25.2,2.4,1.0,0.9,M.nx_lLawn,true);
-    { const G=nx_at(F,-17,23.4,0); G.box(0,0,0.4,3.0,2.2,0.12,M.nx_lPink,true); for(const sx of [-1.45,1.45]) G.box(sx,0,-0.2,0.1,2.4,0.1,wt,true); G.vis(0,2.45,0.1,3.2,0.1,1.2,wt); G.box(0,0,0.1,2.4,0.45,0.4,wt,true); }
+    { const G=nx_at(F,-17,23.4,0); G.box(0,0,0.4,3.0,2.2,0.12,M.nx_lPink,true); for(const sx of [-1.45,1.45]) G.box(sx,0,-0.2,0.1,2.4,0.1,wt,true); G.box(0,2.4,0.1,3.2,0.1,1.2,wt,true); G.box(0,0,0.1,2.4,0.45,0.4,wt,true); }
     F.box(-30,0,22.85,1.0,2.4,1.0,M.nx_lYel,true); F.vis(-30,1.4,23.36,0.7,1.2,0.02,M.nx_pane);
     F.box(-41.6,0,22.75,1.1,1.9,0.8,M.nx_lMint,true); F.vis(-41.6,1.25,23.16,0.8,0.9,0.02,M.nx_lPanel);
     for(const x of [-41,-25,-9]) nx_lamp(F,x,26.0,4.2,wt,M.nx_lampW);
@@ -17471,21 +17648,26 @@ function mapLucid(){
   MAPVIEWS=[
     [[-34,40,40],[0,0,-2]],
     [[-11,2.4,1.5],[4,0.6,-1]],
-    [[-48.5,2.0,-9.5],[-38,1.6,-20]],
-    [[-35,3.8,-20],[-24,0.6,-16]],
-    [[-48,1.9,-24],[-6,1.8,-24]],
+    [[-2,1.8,-24.1],[-34,1.3,-24]],
+    [[-23.4,2.1,9.4],[-31,1.0,17]],
+    [[-37,2.0,9.4],[-47,0.6,19]],
     [[-46,1.7,24.5],[-10,2,26]]
   ];
   MAPZONES=[{n:'プールの広間',s:'プール',x:0,z:0},{n:'西の待合室',s:'西待合',x:-43,z:0},{n:'東の待合室',s:'東待合',x:43,z:0},
     {n:'西の青いロビー',s:'西ロビー',x:-43,z:-15},{n:'東の青いロビー',s:'東ロビー',x:43,z:15},
-    {n:'西の水没した部屋',s:'西水没部屋',x:-43,z:15},{n:'東の水没した部屋',s:'東水没部屋',x:43,z:-15},
+    {n:'西の水びたしの部屋',s:'西水部屋',x:-43,z:15},{n:'東の水びたしの部屋',s:'東水部屋',x:43,z:-15},
     {n:'西のボールプール',s:'西ボール',x:-29,z:-15},{n:'東のボールプール',s:'東ボール',x:29,z:15},{n:'西の滑り台の上',s:'西滑り台',x:-34,z:-20,y:2},{n:'東の滑り台の上',s:'東滑り台',x:34,z:20,y:2},
-    {n:'西のテレビの部屋',s:'西テレビ',x:-29,z:15},{n:'東のテレビの部屋',s:'東テレビ',x:29,z:-15},
-    {n:'西の市松の広間',s:'西市松',x:-24,z:0},{n:'東の市松の広間',s:'東市松',x:24,z:0},
+    {n:'西の暗いテレビ部屋',s:'西暗室',x:-29,z:15},{n:'東の暗いテレビ部屋',s:'東暗室',x:29,z:-15},
+    {n:'西の扉の広間',s:'西扉広間',x:-24,z:0},{n:'東の扉の広間',s:'東扉広間',x:24,z:0},
     {n:'北のラウンジ',s:'北ラウンジ',x:0,z:-15},{n:'南のラウンジ',s:'南ラウンジ',x:0,z:15},{n:'行き止まりの階段',s:'階段の上',x:-14.8,z:21,y:2.4},{n:'行き止まりの階段（東）',s:'東階段の上',x:14.8,z:-21,y:2.4},
-    {n:'北の廊下',s:'北廊下',x:-25,z:-24},{n:'南の廊下',s:'南廊下',x:25,z:24},{n:'南の住宅街',s:'南住宅街',x:-25,z:25},{n:'北の住宅街',s:'北住宅街',x:25,z:-25},
+    {n:'北の水の廊下',s:'北水廊下',x:-25,z:-24},{n:'南の水の廊下',s:'南水廊下',x:25,z:24},{n:'南の住宅街',s:'南住宅街',x:-25,z:25},{n:'北の住宅街',s:'北住宅街',x:25,z:-25},
     {n:'監視台',s:'監視台',x:-10.8,z:-5.6,y:2},{n:'東の監視台',s:'東監視台',x:10.8,z:5.6,y:2}];
   nx_done();
+  for(const o of world.children) if(o.material===MAT.nx_lWaterS){ o.castShadow=false; o.receiveShadow=false; o.renderOrder=2; }
+  // where a footstep splashes: [x0,x1,z0,z1,below y] for both halves
+  const WET=[]; for(const s of [1,-1]) for(const [x0,x1,z0,z1,y] of [[-50.2,0,-26.0,-22.15,0.25],[-50.2,-36.15,8.15,21.85,0.25],[-7,0,-4.5,4.5,0.3]])
+    WET.push(s>0?[x0,x1,z0,z1,y]:[-x1,-x0,-z1,-z0,y]);
+  nx_lucidAnim(WET);
 }
 
 const MAPS=[
@@ -17503,7 +17685,7 @@ const MAPS=[
   {id:11,name:'CRUISE LINER',jp:'豪華客船',desc:'3層の豪華客船を船内で撃ち合う。吹き抜けのアトリウムと大階段、ボールルームとダイニング、厨房と乗員通路、客室廊下・バー・カジノ、ボートデッキ、閉鎖中のプールと煙突のサンデッキと操舵室。',build:mapLiner},
   {id:12,name:'POLAR OUTPOST',jp:'極地の前線基地',desc:'標高2960m、氷床の縁に建つ観測基地。北には岩の尾根と氷河、南は果てしない氷床。中央は3層吹き抜けの掘削シャフトで、4mの回廊と8mの高架通路を鉄の階段がつなぐ。各翼の1階は玄関ホール・車両庫（中二階つき）・発電室・食堂・コア研究室・資材庫・ロッカー室・医務室・搬入口を通路が迷路のように結び、2階は司令室・通信室・寝台室・談話室・気象室。屋上には観測ドームと階段小屋、外階段で雪原から上がれる。雪原にはコンテナ、燃料タンク、シェルター、レーダー塔。起伏のある雪原には吹きだまりと岩の露頭、コンテナ、燃料タンク、シェルター、レーダー塔。両端の格納庫から攻める。',build:mapPolar,spawnR:12},
   {id:13,name:'FRONTIER JUNCTION',jp:'荒野の町',desc:'赤い岩山に抱かれた西部の町。中央の広場には給水塔が立ち、幌馬車と干し草、水桶が並ぶ。まっすぐな大通りはなく、建物の間の路地と裏庭、木の歩道でつながる。北には2階建ての酒場（スイングドア）、保安官事務所と牢屋、鍛冶屋、馬小屋。坑道の抜ける岩の高台から酒場の2階へ渡り橋。南には雑貨店、銀行、駅馬車の事務所、干し草小屋と岩山。両端の貸し馬屋から攻める。',build:mapFrontier,spawnR:12},
-  {id:14,name:'LUCID HALLS',jp:'夢見の回廊',desc:'どこかで見た気がする、パステルの夢の建物。待合室の両脇にピンクのロビーと水に沈んだ部屋、ボールプールと滑り台、古いテレビとパズルマットの部屋。空の見える広間には、どこにも通じない扉が立ち、中央には雲の浮かぶプール。北には開かない扉の並ぶ廊下、南には誰もいないパステルの住宅街。空では雲と目玉が見下ろしている。',build:mapLucid,spawnR:12},
+  {id:14,name:'LUCID HALLS',jp:'夢見の回廊',desc:'どこかで見た気がする、誰もいないパステルの夢の建物。明るすぎる待合室とロビー、ボールプールと滑り台。奥へ進むと灯りが消えかけ、くるぶしまで水の張った廊下と部屋、砂嵐だけが光る暗いテレビ部屋に変わる。空の見える広間には、どこにも通じない扉と大きすぎる積み木、中央には雲の浮かぶプール。南には誰もいないパステルの住宅街。昼とも夜ともつかない空から、目玉が見下ろしている。',build:mapLucid,spawnR:12},
   {id:15,name:'FIRING RANGE',jp:'射撃訓練場',desc:'屋根付きの射撃ホールから延びる本格的な訓練場。10〜100mの距離レーンとターゲットラッシュ、フリック・トラッキング・ヘッドショットのブース、着弾が残るリコイル壁、敵と民間人を撃ち分けるキルハウス、走りながら撃つ移動射撃コース。',build:mapRange},
 ];
 
@@ -17913,9 +18095,12 @@ SCENERY['FACTORY']=function(){
    about on it with nothing behind them, a staircase climbs to nowhere, and far away the same building seems to repeat. */
 SCENERY['LUCID HALLS']=function(){
   SCN.fog.value.set(1.4,1.9,0.9);
-  scn_dome(scn_skyTex('lucid',{seed:1409,
-    grad:[[90,'#7cc4ff'],[55,'#8fd0ff'],[25,'#b4dcff'],[9,'#dcdcf6'],[2,'#f1dcef'],[-90,'#f1dcef']],
-    clouds:[{n:20,el:[6,34],size:1.5,c:'rgba(255,255,255,0.95)',c2:'rgba(250,244,255,0.9)',base:'rgba(220,196,230,0.35)',low:1.5}]}));
+  // a sky that cannot decide: day at the horizon (a low warm glow in the south), night overhead (stars, a pale moon in the north)
+  scn_dome(scn_skyTex('lucid2',{seed:1409,stars:170,
+    grad:[[90,'#3c4596'],[62,'#5a66ba'],[38,'#8b90d6'],[18,'#c6b3e2'],[7,'#efc8dc'],[2,'#f1dcef'],[-90,'#f1dcef']],
+    glow:[{az:scn_az(0,1),el:3,r:200,c0:'rgba(255,238,214,0.9)',c1:'rgba(255,210,226,0.5)',sx:3.2}],
+    disc:[{az:scn_az(0.25,-1),el:40,r:15,c:'rgba(255,251,238,0.96)',shade:'rgba(92,104,188,0.93)'}],
+    clouds:[{n:20,el:[6,34],size:1.5,c:'rgba(255,240,248,0.93)',c2:'rgba(248,232,250,0.9)',base:'rgba(190,170,220,0.4)',low:1.5}]}));
   const G=scn_G(), R=mulberry(1410), n1=makeNoise(1411);
   const TILE=[0xeceaf2,0xe2e0ec], WATER=0xbfe0f4;
   // the floor: tiles out to the horizon, water standing on them further out
@@ -20065,8 +20250,10 @@ const STAGE_TOUR={
     {c:[-40,46,50],l:[0,2,-2],c2:[-24,42,50],l2:[4,2,-2],f:58,d:1.3,k:''},
     {c:[-62,30,14],l:[-40,0,0],c2:[-57,27,9],l2:[-35,0,0],k:'A'},
     {c:[62,30,-14],l:[40,0,0],c2:[57,27,-9],l2:[35,0,0],k:'B'},
-    {c:[-11,4.5,7],l:[2,0.5,-2],c2:[-9,4.2,8],l2:[3,0.5,-1]},
-    {c:[-35,3.2,-9.4],l:[-26,0.6,-19],c2:[-33.5,3.0,-9.4],l2:[-25,0.6,-19]}],
+    {c:[-2.2,1.9,-24.1],l:[-34,1.2,-24],c2:[-7,1.8,-24.1],l2:[-39,1.2,-24]},
+    {c:[-23.5,2.3,9.4],l:[-31,0.9,17.5],c2:[-24.3,2.2,10.0],l2:[-31.5,0.9,18]},
+    {c:[-37.3,2.1,9.5],l:[-46,0.5,18.5],c2:[-38.1,2.0,10.1],l2:[-46.5,0.5,19]},
+    {c:[-11.4,4.6,0.8],l:[3,0.5,-0.6],c2:[-10.2,4.3,2.2],l2:[3,0.5,0]}],
   DOWNTOWN:[      // 0
     {c:[-75,55,0],l:[30,0,0],c2:[-60,48,2],l2:[36,0,-2],f:58,d:1.3,k:''},
     {c:[-82,16,10],l:[-55,2,-2],c2:[-74,13,5],l2:[-48,2,-2],k:'A'},
