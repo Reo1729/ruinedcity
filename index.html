@@ -1746,7 +1746,7 @@ window.addEventListener('error', function(ev){
               <div class="chip stage" data-stage="9">宇宙ステーション<small>展望ホールの大窓 · 面取りの隔壁 · 環状の通路</small></div>
               <div class="chip stage" data-stage="10">絡繰城<small>奈落 · 吊り橋 · 天守</small></div>
               <div class="chip stage" data-stage="11">豪華客船<small>アトリウム · 客室廊下 · サンデッキ</small></div>
-              <div class="chip stage" data-stage="12">極地の前線基地<small>掘削ホール · 鉄の回廊と階段 · 雪原のシェルター</small></div>
+              <div class="chip stage" data-stage="12">極地の前線基地<small>3層の掘削シャフト · 迷路の基地 · 屋上と雪原</small></div>
               <div class="chip stage" data-stage="13">荒野の町<small>給水塔の広場 · 酒場と路地 · 岩の高台</small></div>
               <div class="chip stage" data-stage="14">夢見の回廊<small>雲のプール · ボールプール · 開かない扉の廊下</small></div>
             </div>
@@ -15868,14 +15868,24 @@ function nx_bench(F,x,z,r){
   for(const sx of [-0.88,0.88]) G.vis(sx,0.46,-0.02,0.07,0.92,0.58,M.nx_black);
 }
 /* ---------------------------------------------------------------------
-   POLAR OUTPOST (極地の前線基地): a research outpost on the ice sheet, under a white overcast sky.
-   Centre: the main station, 64 x 24 m and two storeys. Its middle is the drill hall, open to the roof round the
-   drill tower, with a steel gallery 4 m up on all four sides and a steel stair on each side of the tower. Each wing:
-   the airlock, the locker room, the mess, the lab and the machine room downstairs; the dormitory, the radio room,
-   the lounge and the loft upstairs; and the double-height store with its catwalk and stair. An outside steel stair
-   climbs the facade to the radio room's balcony.
+   POLAR OUTPOST (極地の前線基地): a fictional research station at 2960 m on the edge of the ice sheet:
+   a rock ridge and a glacier to the north, lower snow ranges east and west, the ice sheet running out flat to the south.
+   Low sun to the south-west, the aurora faint to the north-east.
+   Centre: the main station, 66 x 28 m. Two storeys of rooms in each wing, with a walkable roof above them, and in the
+   middle the drill shaft: a hall open through three levels round the drill tower, with a steel gallery 4 m up on all
+   four sides, a high walkway 8 m up on the north and south sides, and steel stairs between them.
+   Each wing (the east one is the west one turned 180 degrees):
+   - ground floor: the entry hall with its windbreak, the vehicle garage (double height, roller door to the field,
+     a mezzanine on a steel stair), the generator room, two corridors, the mess, the core lab, the stores
+     (shelving rows), the locker room, the sick bay, a loading bay and a stairwell beside the drill shaft
+   - upper floor: the command room (over the generator room, looking into the garage), the comms room, the bunk room,
+     a corridor, the lounge, the roof stair, and the met office over the loading bay
+   - roof: a parapet all round, the roof stair's hut, the observation dome, plant boxes and a mast; doors from the
+     drill shaft's high walkway, and an outside steel stair from the snowfield (by the command room's balcony)
    Outside, north and south of the station: the snowfield with stacked containers, fuel tanks, an arched shelter,
    a radome on its tower and a weather station. Each end: the vehicle hangar (spawn) with doors on three sides.
+   Every solid-looking thing has a collider of its own; what is only drawn is flush with a surface (decals, signs,
+   screens, trim) or out of reach. Window bars only ever sit inside glass.
    --------------------------------------------------------------------- */
 Object.assign(MAT,{
   nx_cladR:  nx_tm(NX_TX.panel,1.5,0xc4472f,{roughness:.7}),
@@ -15889,6 +15899,267 @@ Object.assign(MAT,{
   nx_lab:    new THREE.MeshStandardMaterial({color:0xf0f2f4, roughness:.5}),
   nx_glowC:  new THREE.MeshStandardMaterial({color:0xeef8ff, emissive:0xcfe8ff, emissiveIntensity:1.15})
 });
+Object.assign(MAT,{
+  pl_glass:  new THREE.MeshStandardMaterial({color:0xcfe6f2, roughness:.08, metalness:.3, transparent:true, opacity:.26, depthWrite:false}),
+  pl_inB:    nx_tm(NX_TX.panel,1.5,0xb9c7d3,{roughness:.8}),
+  pl_inY:    nx_tm(NX_TX.panel,1.5,0xe6dcc0,{roughness:.8}),
+  pl_inG:    nx_tm(NX_TX.panel,1.5,0xc6d6c8,{roughness:.8}),
+  pl_ceil:   nx_tm(NX_TX.panel,1.2,0xe9edf0,{roughness:.9}),
+  pl_rubber: nx_tm(NX_TX.asph,3,0x3a3f45,{roughness:1}),
+  pl_tile:   nx_tm(NX_TX.check,0.8,0xe8ecee,{roughness:.6}),
+  pl_carpet: nx_tm(NX_TX.mott,3,0x3c4f6a,{roughness:1}),
+  pl_carpR:  nx_tm(NX_TX.mott,3,0x6a3a3a,{roughness:1}),
+  pl_plank:  nx_tm(NX_TX.plankH,1.6,0x9a7a58,{roughness:1}),
+  pl_dark:   new THREE.MeshStandardMaterial({color:0x2a3036, roughness:.7, metalness:.3}),
+  pl_olive:  new THREE.MeshStandardMaterial({color:0x5c6648, roughness:.8, metalness:.2}),
+  pl_teal:   new THREE.MeshStandardMaterial({color:0x2f6f78, roughness:.7, metalness:.2}),
+  pl_yellow: new THREE.MeshStandardMaterial({color:0xe0b42a, roughness:.6, metalness:.2}),
+  pl_green:  new THREE.MeshStandardMaterial({color:0x3f7a4c, roughness:.6, metalness:.3}),
+  pl_white:  new THREE.MeshStandardMaterial({color:0xf2f2ee, roughness:.6}),
+  pl_sheet:  new THREE.MeshStandardMaterial({color:0xdfe8ee, roughness:1}),
+  pl_screenG:new THREE.MeshStandardMaterial({color:0x0c1a10, emissive:0x3ad06a, emissiveIntensity:.85, roughness:.4}),
+  pl_screenA:new THREE.MeshStandardMaterial({color:0x1a120a, emissive:0xf0a030, emissiveIntensity:.8, roughness:.4}),
+  pl_redL:   new THREE.MeshStandardMaterial({color:0x401010, emissive:0xff3020, emissiveIntensity:1.2}),
+  pl_dome:   new THREE.MeshStandardMaterial({color:0xe9eef2, roughness:.45, metalness:.35, side:THREE.DoubleSide}),
+  pl_crev:   new THREE.MeshBasicMaterial({color:0x2c5a80}),
+  pl_beacon: new THREE.MeshStandardMaterial({color:0x401010, emissive:0xff2a12, emissiveIntensity:.25}),
+  pl_snowPk: new THREE.MeshStandardMaterial({color:0xdde5ee, roughness:1})
+});
+/** a stencilled board: rows [[text,size,colour]], an optional frame colour and hazard stripes along the bottom */
+function pl_board(key,W,H,bg,rows,frame,stripe){
+  return signMat('plb:'+key,c=>{ c.width=W; c.height=H; const g=c.getContext('2d');
+    g.fillStyle=bg; g.fillRect(0,0,W,H);
+    if(stripe){ const sh=H*0.16; g.fillStyle='#e8b81e'; g.fillRect(0,H-sh,W,sh); g.fillStyle='#1c1c1e';
+      for(let x=-sh;x<W+sh;x+=sh*1.4){ g.beginPath(); g.moveTo(x,H); g.lineTo(x+sh*0.7,H); g.lineTo(x+sh*1.4,H-sh); g.lineTo(x+sh*0.7,H-sh); g.fill(); } }
+    if(frame){ g.strokeStyle=frame; g.lineWidth=Math.max(5,W*0.014); g.strokeRect(g.lineWidth/2+5,g.lineWidth/2+5,W-g.lineWidth-10,H-g.lineWidth-10); }
+    g.textAlign='center'; g.textBaseline='middle';
+    const avail=H*(stripe?0.84:1), tot=rows.reduce((a,r)=>a+r[1]*1.2,0); let y=(avail-tot)/2;
+    const FONT='"Arial Narrow","Roboto Condensed","DejaVu Sans Condensed","Liberation Sans Narrow",Arial,sans-serif';
+    for(const [t,sz,col] of rows){ let s=sz; g.font='700 '+s+'px '+FONT; while(g.measureText(t).width>W*0.88&&s>10){ s-=2; g.font='700 '+s+'px '+FONT; }
+      g.fillStyle=col; const cy=y+sz*0.6; g.fillText(t,W/2,cy);
+      /* stencil bridges: a thin cut through the letters */
+      g.fillStyle=bg; g.fillRect(0,cy-s*0.03,W,Math.max(1.5,s*0.055)); y+=sz*1.2; }
+    for(let i=0;i<30;i++){ const a=(i*97)%W, b=(i*53)%H; g.fillStyle='rgba(30,30,30,0.08)'; g.fillRect(a,b,4+(i*7)%22,1+(i%3)); } },{dim:0xe6eaee});
+}
+/** a straight wall in frame F from (ax,az) to (bx,bz) (along local x or z), from y0 up h, t thick. ops: openings
+    {at (metres from a), w, y0, y1 (above the wall's foot), k}: k 'd' a doorway, 'w' a glazed window (a solid pane
+    that stops bodies and bullets, its bars inside the glass), 'o' an open hatch (no glass, so no bars either).
+    Openings may overlap along the wall at different heights (a door below a window). trim = the frame. */
+function pl_wall(F,ax,az,bx,bz,y0,h,t,mat,ops,trim){
+  const alongX=Math.abs(bx-ax)>Math.abs(bz-az), len=alongX?Math.abs(bx-ax):Math.abs(bz-az);
+  const sx=alongX?Math.sign(bx-ax):0, sz=alongX?0:Math.sign(bz-az);
+  const P=(p0,p1,ya,yb,m,solid,tt)=>{ if(p1-p0<0.015||yb-ya<0.015) return; const mid=(p0+p1)/2;
+    F.box(ax+sx*mid,y0+ya,az+sz*mid, alongX?(p1-p0):(tt||t), yb-ya, alongX?(tt||t):(p1-p0), m||mat, solid); };
+  ops=ops||[];
+  const cuts=[0,len]; for(const o of ops) cuts.push(clamp(o.at-o.w/2,0,len),clamp(o.at+o.w/2,0,len));
+  cuts.sort((a,b)=>a-b);
+  let key=null, s0=0, spans=null;
+  const flush=e=>{ if(spans) for(const [ya,yb] of spans) P(s0,e,ya,yb); };
+  for(let i=0;i<cuts.length-1;i++){ const p=cuts[i], q=cuts[i+1]; if(q-p<1e-6) continue; const m=(p+q)/2;
+    let sp=[[0,h]];
+    for(const o of ops){ if(m<=o.at-o.w/2||m>=o.at+o.w/2) continue; const n=[];
+      for(const [a,b] of sp){ if(o.y1<=a||o.y0>=b){ n.push([a,b]); continue; } if(o.y0>a) n.push([a,o.y0]); if(o.y1<b) n.push([o.y1,b]); } sp=n; }
+    const k=JSON.stringify(sp); if(k!==key){ flush(p); s0=p; spans=sp; key=k; } }
+  flush(len);
+  if(!trim) return;
+  const ZF=0.012;
+  for(const o of ops){ const a=o.at-o.w/2, b=o.at+o.w/2;
+    if(o.y1<h-0.02) P(a-0.1,b+0.1,o.y1-ZF,Math.min(h,o.y1+0.1),trim,false,t+0.1);
+    if(o.y0>0.02) P(a-0.12,b+0.12,o.y0-0.08,o.y0+ZF,trim,false,t+0.16);
+    P(a-0.1,a+ZF,o.y0,o.y1,trim,false,t+0.1); P(b-ZF,b+0.1,o.y0,o.y1,trim,false,t+0.1);
+    if(o.k==='w'){ P(a,b,o.y0,o.y1,MAT.pl_glass,true,0.06);
+      if(o.w>0.9) P(o.at-0.025,o.at+0.025,o.y0,o.y1,trim,false,0.04);
+      P(a,b,(o.y0+o.y1)/2-0.025,(o.y0+o.y1)/2+0.025,trim,false,0.04); } }
+}
+/** a floor slab whose top is at y (th thick), over the local rectangle */
+function pl_slab(F,x0,z0,x1,z1,y,th,mat){ nx_blk(F,Math.min(x0,x1),Math.min(z0,z1),Math.max(x0,x1),Math.max(z0,z1),y-th,y,mat,true); }
+/** a bunk bed (two berths on four posts, all solid) */
+function pl_bunk(F,x,z,r,y){ const G=nx_at(F,x,z,r), M=MAT; y=y||0;
+  G.box(0,y,0,2.0,0.5,0.92,M.nx_steel,true); G.box(0,y+0.5,0,1.9,0.12,0.82,M.pl_sheet,true); G.vis(0.75,y+0.66,0,0.35,0.08,0.6,M.pl_white);
+  G.box(0,y+1.3,0,2.0,0.14,0.92,M.nx_steel,true); G.vis(0,y+1.5,0,1.9,0.12,0.82,M.nx_quilt);
+  for(const sx of [-0.98,0.98]) for(const sz of [-0.42,0.42]) G.box(sx,y+0.62,sz,0.07,1.28,0.07,M.nx_steel,true);
+  G.box(-0.98,y+0.62,0,0.07,1.28,0.86,M.nx_steel,true); }
+/** a row of steel lockers against a wall (the doors' seams drawn flush on the face at local -z) */
+function pl_lockers(F,x,z,r,n,mat,y){ const G=nx_at(F,x,z,r), M=MAT, w=n*0.55; y=y||0;
+  G.box(0,y,0,w,2.0,0.5,mat||M.nx_steelL,true);
+  for(let i=1;i<n;i++) G.vis(-w/2+i*0.55,y+1.0,-0.255,0.025,1.9,0.012,M.nx_black);
+  for(let i=0;i<n;i++){ G.vis(-w/2+(i+0.5)*0.55,y+1.7,-0.255,0.3,0.05,0.012,M.nx_black); G.vis(-w/2+(i+0.5)*0.55,y+0.3,-0.255,0.3,0.05,0.012,M.nx_black); } }
+/** a steel rack with a solid back and shelves, loaded with boxes (all inside its own collider) */
+function pl_rack(F,x,z,r,L,h,load,y0){ const G=nx_at(F,x,z,r), M=MAT, d=0.8; y0=y0||0;
+  addCollider(G.X(0,0),y0,G.Z(0,0),L,h,d,G.rot);
+  G.vis(0,y0+h/2,0,L,h,0.06,M.nx_steel);
+  for(const sx of [-L/2+0.04,L/2-0.04]) for(const sz of [-d/2+0.04,d/2-0.04]) G.vis(sx,y0+h/2,sz,0.07,h,0.07,M.pl_yellow);
+  const n=Math.max(2,Math.round(h/0.75));
+  for(let k=0;k<=n;k++){ const y=y0+0.08+k*(h-0.12)/n; G.vis(0,y,0,L-0.02,0.05,d-0.02,M.nx_steelL); }
+  if(load){ const mats=[M.cargoE,M.wood,M.pl_olive,M.cargoD,M.nx_orange,M.pl_teal];
+    for(let k=0;k<n;k++){ const y=y0+0.08+k*(h-0.12)/n+0.025; for(let i=0,x=-L/2+0.12;i<8&&x<L/2-0.4;i++){ const bw=Math.min(0.35+whash(x,k,i+3)*0.45,L/2-0.08-x), bh=Math.min(0.5,(h-0.12)/n-0.12)*(0.6+0.4*whash(k,x,7));
+        for(const side of [-1,1]) G.vis(x+bw/2,y+bh/2,side*0.2,bw,bh,0.34,mats[(i+k+(side>0?2:0))%mats.length]); x+=bw+0.08; } } }
+}
+/** a desk with a screen and a chair; the chair stands at local -z */
+function pl_desk(F,x,z,r,w,scr,y){ const G=nx_at(F,x,z,r), M=MAT; y=y||0;
+  G.box(0,y,0,w,0.76,0.8,M.nx_steelL,true); G.vis(0,y+0.77,0,w-0.04,0.03,0.76,M.pl_dark);
+  G.box(0,y+0.79,0.2,0.7,0.46,0.06,M.pl_dark,true); G.vis(0,y+1.02,0.164,0.62,0.36,0.012,scr||M.nx_screen);
+  G.box(0,y,-0.75,0.5,0.47,0.5,M.pl_dark,true); G.box(0,y+0.47,-0.98,0.5,0.55,0.06,M.pl_dark,true); }
+/** a bench of planks: the seat and the back are solid, the legs stay under the seat */
+function pl_bench(F,x,z,r){ const G=nx_at(F,x,z,r), M=MAT;
+  G.box(0,0.38,0,1.9,0.08,0.5,M.nx_plankD,true); G.box(0,0.46,-0.21,1.9,0.5,0.08,M.nx_plankD,true);
+  for(const sx of [-0.85,0.85]) G.box(sx,0,0,0.07,0.38,0.46,M.nx_black,true); }
+/** a gas cylinder (a bottle with a cap) standing on y */
+function pl_bottle(F,x,z,mat,y){ y=y||0; nx_cyl(F,mat,x,y,z,0.16,1.35); const wx=F.X(x,z), wz=F.Z(x,z);
+  pushShape(MAT.nx_steel,NX_CYL,wx,y+1.42,wz,0.07,0.14,0.07,0,0); addCollider(wx,y+1.35,wz,0.14,0.14,0.14); }
+/** a cabinet with gauges and dials on its +z face */
+function pl_gauges(F,x,z,r,w,h,mat){ const G=nx_at(F,x,z,r), M=MAT;
+  G.box(0,0,0,w,h,0.6,mat||M.pl_olive,true);
+  for(let i=0;i<Math.floor(w/0.4);i++){ const gx=-w/2+0.25+i*0.4;
+    pushShape(M.pl_white,NX_CYL,G.X(gx,0.305),h-0.4,G.Z(gx,0.305),0.13,0.012,0.13,G.rot,Math.PI/2);
+    G.vis(gx,h-0.4,0.313,0.02,0.11,0.006,M.nx_black,0,0,0.6+i); G.vis(gx,h-0.85,0.305,0.12,0.06,0.012,i%2?M.pl_redL:M.pl_screenG); } }
+/** a run of pipes along local x at height y, held by brackets down to the floor (solid as one bundle) */
+function pl_pipes(F,x0,x1,z,yf,y,n,mat){ const L=Math.abs(x1-x0), cx=(x0+x1)/2, M=MAT; y+=yf;
+  F.box(cx,y-0.14,z,L,0.28,0.12*n+0.08,M.nx_steel,false);
+  for(let i=0;i<n;i++){ const oz=z-(n-1)*0.06+i*0.12; F.vis(cx,y+0.06,oz,L,0.11,0.11,mat||M.nx_lag); }
+  addCollider(F.X(cx,z),y-0.14,F.Z(cx,z),L,0.35,0.12*n+0.08,F.rot);
+  for(let x=Math.min(x0,x1)+0.4;x<Math.max(x0,x1);x+=1.8) F.box(x,yf,z,0.08,y-0.14-yf,0.08,M.nx_steel,true); }
+/** an octagonal room with a hemispherical dome, standing on y (doorway on the +x face) */
+function pl_obsDome(F,x,z,y,r){ const G=nx_at(F,x,z,r), M=MAT, ap=3.0, side=2*ap*Math.tan(Math.PI/8), hW=3.2;
+  for(let k=0;k<8;k++){ const a=k*Math.PI/4, W=nx_at(G,Math.cos(a)*ap,Math.sin(a)*ap,-a+Math.PI/2);
+    if(k===0){ pl_wall(W,-side/2-0.1,0,side/2+0.1,0,y,hW,0.24,M.nx_cladG,[{at:side/2+0.1,w:1.2,y0:0,y1:2.1,k:'d'}],M.nx_steel); }
+    else pl_wall(W,-side/2-0.1,0,side/2+0.1,0,y,hW,0.24,M.nx_cladG,k%2?[]:[{at:side/2+0.1,w:1.0,y0:1.1,y1:1.9,k:'w'}],M.nx_steel); }
+  const R=ap/Math.cos(Math.PI/8)+0.05, cx=G.X(0,0), cz=G.Z(0,0);
+  pushShape(M.pl_dome,new THREE.SphereGeometry(1,20,10,0,TAU,0,Math.PI/2),cx,y+hW,cz,R,R,R,0,0);
+  pushShape(M.nx_steel,new THREE.CylinderGeometry(1,1,1,8,1,true),cx,y+hW+0.06,cz,R+0.02,0.12,R+0.02,Math.PI/8,0);
+  G.vis(0,y+hW+R*0.98,0,0.5,0.12,R*1.6,M.pl_dark,0,0,0);
+  // the telescope on its pier, the desk
+  G.box(0,y,0,0.9,1.3,0.9,M.pl_white,true); G.box(0,y+1.3,0,0.5,0.25,0.5,M.nx_steel,true);
+  G.box(-0.2,y+1.55,0,2.4,0.5,0.5,M.pl_white,true); G.vis(0.98,y+1.8,0,0.1,0.56,0.56,M.nx_black);
+  G.box(-2.0,y,0.9,0.7,0.76,1.4,M.nx_steelL,true); G.vis(-2.0,y+0.78,0.9,0.5,0.03,0.9,M.nx_screen);
+  F.vis(x,y+0.012,z,4.2,0.024,4.2,M.pl_rubber); }
+
+/** the snowcat of the kit, with its cab roof, the snow on it and the beacon inside one solid block */
+function pl_snowcat(F,x,z,r,cargo){ nx_snowcat(F,x,z,r,cargo); const G=nx_at(F,x,z,r);
+  addCollider(G.X(0.85,0),2.85,G.Z(0.85,0),2.3,0.32,2.1,G.rot); }
+/** an arched shelter: the kit's shelter with its colliders stepped along the arch, so the shell and the ribs are solid where they are drawn.
+    The lowest 0.8 m of the arch is one plain skirt, so nothing on the shell is within a jump of the snow (no climbing onto the roof) */
+function pl_quonset(F,x,z,r,L,R,k,shell,wall,dw,dh,sign){
+  const G=nx_at(F,x,z,r), M=MAT, cx=G.X(0,0), cz=G.Z(0,0), ax=h=>R*Math.sqrt(Math.max(0,1-(h/R)*(h/R)));
+  for(const sx of [-1,1]){ G.box(sx*(R-0.1),0,0,0.2,k,L+0.1,wall,true);
+    addCollider(G.X(sx*(R-0.1),0),k,G.Z(sx*(R-0.1),0),0.2,0.8,L+0.12,G.rot);
+    for(let h=0.8;h<R-0.25;h+=0.2){ const xm=ax(h+0.1), w=Math.min(xm,Math.max(0.22,0.2*(h+0.2)/Math.max(0.3,ax(h+0.2))+0.12)); addCollider(G.X(sx*(xm-w/2+0.04),0),k+h,G.Z(sx*(xm-w/2+0.04),0),w,0.2,L+0.12,G.rot); } }
+  addCollider(cx,k+R-0.25,cz,2*ax(R-0.12),0.25,L+0.12,G.rot);
+  pushShape(shell,NX_ARCH,cx,k,cz,R,R,L+0.12,G.rot,0,false);
+  for(let i=0;i<=Math.round(L/2);i++){ const oz=-L/2+i*L/Math.round(L/2); pushShape(M.nx_steel,NX_ARCH,G.X(0,oz),k,G.Z(0,oz),R+0.04,R+0.04,0.12,G.rot,0,false); }
+  const out=[[R,0],[R,k]]; for(let i=1;i<18;i++){ const t=i/18*Math.PI; out.push([R*Math.cos(t),k+R*Math.sin(t)]); }
+  out.push([-R,k],[-R,0],[-dw/2,0],[-dw/2,dh],[dw/2,dh],[dw/2,0]);
+  for(const ez of [-1,1]){ const oz=ez*L/2;
+    nx_poly(G,wall,out,oz+ez*0.06,ez); nx_poly(G,wall,out,oz-ez*0.06,-ez);
+    addCollider(G.X(-(R+dw/2)/2,oz),0,G.Z(-(R+dw/2)/2,oz),R-dw/2,k,0.12,G.rot); addCollider(G.X((R+dw/2)/2,oz),0,G.Z((R+dw/2)/2,oz),R-dw/2,k,0.12,G.rot);
+    addCollider(G.X(0,oz),dh,G.Z(0,oz),dw,k-dh,0.12,G.rot);
+    addCollider(G.X(0,oz),k,G.Z(0,oz),2*ax(0.4),0.8,0.12,G.rot);
+    for(let h=0.8;h<R-0.05;h+=0.3){ const xm=ax(Math.min(R-0.01,h+0.15)); addCollider(G.X(0,oz),k+h,G.Z(0,oz),2*xm,0.3,0.12,G.rot); }
+    for(const sx of [-1,1]) G.vis(sx*(dw/2+0.06),dh/2,oz,0.12,dh,0.2,M.nx_steel); G.vis(0,dh+0.06,oz,dw+0.24,0.12,0.2,M.nx_steel);
+    if(sign) nx_sign(G,sign,0,dh+0.75,oz+ez*0.08,2.2,0.55,ez>0?0:Math.PI); }
+}
+/* ---- the ground's relief and the view beyond the stage ----
+   The setting: a high-altitude station (2960 m) on the edge of the ice sheet. To the north a rock ridge with a glacier
+   coming down a notch in it, east and west lower snow ranges, to the south the ice sheet running out flat to a far line
+   of nunataks. Round the playing field a ring of wind-cut rock and drift, with a crevasse field marked off beyond it. */
+/** a unit snow drift: a rounded-rectangle cushion (x,z in -1..1, height 0..1) with a flat crown, its rim sunk under the ground */
+const PL_DRIFT=(()=>{ const N=16, P=4, D0=0.28, pos=[], idx=[];
+  for(let j=0;j<=N;j++) for(let i=0;i<=N;i++){ const u=-1+2*i/N, v=-1+2*j/N, d=Math.pow(Math.pow(Math.abs(u),P)+Math.pow(Math.abs(v),P),1/P);
+    const s=Math.max(0,Math.min(1,(1-d)/(1-D0))); pos.push(u,d>=1?-0.06:s*s*(3-2*s),v); }
+  for(let j=0;j<N;j++) for(let i=0;i<N;i++){ const a=j*(N+1)+i, b=a+1, c=a+N+1, e=c+1; idx.push(a,c,b,b,c,e); }
+  const g=new THREE.BufferGeometry(); g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3)); g.setIndex(idx); g.computeVertexNormals(); return g; })();
+/** a snow drift a x b (half sizes) and H high, turned r. Solid as terraces 0.1 m apart (five crossed boxes a level, inside the drawn outline),
+    so feet stay within a few cm of the drawn snow and every step is far below the step-up height */
+function pl_drift(F,x,z,r,a,b,H,mat){
+  const G=nx_at(F,x,z,r), n=Math.max(3,Math.ceil(H/0.1)), D0=0.28;
+  pushShape(mat||MAT.nx_drift,PL_DRIFT,G.X(0,0),0,G.Z(0,0),a,H,b,G.rot,0,false);
+  for(let k=1;k<=n;k++){ const L=(k-0.5)/n;                       // the level the box stands for (fraction of H)
+    // smoothstep inverse by bisection: s with s*s*(3-2s)=L
+    let lo=0, hi=1; for(let q=0;q<20;q++){ const m=(lo+hi)/2; if(m*m*(3-2*m)<L) lo=m; else hi=m; }
+    const d=1-(1-D0)*lo, top=k/n*H;
+    for(const [p,q] of [[0.98,0.5],[0.93,0.66],[0.84,0.84],[0.66,0.93],[0.5,0.98]]) addCollider(G.X(0,0),0,G.Z(0,0),2*a*d*p,top,2*b*d*q,G.rot); }
+}
+/** frozen rock breaking through the snow: a few blocks, each one solid, snow lying on the tops */
+function pl_outcrop(F,x,z,r,s){ const G=nx_at(F,x,z,r), M=MAT;
+  for(const [ox,oz,w,h,d,t] of [[0,0,2.6,1.3,1.9,0],[0.9,0.5,1.5,2.3,1.3,0.35],[-1.2,-0.3,1.3,0.8,1.5,-0.3],[0.2,-1.0,1.0,1.7,0.9,0.6]]){
+    const wx=G.X(ox*s,oz*s), wz=G.Z(ox*s,oz*s), ry=G.rot+t;
+    pushBox(M.nx_rockB,wx,h*s/2,wz,w*s,h*s,d*s,ry,0,0); addCollider(wx,0,wz,w*s,h*s,d*s,ry);
+    pushBox(M.nx_drift,wx,h*s+0.03,wz,w*s*0.8,0.06,d*s*0.75,ry,0,0,false); }
+}
+/** everything past the edge of the field: drawn only, nothing solid, cheap (one sky, two ranges with the glacier in their notch, a few far props) */
+function pl_beyond(){
+  const M=MAT, anim=[], fogC=0xd3d9e3;
+  // --- the sky: overcast high up, a low sun to the south-west, the aurora's faint curtains to the north-east ---
+  const cv=document.createElement('canvas'); cv.width=1024; cv.height=512; const g=cv.getContext('2d'), W=1024, H=512;
+  const az=u=>u*Math.PI*2;                                     // canvas x -> the sphere's angle (x=-cos, z=sin)
+  const sunU=Math.atan2(0.532,0.847)/(Math.PI*2), aurU=sunU+0.5;
+  for(let x=0;x<W;x+=4){ const k=0.5+0.5*Math.cos(az(x/W)-az(sunU));     // 1 towards the sun, 0 away from it
+    const gr=g.createLinearGradient(0,0,0,H/2);
+    const top=[Math.round(54+40*k),Math.round(70+44*k),Math.round(104+40*k)], mid=[Math.round(132+40*k),Math.round(148+36*k),Math.round(176+22*k)];
+    gr.addColorStop(0,'rgb('+top+')'); gr.addColorStop(0.62,'rgb('+mid+')'); gr.addColorStop(1,'#d3d9e3');
+    g.fillStyle=gr; g.fillRect(x,0,4,H/2); }
+  g.fillStyle='#d3d9e3'; g.fillRect(0,H/2,W,H/2);
+  const blob=(x,y,rx,ry,col,a)=>{ for(const dx of [-W,0,W]){ const X=x+dx; if(X+rx<0||X-rx>W) continue; g.save(); g.translate(X,y); g.scale(1,ry/rx);
+      const gr=g.createRadialGradient(0,0,0,0,0,rx); gr.addColorStop(0,'rgba('+col+','+a+')'); gr.addColorStop(1,'rgba('+col+',0)'); g.fillStyle=gr; g.fillRect(-rx,-rx,2*rx,2*rx); g.restore(); } };
+  blob(sunU*W,H*0.5,300,60,'255,196,150',0.55); blob(sunU*W,H*0.47,120,60,'255,222,186',0.8); blob(sunU*W,H*0.465,16,16,'255,250,236',1);
+  g.globalCompositeOperation='lighter';
+  for(let i=0;i<220;i++){ const t=i/220, x=(aurU-0.16+t*0.32)*W, y=H*(0.20+0.05*Math.sin(t*9.0)+0.025*Math.sin(t*23.0)), h=H*(0.07+0.05*Math.abs(Math.sin(t*5.3)));
+    const gr=g.createLinearGradient(0,y-h,0,y+h*0.4); gr.addColorStop(0,'rgba(90,120,255,0)'); gr.addColorStop(0.55,'rgba(80,240,170,0.10)'); gr.addColorStop(1,'rgba(80,240,170,0)');
+    g.fillStyle=gr; g.fillRect(((x%W)+W)%W,y-h,3,h*1.4); }
+  g.globalCompositeOperation='source-over';
+  const tex=new THREE.CanvasTexture(cv); tex.encoding=THREE.sRGBEncoding; tex.wrapS=THREE.RepeatWrapping;
+  const sky=new THREE.Mesh(new THREE.SphereGeometry(500,32,16),new THREE.MeshBasicMaterial({map:tex,side:THREE.BackSide,fog:false,depthWrite:false}));
+  sky.renderOrder=-10; sky.frustumCulled=false; world.add(sky);
+  // --- the snow plain past the ground box, fading into the haze ---
+  { const rg=new THREE.RingGeometry(60,470,48,1); rg.rotateX(-Math.PI/2);
+    const m=new THREE.Mesh(rg,new THREE.MeshLambertMaterial({color:0xe6ecf2})); m.position.y=-0.3; m.receiveShadow=false; world.add(m); }
+  // --- two ranges round the horizon: shaded bands, rock on the steep faces, snow on the crests and in the gullies ---
+  const C=new THREE.Color(), CI=new THREE.Color(0xc4d8e8), CB=new THREE.Color(0x8fb2cc), CS=new THREE.Color(0xf2f5f8), CR=new THREE.Color(0x3c424b), CR2=new THREE.Color(0x59606a), CH=new THREE.Color(fogC);
+  const range=(R0,dep,hFn,haze,seed)=>{ const N=220, rows=6, pos=[], col=[], idx=[], R=mulberry(seed);
+    const prof=[[0,-10],[0.2,0.18],[0.42,0.5],[0.62,0.82],[0.74,1],[1,0.3]];
+    const jit=[]; for(let i=0;i<=N;i++) jit.push(R());
+    for(let i=0;i<=N;i++){ const th=i/N*Math.PI*2, h=hFn(th), sx=Math.sin(th), cz=Math.cos(th), j=i%N;
+      for(let r=0;r<rows;r++){ const [f,k]=prof[r], RR=R0+dep*f+(r>0&&r<5?(jit[j]-0.5)*dep*0.18:0); const y=r===0?k:k*h*(r===4?1:0.9+0.2*jit[(j*7+r)%N]);
+        pos.push(sx*RR,y,cz*RR);
+        const rock=r>=1 && r<=3 && ((jit[(j*3+r)%N]>0.42) || (r===3 && jit[j]>0.25));
+        const gl=Math.abs(((th-Math.PI+Math.PI*3)%(Math.PI*2))-Math.PI)<0.17;       // the glacier in the notch: blue ice, crevasse bands
+        if(r===0) C.copy(CH); else if(gl && r<=3) C.copy((i+r)%3===0?CB:CI); else if(r>=4) C.copy(CS); else if(rock) C.copy(jit[(j+r)%N]>0.6?CR:CR2); else C.copy(CS);
+        C.lerp(CH,haze*(r===0?1:1-r*0.08)); C.convertSRGBToLinear(); col.push(C.r,C.g,C.b); } }
+    for(let i=0;i<N;i++) for(let r=0;r<rows-1;r++){ const a=i*rows+r, b=a+1, c=a+rows, e=c+1; idx.push(a,b,c,b,e,c); }
+    let gg=new THREE.BufferGeometry(); gg.setAttribute('position',new THREE.Float32BufferAttribute(pos,3)); gg.setAttribute('color',new THREE.Float32BufferAttribute(col,3)); gg.setIndex(idx);
+    gg=gg.toNonIndexed(); gg.computeVertexNormals();          // faceted: every facet catches the light on its own
+    const m=new THREE.Mesh(gg,new THREE.MeshLambertMaterial({vertexColors:true,fog:false,side:THREE.DoubleSide})); m.frustumCulled=false; m.renderOrder=-9; world.add(m); };
+  // angle th: x=sin(th)*R, z=cos(th)*R; north (-z) is th=PI
+  const north=th=>0.5-0.5*Math.cos(th);                       // 1 to the north, 0 to the south
+  const saw=(th,k,ph)=>{ const t=(th*k/(Math.PI*2)+ph)%1; return 1-Math.abs(t*2-1); };   // a row of peaks
+  const notch=th=>{ const d=Math.abs(((th-Math.PI+Math.PI*3)%(Math.PI*2))-Math.PI); return d<0.2 ? 0.25+0.75*Math.pow(d/0.2,1.5) : 1; };   // the glacier's notch due north
+  const massif=th=>{ let m=0; for(const [c,w,k] of [[Math.PI-0.33,0.22,1],[Math.PI+0.36,0.2,0.95],[Math.PI-0.95,0.3,0.75],[Math.PI+1.0,0.28,0.8],[Math.PI/2,0.35,0.5],[-Math.PI/2,0.4,0.55],[0.7,0.25,0.3],[-0.8,0.3,0.28]]){
+      const d=Math.abs(((th-c+Math.PI*3)%(Math.PI*2))-Math.PI); m=Math.max(m,k*Math.exp(-(d*d)/(2*w*w))); } return m; };
+  range(400,120,th=>150*(0.12+0.88*massif(th))*(0.62+0.26*saw(th,23,0.1)+0.18*saw(th,61,0.37))*(0.55+0.45*notch(th)),0.22,3);
+  range(170,55,th=>Math.max(4,(6+24*north(th))*(0.5+0.5*saw(th,37,0.2)+0.2*saw(th,97,0.6))*notch(th)),0.06,7);
+  // --- the crevasse field past the north and south rims (seen from the roof), flagged off ---
+  { const R=mulberry(77); for(let i=0;i<14;i++){ const sg=i%2?1:-1, x=(R()-0.5)*120, z=sg*(42+R()*30), L=5+R()*9, ry=(R()-0.5)*0.4;
+      pushBox(M.pl_crev,x,0.012,z,L,0.02,0.25+R()*0.45,ry,0,0,false); pushBox(M.nx_snowP,x,0.008,z,L+1.2,0.012,1.4,ry,0,0,false); } }
+  // --- far props: two lattice masts with beacons, a row of wind turbines on the east and west rises ---
+  const beacon=M.pl_beacon;
+  for(const [x,z,h] of [[-118,-96,42],[126,88,36]]){
+    for(let k=0;k<6;k++){ const w=1.8-k*0.25; pushBox(M.nx_steel,x,(k+0.5)*h/6,z,w*0.18,h/6,w*0.18,0,0,0,false);
+      for(const [ox,oz] of [[-1,-1],[1,-1],[-1,1],[1,1]]) pushBox(M.nx_steel,x+ox*w*0.5,(k+0.5)*h/6,z+oz*w*0.5,0.12,h/6,0.12,0,0,0,false); }
+    pushBox(beacon,x,h+0.4,z,0.7,0.7,0.7,0,0,0,false); pushBox(beacon,x,h*0.55,z+0.6,0.5,0.5,0.5,0,0,0,false); }
+  const bladeG=(()=>{ const parts=[]; for(let k=0;k<3;k++){ const b=new THREE.BoxGeometry(0.9,13,0.25); b.translate(0,6.8,0); b.rotateZ(k*Math.PI*2/3); parts.push(b); }
+    const pos=[], nrm=[]; for(const b of parts){ const nb=b.toNonIndexed(); pos.push(...nb.attributes.position.array); nrm.push(...nb.attributes.normal.array); }
+    const gg=new THREE.BufferGeometry(); gg.setAttribute('position',new THREE.Float32BufferAttribute(pos,3)); gg.setAttribute('normal',new THREE.Float32BufferAttribute(nrm,3)); return gg; })();
+  const rotors=[];
+  for(const [x,z,ph] of [[150,-60,0],[166,-28,1.3],[176,8,2.1],[-150,60,0.7],[-166,28,2.6],[-176,-8,1.9]]){
+    const yaw=Math.atan2(-x,-z);
+    pushShape(M.pl_white,NX_FRU,x,14,z,0.7,28,0.7,0,0,false);
+    const hx=x+Math.sin(yaw)*1.2, hz=z+Math.cos(yaw)*1.2; pushBox(M.pl_white,x,28.6,z,1.3,1.3,3.6,yaw,0,0,false);
+    const grp=new THREE.Group(); grp.position.set(hx+Math.sin(yaw)*1.4,28.6,hz+Math.cos(yaw)*1.4); grp.rotation.y=yaw;
+    const rt=new THREE.Mesh(bladeG,M.pl_white); rt.rotation.z=ph; grp.add(rt); world.add(grp); rotors.push([rt,ph]); }
+  anim.push(t=>{ for(const [rt,ph] of rotors) rt.rotation.z=ph+t*0.9; beacon.emissiveIntensity=(t%1.6)<0.25?2.2:0.25; });
+  { const ctl=new THREE.Mesh(new THREE.BoxGeometry(0.01,0.01,0.01),M.pl_white); ctl.frustumCulled=false; ctl.position.set(0,-30,0);
+    ctl.onBeforeRender=()=>{ const t=performance.now()/1000; for(const f of anim) f(t); }; world.add(ctl); }
+}
 function mapPolar(){
   MAP.minx=-54.2001; MAP.maxx=54.2001;   // a hair past 54.2 so the nav grid keeps its last column (a symmetric grid)
   MAP.minz=-34.2001; MAP.maxz=34.2001;
@@ -15899,215 +16170,361 @@ function mapPolar(){
   SPAWN.A=[]; SPAWN.B=[];
   for(let i=0;i<6;i++){ const z=(i-2.5)*1.9, x=-47.4+(i%2)*2.2; SPAWN.A.push(new V3(x,0,z)); SPAWN.B.push(new V3(-x,0,-z)); }
   nx_cliffRing(EX,EZ,M.nx_rockB,M.nx_drift,6.5,10,7,0.6);
-  // low ice ridges on the horizon (flat silhouettes, no fog)
-  for(let [x,z,r,h,k] of [[-160,-90,70,34,1],[-40,-170,90,42,0],[100,-150,70,30,1],[190,-30,70,36,0],[160,110,70,32,1],[30,170,90,40,0],[-120,135,70,30,1],[-195,30,60,28,0]]){
-    x*=1.35; z*=1.35; pushShape(k?M.nx_peakN:M.nx_peakF,G_CONE,x,h/2-3,z,r,h,r,x*0.1,0,false); pushShape(M.nx_peakS,G_CONE,x,h*0.8-3,z,r*0.42,h*0.42,r*0.42,x*0.1,0,false); }
+  pl_beyond();      // the sky, the ranges, the glacier, the crevasse field and the far props (drawn only)
 
   nx_sym((F,s)=>{
-    const W=(x,z)=>[F.X(x,z),F.Z(x,z)], E=s<0, wl=(ax,az,bx,bz,h,t,m,ops,y)=>withGY(y||0,()=>wallRun(F,ax,az,bx,bz,h,t,m,ops,trim));
-    const panel=(x,y,z,w,d)=>F.vis(x,y,z,w,0.05,d,M.nx_glowC);
+    const W=(x,z)=>[F.X(x,z),F.Z(x,z)], E=s<0, side=E?'EAST':'WEST', wing=E?'B':'A';
+    const wall=(ax,az,bx,bz,y0,h,t,m,ops)=>pl_wall(F,ax,az,bx,bz,y0,h,t,m,ops,trim);
+    const D=(at,w,y0,y1)=>({at,w,y0:y0||0,y1:y1||2.4,k:'d'}), Wn=(at,w,y0,y1)=>({at,w,y0,y1,k:'w'}), O=(at,w,y0,y1)=>({at,w,y0,y1,k:'o'});
+    const U=4.0, R=8.0;
+    const lamp=(x,y,z,w,d)=>F.vis(x,y-0.03,z,w,0.05,d,M.nx_glowC);
+    const ceil=(x0,z0,x1,z1,y)=>F.vis((x0+x1)/2,y-0.012,(z0+z1)/2,Math.abs(x1-x0),0.024,Math.abs(z1-z0),M.pl_ceil);
+    const sign=(k,rows,bg,x,y,z,w,h,r,fr,st)=>nx_sign(F,pl_board(k+s,512,Math.round(512*h/w),bg,rows,fr,st),x,y,z,w,h,r);
+    const rsign=(k,t1,t2,x,y,z,r,bg,fg)=>sign(k,[[t1,62,fg||'#f2f4f6'],[t2||'',30,fg||'#c8d0d8']],bg||'#26303a',x,y,z,2.0,0.55,r,'#8a98a6');
     // packed snow tracks
-    nx_decal(F,-40.4,-3.2,-32.2,3.2,0,M.nx_snowP); nx_decal(F,-48.6,-20,-43,-8.2,0,M.nx_snowP); nx_decal(F,-48.6,8.2,-43,20,0,M.nx_snowP);
+    nx_decal(F,-40.4,-3.2,-33.4,3.2,0,M.nx_snowP); nx_decal(F,-48.6,-20,-43,-8.2,0,M.nx_snowP); nx_decal(F,-48.6,8.2,-43,20,0,M.nx_snowP);
+    nx_decal(F,-30.0,-22.0,-24.0,-14.3,0,M.nx_snowP); nx_decal(F,-7.0,-21.0,-2.0,-14.3,0,M.nx_snowP);
 
     // ===== the hangar: the spawn (doors north, south and east) =====
     nx_decal(F,-50.95,-7.75,-40.65,7.75,0,M.nx_floorC);
     nx_room(F,-51.2,-8,-40.4,8,5.4,0.4,M.nx_cladG,{n:[{at:5.4,w:3.6,y0:0,y1:3.6}],s:[{at:5.4,w:3.6,y0:0,y1:3.6}],e:[{at:8,w:5.0,y0:0,y1:4.0}]},M.nx_haz,M.nx_steel);
     nx_blk(F,-51.4,-8.2,-40.2,8.2,5.4,5.7,M.nx_cladG,true); nx_decal(F,-51.2,-8.0,-40.4,8.0,5.7,M.nx_drift,0.12);
-    for(const z of [-4.5,0,4.5]) panel(-45.8,5.36,z,2.4,0.5);
+    for(const z of [-4.5,0,4.5]) lamp(-45.8,5.4,z,2.4,0.5);
     F.box(-50.55,0,0,0.9,0.95,4.2,M.nx_steel,true); F.vis(-50.55,0.97,0,0.92,0.04,4.22,M.nx_steelL);
     F.box(-50.8,0.95,-1.2,0.4,0.9,1.4,M.nx_red,true); F.vis(-50.98,2.2,1.0,0.04,1.0,1.6,M.nx_grate);
     for(const [x,z] of [[-50.3,-6.9],[-49.4,-7.0],[-50.3,-6.0]]) nx_cyl(F,M.nx_orange,x,0,z,0.42,1.0);
     for(let i=0;i<4;i++) nx_cyl(F,M.nx_black,-50.3,i*0.32,6.8,0.48,0.3);
-    nx_sign(F,wood_board('nxp:hg'+s,640,160,'#2a2f36',[[E?'東格納庫':'西格納庫',84,'#f2c230'],[E?'EAST HANGAR · H2':'WEST HANGAR · H1',30,'#e8edf2']],'#f2c230'),-40.18,4.6,0,3.6,0.9,Math.PI/2);
-    nx_sign(F,wood_board('nxp:hgi'+s,512,128,'#f2c230',[['車両整備場 · 火気厳禁',56,'#1c1c1e']]),-50.98,3.4,0,2.8,0.7,Math.PI/2);
+    sign('hg',[['HANGAR H'+(E?2:1),78,'#f2c230'],['VEHICLE MAINTENANCE',30,'#e8edf2']],'#2a2f36',-40.18,4.6,0,3.6,0.9,Math.PI/2,'#f2c230');
+    sign('hgi',[['NO OPEN FLAME',52,'#1c1c1e'],['FUEL BAY '+wing,26,'#1c1c1e']],'#f2c230',-50.98,3.4,0,2.8,0.7,Math.PI/2,null,true);
 
-    // ===== the main station: outside walls (two storeys), the roof =====
-    const clad=M.nx_cladR;
-    wl(-32,-12.2,-32,12.2,4.0,0.4,clad,[{at:4.2,w:1.4,y0:1.1,y1:2.2},{at:13.7,w:2.0,y0:0,y1:2.4}]);
-    wl(-32,-12.2,-32,12.2,3.9,0.4,clad,[{at:4.2,w:1.4,y0:1.0,y1:2.2},{at:12.2,w:1.4,y0:1.0,y1:2.2},{at:19.2,w:2.0,y0:1.3,y1:2.3}],4.0);
-    wl(-31.8,-12,0,-12,4.0,0.4,clad,[{at:5.8,w:3.6,y0:0,y1:3.0},{at:27.8,w:2.2,y0:0,y1:2.5}]);
-    wl(-31.8,-12,0,-12,3.9,0.4,clad,[{at:3.8,w:1.2,y0:1.0,y1:2.2},{at:8.8,w:1.2,y0:1.0,y1:2.2},{at:13.8,w:1.4,y0:0,y1:2.3},{at:18.8,w:1.4,y0:1.0,y1:2.2},{at:27.8,w:2.0,y0:1.0,y1:2.2}],4.0);
-    wl(-31.8,12,0,12,4.0,0.4,clad,[{at:7.8,w:4.0,y0:0,y1:3.2},{at:18.8,w:1.4,y0:1.0,y1:2.2},{at:27.8,w:2.2,y0:0,y1:2.5}]);
-    wl(-31.8,12,0,12,3.9,0.4,clad,[{at:3.8,w:2.0,y0:1.3,y1:2.3},{at:10.8,w:2.0,y0:1.3,y1:2.3},{at:18.8,w:1.4,y0:1.0,y1:2.2},{at:27.8,w:2.0,y0:1.0,y1:2.2}],4.0);
-    F.vis(-32,4.0,0,0.52,0.18,24.5,M.nx_steel); F.vis(-15.87,4.0,-12,31.74,0.18,0.52,M.nx_steel); F.vis(-15.87,4.0,12,31.74,0.18,0.52,M.nx_steel);
-    nx_blk(F,-31.8,-11.8,0,11.8,7.6,7.9,M.nx_inW,true); nx_decal(F,-31.75,-11.75,0,11.75,7.9,M.nx_drift,0.1);
-    F.vis(-32,8.15,0,0.5,0.5,24.5,clad); F.vis(-15.875,8.15,-12,31.75,0.5,0.5,clad); F.vis(-15.875,8.15,12,31.75,0.5,0.5,clad);
-    F.vis(-24,8.6,-5,3.2,1.2,2.2,M.nx_steelL); F.vis(-14,8.45,6,2.2,0.9,1.6,M.nx_steelL); F.vis(-29,9.1,-9.2,0.5,2.2,0.5,M.nx_steel);
-    nx_sign(F,wood_board('nxp:st'+s,1024,192,'#f2f4f6',[['白嶺前線基地',96,'#b8321e'],['HAKUREI OUTPOST · 標高 2,960 m',34,'#26303a']],'#b8321e'),-32.24,5.6,-3.9,6.0,1.2,-Math.PI/2);
+    // ===== the station shell: facade walls (two storeys and the parapet), the corner posts =====
+    const clad=M.nx_cladR, inW=M.nx_inW, FH=9.1;
+    // west facade (z -14..14): garage high windows, the main door, bunk windows, stores, roof-stair room
+    wall(-33,-13.8,-33,13.8,0,FH,0.4,clad,[Wn(3.8,2.0,5.0,6.6),D(13.8,2.4,0,2.8),Wn(9.8,1.4,5.0,6.4),Wn(13.8,1.4,5.0,6.4),Wn(21.8,1.6,1.3,2.4),Wn(26.8,1.4,5.2,6.4)]);
+    // north facade (x -33..0): garage roller door, generator vent, command windows and the balcony door, the roof landing, loading-bay door, met office window
+    wall(-33.2,-14,0,-14,0,FH,0.4,clad,[D(6.2,5.0,0,4.2),O(16.2,1.4,1.3,2.3),D(13.4,1.4,4.0,6.3),Wn(17.7,1.6,5.0,6.4),Wn(21.2,1.6,5.0,6.4),O(22.7,2.2,8.0,FH),D(28.7,4.0,0,3.4),Wn(30.7,1.4,5.0,6.4)]);
+    // south facade (x -33..0): stores door, locker and sick-bay windows, lounge and roof-stair windows
+    wall(-33.2,14,0,14,0,FH,0.4,clad,[D(5.2,1.8,0,2.6),Wn(13.2,1.2,1.4,2.4),Wn(20.2,1.6,1.2,2.4),Wn(3.2,1.4,5.2,6.4),Wn(12.2,1.6,5.0,6.4),Wn(19.2,1.6,5.0,6.4)]);
+    for(const z of [-14,14]) F.box(-33,0,z,0.6,FH+0.05,0.6,M.nx_steel,true);
+    F.vis(-33,FH+0.06,0,0.56,0.12,28.6,M.nx_steel); F.vis(-16.6,FH+0.06,-14,33.4,0.12,0.56,M.nx_steel); F.vis(-16.6,FH+0.06,14,33.4,0.12,0.56,M.nx_steel);
+    sign('st',[['FROSTLINE STATION',84,'#b8321e'],['FS-12 · '+side+' WING · ELEV 2960 M',30,'#26303a']],'#f2f4f6',-33.22,3.2,-6.5,5.6,1.1,-Math.PI/2,'#b8321e');
+    sign('gr',[['GARAGE '+wing,70,'#1c1c1e'],['KEEP CLEAR',30,'#1c1c1e']],'#f2c230',-27,4.75,-14.22,3.0,0.75,Math.PI,null,true);
+    sign('lb',[['LOADING BAY',60,'#f2f4f6'],['DOCK '+(E?4:3),30,'#c8d0d8']],'#26303a',-4.5,3.85,-14.22,2.6,0.62,Math.PI);
+    sign('sx',[['STORES '+wing,56,'#f2f4f6']],'#26303a',-28,3.0,14.22,1.8,0.42,0);
 
-    // ===== the floors: upstairs slab, the gallery round the drill hall, the store's catwalk =====
-    nx_blk(F,-31.8,-11.8,-9,3.85,3.7,4.0,M.nx_floorO,true); nx_blk(F,-16.85,3.85,-9,11.8,3.7,4.0,M.nx_floorO,true);
-    nx_blk(F,-9,-11.8,0,-7,3.7,4.0,M.nx_grate,true); nx_blk(F,-9,7,0,11.8,3.7,4.0,M.nx_grate,true); nx_blk(F,-9,-7,-7,7,3.7,4.0,M.nx_grate,true);
-    nx_blk(F,-31.8,4.15,-17.15,6.2,3.7,4.0,M.nx_grate,true);
+    // ===== the floors: upstairs (4.0), the roof (8.0), the mezzanine, the drill shaft's galleries and walkways =====
+    pl_slab(F,-33,-6,-9,14,U,0.3,M.nx_floorO);            // over the entry hall, the corridors, the mess, the lab, stores, lockers, sick bay
+    pl_slab(F,-21,-14,-9,-6,U,0.3,M.nx_floorO);           // the command room over the generator room
+    pl_slab(F,-32.8,-8.1,-21,-6,U,0.3,M.nx_grate);        // the garage mezzanine
+    pl_slab(F,-9,-14,0,-9.15,U,0.3,M.nx_floorO);          // the met office over the loading bay
+    pl_slab(F,-9,9.15,0,12.2,U,0.3,M.nx_floorO); pl_slab(F,-9,12.2,-6.8,13.8,U,0.3,M.nx_grate);   // stairwell top + landing
+    pl_slab(F,-9,-9,-6.8,9,U,0.3,M.nx_grate); pl_slab(F,-6.8,-9,0,-6.8,U,0.3,M.nx_grate); pl_slab(F,-6.8,6.8,0,9,U,0.3,M.nx_grate);   // the gallery
+    pl_slab(F,-6.8,3.2,-5.1,4.6,U,0.3,M.nx_grate);        // landing at the foot of the high stair
+    pl_slab(F,-33,-14,-9,5.6,R,0.3,M.nx_inW); pl_slab(F,-31.0,5.6,-9,14,R,0.3,M.nx_inW); pl_slab(F,-32.8,12.0,-31.0,14,R,0.3,M.nx_inW);   // the wing roof (the roof stair's well open)
+    pl_slab(F,-9,-14,0,-9.15,R,0.3,M.nx_inW); pl_slab(F,-9,9.15,0,14,R,0.3,M.nx_inW);                // over the strips beside the shaft
+    pl_slab(F,-9,-9,0,-7.2,R,0.15,M.nx_grate); pl_slab(F,-9,7.2,0,9,R,0.15,M.nx_grate);              // the high walkways
+    pl_slab(F,-6.75,-7.2,-5.05,-3.2,R,0.15,M.nx_grate);                                             // bridge from the high stair
+    pl_slab(F,-9.15,-9.15,0,9.15,12.0,0.3,M.nx_inW);                                                // the shaft's roof
+    // roof finish: snow, a grating path to the dome and the hut
+    nx_decal(F,-32.8,-13.8,-9.2,5.4,R,M.nx_drift,0.06); nx_decal(F,-30.2,5.4,-9.2,13.8,R,M.nx_drift,0.06);
+    nx_decal(F,-8.8,-13.8,0,-9.3,R,M.nx_drift,0.06); nx_decal(F,-8.8,9.3,0,13.8,R,M.nx_drift,0.06);
+    nx_decal(F,-18.5,-8.8,-9.2,-5.2,R+0.06,M.nx_grate,0.03); nx_decal(F,-12.0,-13.6,-9.4,-7.2,R+0.06,M.nx_grate,0.03);
 
-    // ===== downstairs: airlock, locker room, mess, lab, machine room, sick bay, the store =====
-    const inW=M.nx_inW;
-    wl(-31.8,-4,-9.15,-4,3.7,0.3,inW,[{at:9.3,w:1.8,y0:0,y1:2.4},{at:19.8,w:1.8,y0:0,y1:2.4}]);
-    wl(-31.8,4,-16.85,4,7.6,0.3,inW,[{at:2.8,w:1.8,y0:0,y1:2.4},{at:7.8,w:1.4,y0:4.0,y1:6.3}]);
-    wl(-16.85,4,-9.15,4,3.7,0.3,inW,[{at:4.85,w:1.6,y0:0,y1:2.4}]);
-    wl(-26,-3.85,-26,3.85,3.7,0.3,inW,[{at:1.85,w:1.6,y0:0,y1:2.4}]);
-    wl(-19,-11.8,-19,-4.15,3.7,0.3,inW,[{at:3.8,w:1.8,y0:0,y1:2.4}]);
-    wl(-19,-3.85,-19,3.85,3.7,0.3,inW,[{at:5.85,w:1.8,y0:0,y1:2.4}]);
-    wl(-17,4.15,-17,11.8,7.6,0.3,inW,[{at:0.85,w:1.2,y0:4.0,y1:6.3}]);
-    wl(-9,-11.8,-9,11.8,3.7,0.3,inW,[{at:2.3,w:2.0,y0:0,y1:2.5},{at:11.8,w:3.0,y0:0,y1:2.6},{at:21.3,w:2.0,y0:0,y1:2.5}]);
-    nx_decal(F,-31.8,-3.85,-26.15,3.85,0,M.nx_grate); nx_decal(F,-25.85,-3.85,-9.15,3.85,0,M.nx_floorO); nx_decal(F,-18.85,-11.8,-9.15,-4.15,0,M.nx_lab);
-    nx_decal(F,-31.8,-11.8,-19.15,-4.15,0,M.nx_floorC); nx_decal(F,-31.8,4.15,-17.15,11.8,0,M.nx_floorC); nx_decal(F,-16.85,4.15,-9.15,11.8,0,M.nx_lab);
-    // airlock: coat lockers, a boot rack, the heater
-    F.box(-29.0,0,-3.6,3.0,2.0,0.45,M.nx_steelL,true); for(let i=0;i<5;i++) F.vis(-30.2+i*0.6,1.0,-3.36,0.03,1.8,0.03,M.nx_black);
-    F.box(-31.45,0,-1.4,0.6,0.5,2.4,M.nx_steel,true); F.box(-26.6,0,2.9,0.5,1.0,1.4,M.nx_steelL,true); F.vis(-26.86,0.5,2.9,0.02,0.6,1.2,M.nx_grate);
-    nx_sign(F,wood_board('nxp:al',512,128,'#f2c230',[['前室 · 扉を閉めること',52,'#1c1c1e']]),-31.79,2.9,-1.6,2.2,0.55,Math.PI/2);
-    // locker room
-    F.box(-24.6,0,-3.55,2.0,2.0,0.5,M.nx_steelL,true); F.box(-22.6,0,3.55,4.4,2.0,0.5,M.nx_steelL,true);
-    for(let i=0;i<3;i++) F.vis(-25.25+i*0.66,1.0,-3.285,0.03,1.8,0.03,M.nx_black); for(let i=0;i<6;i++) F.vis(-24.4+i*0.73,1.0,3.285,0.03,1.8,0.03,M.nx_black);
-    F.box(-22.4,0,0.2,3.0,0.45,0.5,M.nx_plankD,true);
-    // mess
-    { const [x,z]=W(-15.4,-1.4); tableProp(x,z,F.rot); } { const [x,z]=W(-12.4,1.0); tableProp(x,z,F.rot+Math.PI/2); }
-    for(const z of [-2.2,-0.6]) F.box(-15.4,0,z,1.9,0.45,0.35,M.nx_plankD,true);
-    F.box(-18.5,0,-1.6,0.7,1.0,4.0,M.nx_steelL,true); F.vis(-18.5,1.02,-1.6,0.74,0.04,4.04,M.nx_steel);
-    nx_sign(F,wood_board('nxp:ms',512,128,'#26303a',[['食堂 · MESS',60,'#f2f4f6']]),-18.84,2.6,-1.6,2.2,0.55,Math.PI/2);
-    // lab
-    F.box(-14.5,0,-8.2,4.0,0.95,1.2,M.nx_lab,true); F.vis(-14.5,0.97,-8.2,4.04,0.04,1.24,M.nx_black);
-    for(let i=0;i<4;i++) F.vis(-15.9+i*0.9,1.2,-8.2,0.16,0.42,0.16,i%2?M.nx_glowC:M.nx_pane);
-    F.box(-11.0,0,-11.4,2.2,2.3,0.8,M.nx_lab,true); F.vis(-11.0,1.4,-10.99,1.8,0.7,0.02,M.nx_pane);
-    F.box(-18.6,0,-10.6,0.5,2.0,2.2,M.nx_steelL,true); for(let k=0;k<3;k++) F.vis(-18.34,0.5+k*0.6,-10.6,0.02,0.04,2.1,M.nx_steel);
-    nx_sign(F,wood_board('nxp:lb',512,128,'#26303a',[['氷床コア研究室',56,'#f2f4f6']]),-9.16,2.95,-6.0,2.2,0.55,-Math.PI/2);
-    // machine room: two generators, the boiler, pipes along the ceiling
-    F.box(-28.6,0,-6.6,3.8,1.9,2.0,M.nx_orange,true); F.vis(-28.6,1.93,-6.6,3.6,0.06,1.8,M.nx_steel); F.vis(-26.68,1.0,-6.6,0.04,1.0,1.4,M.nx_grate);
-    F.box(-22.0,0,-9.3,2.0,1.9,3.6,M.nx_orange,true); F.vis(-22.0,1.93,-9.3,1.8,0.06,3.4,M.nx_steel);
-    nx_cyl(F,M.nx_lag,-30.6,0,-10.6,0.9,3.0);
-    for(const z of [-11.0,-10.4]) F.vis(-25.5,3.35,z,12.4,0.22,0.22,M.nx_lag); for(const x of [-30.5,-25.5,-20.5]) F.vis(x,3.58,-10.7,0.08,0.24,0.9,M.nx_steel);
-    F.vis(-25.5,1.5,-4.18,2.0,1.4,0.06,M.nx_steel); F.vis(-25.5,1.6,-4.22,1.6,0.8,0.02,M.nx_screen);
-    nx_sign(F,wood_board('nxp:mc',512,128,'#f2c230',[['機械室 · 高電圧',58,'#1c1c1e']]),-19.16,2.95,-6.0,2.2,0.55,-Math.PI/2);
-    // sick bay
-    for(const x of [-15.2,-11.6]){ F.box(x,0,10.9,2.0,0.6,0.9,M.nx_lab,true); F.vis(x+0.7,0.65,10.9,0.5,0.1,0.7,M.nx_white); }
-    F.box(-16.45,0,6.0,0.8,1.9,1.6,M.nx_lab,true); F.vis(-16.04,1.2,6.0,0.02,0.4,0.4,M.nx_red);
-    // the store: a container, crates, a forklift, the catwalk posts, the steel stair up to the catwalk
-    container(F.X(-28.0,9.6),F.Z(-28.0,9.6),F.rot,E?M.cargoB:M.cargoA);
-    nx_crate(F,-21.5,9.1,0.1,1.4,1.2,1.4,M.wood); nx_crate(F,-20.6,10.9,-0.2,1.2,1.0,1.2,M.cargoE); nx_crate(F,-21.4,9.1,0.3,1.0,0.8,1.0,M.wood,1.2);
-    { const G=nx_at(F,-23.5,10.4,0); G.box(0,0,0,1.2,1.3,2.0,M.nx_orange,true); G.box(0,1.3,0.5,1.1,0.9,0.9,M.nx_steel,true);
-      for(const sx of [-0.4,0.4]) G.box(sx,0,-1.71,0.12,0.12,1.2,M.nx_steel,true); G.vis(0,1.2,-1.06,1.0,2.4,0.1,M.nx_steel); }
-    for(const x of [-30.5,-25.5,-20.5]) F.box(x,0,6.05,0.2,3.7,0.2,M.nx_steel,true);
-    nx_ssteps(F,-24.16,7.0,Math.PI/2,14,4/14,0.36,1.6,-1); nx_blk(F,-19.12,6.2,-17.15,7.8,3.7,4.0,M.nx_grate,true);
-    nx_rail(F,-31.8,6.15,-20.65,6.15,4.0,1.0,M.nx_steelL); nx_rail(F,-19.12,7.74,-17.15,7.74,4.0,1.0,M.nx_steelL);
-    nx_sign(F,wood_board('nxp:sr',512,128,'#26303a',[['資材倉庫 · STORE',60,'#f2f4f6']]),-24.0,3.0,4.16,2.4,0.6,0);
-    // lights downstairs
-    for(const [x,z] of [[-29,0],[-22.5,0],[-14,0],[-25.5,-8],[-14,-8],[-13,8]]) panel(x,3.66,z,1.6,0.4);
-    for(const [x,z] of [[-28,8],[-21,8]]) panel(x,7.56,z,2.0,0.5);
-    { const [x,z]=W(-24.5,8.5); const L=new THREE.PointLight(0xe8f2ff,0.9,18,1.5); L.position.set(x,6.2,z); world.add(L); }
+    // ===== the shaft's walls (three storeys), the long wall x=-9, the strip partition =====
+    wall(-9,-13.85,-9,13.85,0,7.7,0.3,inW,[D(2.35,1.6),D(8.85,1.8,0,2.5),Wn(13.85,3.0,1.0,2.6),D(18.85,1.8,0,2.5),D(25.35,1.6),
+      D(2.35,1.4,U,U+2.3),D(6.35,1.4,U,U+2.3),D(10.85,1.4,U,U+2.3),O(13.35,1.6,U+1.0,U+2.2),D(16.85,1.6,U,U+2.3),D(20.35,1.4,U,U+2.3),D(26.85,1.4,U,U+2.3)]);
+    wall(-9,-9.15,-9,9.15,7.7,4.3,0.3,clad,[D(1.05,1.4,0.3,2.6),D(17.25,1.4,0.3,2.6)]);
+    wall(-9.15,-9,0,-9,0,7.7,0.3,inW,[D(4.65,2.4,0,2.8),D(5.65,1.4,U,U+2.3)]); wall(-9.15,-9,0,-9,7.7,4.3,0.3,clad,[D(4.65,1.4,0.3,2.6)]);
+    wall(-9.15,9,0,9,0,7.7,0.3,inW,[D(6.15,1.8,0,2.5),D(5.65,1.6,U,U+2.3)]); wall(-9.15,9,0,9,7.7,4.3,0.3,clad,[D(4.65,1.4,0.3,2.6)]);
+    wall(0,-13.8,0,-9.15,0,7.7,0.3,inW,[D(3.3,1.4,U,U+2.3)]);
+    F.vis(-9,12.0,0,0.42,0.14,18.6,M.nx_steel); F.vis(-4.5,12.0,-9,9.3,0.14,0.42,M.nx_steel); F.vis(-4.5,12.0,9,9.3,0.14,0.42,M.nx_steel);
+    for(const z of [-9,9]) F.box(-9,0,z,0.44,12.05,0.44,M.nx_steel,true);
+    sign('sh',[['DRILL SHAFT',58,'#1c1c1e'],[side+' SIDE',28,'#1c1c1e']],'#f2c230',-9.17,10.6,0,2.8,0.7,-Math.PI/2,null,true);
 
-    // ===== upstairs: dormitory, radio room, lounge, loft =====
-    wl(-31.8,-4,-9.15,-4,3.6,0.3,inW,[{at:3.8,w:1.6,y0:0,y1:2.3},{at:17.8,w:1.6,y0:0,y1:2.3}],4.0);
-    wl(-19,-11.8,-19,-4.15,3.6,0.3,inW,[{at:3.8,w:1.4,y0:0,y1:2.3}],4.0);
-    wl(-16.85,4,-9.15,4,3.6,0.3,inW,[{at:3.0,w:1.6,y0:0,y1:2.3}],4.0);
-    wl(-9,-11.8,-9,11.8,3.6,0.3,inW,[{at:2.3,w:1.6,y0:0,y1:2.3},{at:9.2,w:1.8,y0:0,y1:2.3},{at:21.3,w:1.6,y0:0,y1:2.3}],4.0);
-    withGY(4.0,()=>{
-      // dormitory: bunks along the corridor wall, lockers by the windows
-      for(const x of [-30.5,-24.6,-21.4]){ F.box(x,0,-4.75,2.0,0.5,0.9,M.nx_steel,true); F.vis(x,0.56,-4.75,1.9,0.12,0.8,M.nx_bunk);
-        F.box(x,1.3,-4.75,2.0,0.12,0.9,M.nx_steel,true); F.vis(x,1.48,-4.75,1.9,0.12,0.8,M.nx_quilt);
-        for(const sx of [-0.96,0.96]) F.box(x+sx,0.5,-5.14,0.08,1.4,0.08,M.nx_steel,true); }
-      F.box(-31.4,0,-9.8,0.6,2.0,2.4,M.nx_steelL,true);
-      // radio room: desks with sets, the map table
-      F.box(-11.0,0,-4.55,3.6,0.8,0.8,M.nx_steelL,true); for(let i=0;i<3;i++){ F.vis(-12.2+i*1.2,1.05,-4.32,0.9,0.5,0.25,M.nx_steel); F.vis(-12.2+i*1.2,1.1,-4.45,0.7,0.3,0.02,M.nx_screen); }
-      F.box(-14.2,0,-8.0,2.0,0.9,1.2,M.nx_lab,true); F.vis(-14.2,0.92,-8.0,1.8,0.02,1.0,M.nx_screen);
-      F.box(-18.6,0,-10.8,0.5,1.8,1.6,M.nx_steel,true); F.vis(-18.34,1.2,-10.8,0.02,0.5,1.2,M.nx_screen);
-      // lounge: sofa, pool table, shelves
-      F.box(-28.4,0,1.6,2.2,0.5,0.9,M.nx_bunk,true); F.box(-28.4,0,2.2,2.2,1.0,0.3,M.nx_bunk,true);
-      F.box(-20.0,0,-0.6,2.4,0.85,1.3,M.woodDark,true); F.vis(-20.0,0.87,-0.6,2.2,0.02,1.1,M.nx_locoG);
-      F.box(-30.5,0,3.55,2.2,2.0,0.5,M.woodDark,true); for(let k=0;k<3;k++) F.vis(-30.5,0.6+k*0.55,3.27,2.0,0.25,0.06,[M.nx_red,M.nx_bunk,M.nx_orange][k]);
-      // loft: shelving and crates
-      F.box(-16.5,0,9.2,0.6,2.2,4.0,M.nx_steelL,true); nx_crate(F,-11.0,7.6,0.2,1.2,1.0,1.2,M.cargoD); nx_crate(F,-14.0,9.8,-0.1,1.3,1.1,1.3,M.wood);
-      for(const [x,z] of [[-25.5,-8],[-14,-8],[-28,0],[-20,0],[-13,8]]) panel(x,3.56,z,1.6,0.4);
-    });
-    nx_sign(F,wood_board('nxp:dm',512,128,'#26303a',[['居住区 · BUNKS',60,'#f2f4f6']]),-27.9,6.95,-4.16,2.2,0.55,Math.PI);
-    nx_sign(F,wood_board('nxp:rd',512,128,'#26303a',[['通信室 · RADIO',60,'#f2f4f6']]),-8.84,6.95,-9.5,2.2,0.55,Math.PI/2);
+    // ===== ground floor: interior walls =====
+    wall(-32.8,-6,-21,-6,0,7.7,0.3,M.pl_inB,[D(2.8,1.6),D(9.8,1.6),D(6.8,1.4,U,U+2.3)]);          // garage / entry hall + north corridor; mezzanine / bunks
+    wall(-21,-13.8,-21,-6.15,0,7.7,0.3,M.pl_inB,[D(2.8,1.6),D(6.8,1.2,U,U+2.3),O(2.8,2.2,U+1.0,U+2.2)]);   // garage / generators; mezzanine / command (+ a hatch over the garage)
+    wall(-21,-6,-9.15,-6,0,7.7,0.3,inW,[D(5.9,1.6),D(8.9,1.4,U,U+2.3)]);                                  // generators / corridor; command / comms
+    wall(-27,-4,-9.15,-4,0,3.7,0.3,inW,[D(2,1.6),D(16,1.6)]);                                              // corridor / mess + lab
+    wall(-27,-6.15,-27,6.15,0,3.7,0.3,inW,[D(1.15,1.6),O(5.65,2.0,1.0,2.1),D(11.15,1.6)]);                // entry hall / corridors + mess (serving hatch)
+    wall(-17,-3.85,-17,3.85,0,3.7,0.3,inW,[D(6.35,1.4)]);                                                  // mess / lab
+    wall(-27,4,-9.15,4,0,3.7,0.3,inW,[D(8,1.6),D(13,1.4)]);                                                // mess + lab / south corridor
+    wall(-32.8,6,-9.15,6,0,3.7,0.3,inW,[D(2.8,1.6),D(7.8,1.6),D(12.8,1.4),D(20.8,1.6)]);                   // entry hall + corridor / stores, lockers, sick bay
+    wall(-23,6.15,-23,13.8,0,3.7,0.3,inW,[D(3.85,1.4)]); wall(-17,6.15,-17,13.8,0,3.7,0.3,M.pl_inG,[D(5.85,1.2)]);
+    wall(-30.5,-2.6,-30.5,2.6,0,3.7,0.3,M.pl_inB,[]);                                                       // the windbreak
+    for(const z of [-2.6,2.6]) F.box(-30.5,0,z,0.4,3.7,0.4,M.nx_steel,true);
+    // ===== upstairs: interior walls =====
+    wall(-32.8,2,-9.15,2,U,3.7,0.3,inW,[D(2.8,1.4),D(14.8,1.4)]);                                          // bunks + comms / upper corridor
+    wall(-32.8,4,-9.15,4,U,3.7,0.3,inW,[D(4.8,1.4),D(17.8,1.6)]);                                          // upper corridor / roof stair + lounge
+    wall(-21,-5.85,-21,1.85,U,3.7,0.3,inW,[D(4.85,1.4)]);                                                  // bunks / comms
+    wall(-25,4.15,-25,13.8,U,3.7,0.3,inW,[D(6.85,1.4)]);                                                   // roof stair / lounge
 
-    // ===== the drill hall (this half): columns under the gallery, rails, the stair, racks of cores, cover =====
-    for(const [x,z] of [[-7,-3.5],[-7,3.5],[-7,7],[-3.5,7],[-3.5,-7.2]]) F.box(x,0,z,0.3,3.7,0.3,M.nx_steel,true);
-    nx_rail(F,-7,-7.06,0,-7.06,4.0,1.0,M.nx_steelL); nx_rail(F,-7,7,0,7,4.0,1.0,M.nx_steelL); nx_rail(F,-7,-5.1,-7,6.95,4.0,1.0,M.nx_steelL);
-    nx_ssteps(F,-0.6,-6.08,-Math.PI/2,16,0.25,0.4,1.6,2);
-    F.box(-6.5,0,-11.3,3.0,2.0,0.9,M.nx_steel,true); F.vis(-6.5,1.0,-10.84,2.8,1.8,0.02,M.nx_grate);
-    nx_crate(F,-4.6,3.4,0.15,1.4,1.2,1.4,M.cargoC); nx_crate(F,-6.0,-2.2,-0.2,1.2,1.0,1.2,M.wood); nx_crate(F,-6.0,-2.2,0.1,0.9,0.7,0.9,M.cargoE,1.0);
-    F.box(-2.0,0,9.6,1.8,0.95,0.9,M.nx_steelL,true); F.vis(-2.0,1.15,9.6,1.2,0.4,0.3,M.nx_steel);
-    nx_decal(F,-8.85,-11.8,0,11.8,0,M.nx_floorO);
-    for(const [x,z] of [[-4.5,-9.5],[-4.5,9.5],[-8,0]]) panel(x,3.66,z,1.6,0.4);
-    { const [x,z]=W(-4.5,0); const L=new THREE.PointLight(0xe8f2ff,1.0,22,1.4); L.position.set(x,6.6,z); world.add(L); }
-    nx_sign(F,wood_board('nxp:dh'+s,768,160,'#f2c230',[[E?'掘削ホール 東側':'掘削ホール 西側',72,'#1c1c1e'],['DRILL HALL',30,'#1c1c1e']]),-8.84,2.95,-6.0,2.6,0.55,Math.PI/2);
+    // ===== ground floor: floors, ceilings, lights, furniture =====
+    nx_decal(F,-32.8,-13.8,-21.15,-6.15,0,M.nx_floorC);   // garage
+    nx_decal(F,-20.85,-13.8,-9.15,-6.15,0,M.nx_grate);    // generators
+    nx_decal(F,-32.8,-5.85,-27.15,5.85,0,M.pl_rubber);    // entry hall
+    nx_decal(F,-26.85,-5.85,-9.15,-4.15,0,M.nx_floorO); nx_decal(F,-26.85,4.15,-9.15,5.85,0,M.nx_floorO);   // corridors
+    nx_decal(F,-26.85,-3.85,-17.15,3.85,0,M.nx_checkK);   // mess
+    nx_decal(F,-16.85,-3.85,-9.15,3.85,0,M.nx_lab);       // lab
+    nx_decal(F,-32.8,6.15,-23.15,13.8,0,M.nx_floorC); nx_decal(F,-22.85,6.15,-17.15,13.8,0,M.pl_rubber); nx_decal(F,-16.85,6.15,-9.15,13.8,0,M.pl_tile);
+    nx_decal(F,-8.85,-13.8,-0.15,-9.15,0,M.nx_floorC); nx_decal(F,-8.85,9.15,-0.15,13.8,0,M.nx_floorO);
+    for(const [x0,z0,x1,z1] of [[-21,-14,-9,-6],[-33,-6,-27,6],[-27,-6,-9,-4],[-27,4,-9,6],[-27,-4,-17,4],[-17,-4,-9,4],[-33,6,-23,14],[-23,6,-17,14],[-17,6,-9,14],[-9,-14,0,-9],[-9,9,0,12.2]]) ceil(x0,z0,x1,z1,U-0.3);
+    for(const [x,z] of [[-30,-3.5],[-30,3.5],[-22,-5],[-14,-5],[-22,5],[-14,5],[-22,0],[-13,0],[-28,10],[-20,10],[-13,10],[-15,-10],[-4.5,-11.5],[-4.5,10.7]]) lamp(x,U-0.32,z,1.4,0.35);
+    // entry hall: coat lockers, the boot rack, a bench, the heater
+    pl_lockers(F,-30.05,0,-Math.PI/2,5,M.pl_teal);
+    F.box(-32.45,0,-4.3,0.6,0.5,2.4,M.nx_steel,true); for(let i=0;i<4;i++) F.vis(-32.45,0.52,-5.2+i*0.6,0.4,0.04,0.3,M.nx_black);
+    pl_bench(F,-32.3,4.0,Math.PI/2); F.box(-27.55,0,-2.6,0.5,1.0,1.2,M.nx_steelL,true); F.vis(-27.81,0.5,-2.6,0.012,0.6,1.0,M.nx_grate);
+    sign('al',[['AIRLOCK',60,'#1c1c1e'],['CLOSE OUTER DOOR',28,'#1c1c1e']],'#f2c230',-30.33,3.0,0,1.6,0.5,Math.PI/2,null,true);
+    sign('al2',[['MAIN ENTRY',52,'#f2f4f6'],[side+' WING',28,'#c8d0d8']],'#26303a',-30.67,2.6,0,1.8,0.5,-Math.PI/2);
+    // north corridor / south corridor: pipes low along the wall, a fire point
+    pl_pipes(F,-24.0,-21.0,-4.3,0,0.55,2); pl_pipes(F,-18.0,-14.9,4.3,0,0.55,2);
+    F.box(-16.0,0,-4.4,0.6,1.2,0.4,M.nx_red,true); F.box(-22.5,0,4.4,0.6,1.2,0.4,M.nx_red,true);
+    rsign('nc','CORRIDOR N',side+' · A1',-26.83,2.95,-5.0,Math.PI/2); rsign('scs','CORRIDOR S',side+' · A2',-26.83,2.95,5.0,Math.PI/2);
+    // garage: the snow cat, a workbench, a tyre stack, drums, the hoist; the steel stair to the mezzanine
+    pl_snowcat(F,-26.2,-11.2,0,true);
+    F.box(-21.6,0,-8.3,0.7,0.9,2.6,M.nx_steelL,true); F.vis(-21.6,0.92,-8.3,0.72,0.04,2.62,M.woodDark); F.box(-21.6,0.94,-7.6,0.4,0.3,0.6,M.nx_red,true);
+    for(let i=0;i<3;i++) nx_cyl(F,M.nx_black,-23.0,i*0.3,-13.2,0.42,0.28);
+    for(const [x,z] of [[-27.2,-6.75],[-26.4,-6.75],[-27.2,-7.55]]) nx_cyl(F,M.nx_orange,x,0,z,0.38,0.95);
+    nx_ssteps(F,-31.9,-13.65,0,14,4/14,0.4,1.6,1);
+    lamp(-27,7.7,-11,2.0,0.5); lamp(-23,7.7,-11,2.0,0.5);
+    { const [x,z]=W(-27,-10.5); const L=new THREE.PointLight(0xe8f2ff,0.85,20,1.5); L.position.set(x,6.6,z); world.add(L); }
+    // the mezzanine: rail, a parts shelf
+    nx_rail(F,-31.1,-8.1,-21.15,-8.1,U,1.0,M.nx_steelL); pl_rack(F,-23.5,-6.55,0,3.0,2.0,true,U);
+    // generator room: two generators, the boiler, the switchboard, a pipe run
+    for(const x of [-17.5,-12.0]){ F.box(x,0,-11.2,3.6,1.9,2.0,M.nx_orange,true); F.vis(x,1.93,-11.2,3.4,0.06,1.8,M.nx_steel); F.vis(x+1.81,1.0,-11.2,0.02,1.0,1.4,M.nx_grate);
+      F.box(x-1.2,1.9,-11.2,0.5,1.4,0.5,M.nx_steel,true); }
+    nx_cyl(F,M.nx_lag,-10.2,0,-7.4,0.8,2.6);
+    pl_gauges(F,-18.0,-6.55,Math.PI,2.4,2.0); pl_gauges(F,-20.55,-9.0,Math.PI/2,1.6,1.8,M.pl_dark);
+    pl_pipes(F,-20.5,-9.6,-13.5,0,0.6,3);
+    rsign('gn','GENERATORS','HIGH VOLTAGE',-15.0,2.95,-6.17,Math.PI,'#f2c230','#1c1c1e');
+    // the mess: tables and benches, the serving counter, the fridge
+    for(const [x,z] of [[-24.0,-1.6],[-24.0,1.6],[-20.0,-1.6],[-20.0,1.6]]){ const [wx,wz]=W(x,z); tableProp(wx,wz,F.rot);
+      for(const dz of [-0.85,0.85]) F.box(x,0,z+dz,1.9,0.45,0.35,M.nx_plankD,true); }
+    F.box(-26.5,0,-0.5,0.6,1.0,3.0,M.nx_steelL,true); F.vis(-26.5,1.02,-0.5,0.64,0.04,3.04,M.nx_steel);
+    F.box(-17.55,0,-3.0,0.7,2.0,1.2,M.pl_white,true); F.box(-17.55,0,1.2,0.6,0.9,1.6,M.nx_steelL,true);
+    rsign('ms','MESS',side+' · 12 SEATS',-22.0,2.95,-3.83,0);
+    // the core lab: benches with sample tubes, the core freezers
+    F.box(-14.2,0,-3.2,4.0,0.95,0.9,M.nx_lab,true); F.vis(-14.2,0.97,-3.2,4.0,0.04,0.92,M.nx_black);
+    for(let i=0;i<5;i++) F.box(-15.6+i*0.7,0.99,-3.2,0.14,0.5,0.14,i%2?M.nx_glowC:M.nx_pane,true);
+    F.box(-13.0,0,0.6,2.8,0.95,1.2,M.nx_lab,true); F.vis(-13.0,0.97,0.6,2.8,0.04,1.2,M.nx_black);
+    for(const z of [-1.6,-0.8]) F.box(-16.45,0,z,0.8,1.9,0.75,M.pl_white,true);
+    F.box(-10.0,0,3.25,1.6,1.0,0.7,M.nx_lab,true); F.vis(-10.0,0.6,2.89,1.4,0.5,0.012,M.pl_screenG);
+    rsign('lab','CORE LAB','KEEP -25 C',-9.17,3.05,-2.0,-Math.PI/2);
+    // the stores: rows of shelving (a small maze), crates and a pallet truck
+    pl_rack(F,-29.6,8.4,0,4.2,2.4,true); pl_rack(F,-24.6,9.6,Math.PI/2,3.0,2.4,true); pl_rack(F,-29.2,11.6,0,3.4,2.4,true);
+    nx_crate(F,-26.4,12.9,0.1,1.3,1.1,1.3,M.cargoE); nx_crate(F,-32.0,12.8,-0.1,1.2,1.0,1.2,M.wood); nx_crate(F,-32.0,12.8,0.2,0.9,0.7,0.9,M.wood,1.0);
+    { const G=nx_at(F,-26.8,7.4,0); G.box(0,0,0,1.1,0.25,0.7,M.nx_red,true); G.box(-0.5,0.25,0,0.12,0.95,0.12,M.nx_steel,true); }
+    rsign('sr','STORES',side+' · BAY '+wing,-28.0,2.95,6.17,0);
+    // the locker room: locker banks, a bench, the shower screen
+    pl_lockers(F,-17.4,8.6,Math.PI/2,7,M.nx_steelL); pl_lockers(F,-22.6,12.3,-Math.PI/2,4,M.pl_teal);
+    pl_bench(F,-19.6,10.2,0); F.box(-19.4,0,13.0,2.0,2.1,0.1,M.pl_white,true); F.vis(-19.4,2.3,13.745,0.3,0.1,0.1,M.nx_steel);
+    rsign('lk','LOCKERS','',-20.0,2.95,13.78,Math.PI);
+    // the sick bay: three beds, screens, the cabinet, oxygen bottles, the treatment table
+    for(const x of [-15.6,-13.0,-10.4]){ F.box(x,0,12.85,1.0,0.65,1.9,M.pl_white,true); F.box(x,0.65,12.85,0.92,0.1,1.8,M.pl_sheet,true); F.vis(x,0.8,13.5,0.6,0.1,0.35,M.pl_white); }
+    for(const x of [-14.3,-11.7]) F.box(x,0,12.9,0.06,1.9,1.8,M.pl_sheet,true);
+    F.box(-12.6,0,9.4,2.0,0.9,0.8,M.pl_white,true); F.vis(-12.6,0.92,9.4,2.0,0.04,0.8,M.nx_steelL);
+    F.box(-16.5,0,8.0,0.6,1.9,1.6,M.pl_white,true); F.vis(-16.19,1.4,8.0,0.012,0.36,0.36,M.nx_red);
+    for(const [x,z] of [[-9.6,6.6],[-9.6,7.0],[-10.0,6.6]]) pl_bottle(F,x,z,M.pl_green);
+    rsign('md','SICK BAY','MED · '+wing,-13.0,2.95,6.17,0,'#f2f4f6','#b8321e');
+    // the loading bay: pallets, a forklift, the dock leveller
+    { const G=nx_at(F,-4.6,-11.0,0.05); G.box(0,0,0,1.2,1.3,2.0,M.nx_orange,true); G.box(0,1.3,0.5,1.1,0.9,0.9,M.nx_steel,true);
+      for(const sx of [-0.4,0.4]) G.box(sx,0,-1.6,0.12,0.12,1.2,M.nx_steel,true); G.box(0,0,-1.06,1.0,2.4,0.1,M.nx_steel,true); }
+    nx_crate(F,-7.6,-12.8,0.1,1.4,1.2,1.4,M.wood); nx_crate(F,-1.4,-10.4,-0.1,1.2,1.0,1.2,M.cargoD); nx_crate(F,-1.4,-12.8,0.2,1.3,1.3,1.3,M.cargoE);
+    F.vis(-4.5,0.012,-13.3,3.8,0.024,0.8,M.nx_haz);
+    // the stairwell: the steel stair up to the floor above, its rail
+    nx_ssteps(F,-0.4,13.0,-Math.PI/2,16,0.25,0.4,1.6,-1);
+    nx_rail(F,-6.8,12.05,-0.15,12.05,U,1.0,M.nx_steelL);
+    rsign('sw','STAIR '+(E?'B2':'A2'),'LEVEL 1 / 2',-4.5,2.95,9.17,0);
 
-    // ===== outside, north: fuel tanks, stacked containers, the arched shelter, the radome, the balcony stair =====
-    { const G=nx_at(F,-31.5,-15.6,0), x=G.X(0,0), z=G.Z(0,0);
+    // ===== upstairs: floors, ceilings, lights, furniture =====
+    nx_decal(F,-20.85,-13.8,-9.15,-6.15,U,M.pl_carpet);   // command
+    nx_decal(F,-20.85,-5.85,-9.15,1.85,U,M.nx_floorO);    // comms
+    nx_decal(F,-32.8,-5.85,-21.15,1.85,U,M.pl_plank);     // bunks
+    nx_decal(F,-32.8,2.15,-9.15,3.85,U,M.pl_rubber);      // upper corridor
+    nx_decal(F,-32.8,4.15,-25.15,13.8,U,M.nx_floorO); nx_decal(F,-24.85,4.15,-9.15,13.8,U,M.pl_carpR);   // roof stair, lounge
+    nx_decal(F,-8.85,-13.8,-0.15,-9.15,U,M.nx_lab); nx_decal(F,-8.85,9.15,-0.15,12.1,U,M.nx_floorO);
+    for(const [x0,z0,x1,z1] of [[-21,-14,-9,-6],[-21,-6,-9,2],[-33,-6,-21,2],[-33,2,-9,4],[-31.0,4,-25,14],[-25,4,-9,14],[-9,-14,0,-9],[-9,9,0,12.2]]) ceil(x0,z0,x1,z1,R-0.3);
+    for(const [x,z] of [[-15,-12],[-15,-8.5],[-15,-2],[-27,-2],[-21,3],[-14,3],[-28,8],[-20,8],[-14,11],[-4.5,-11.5],[-4.5,10.7]]) lamp(x,R-0.32,z,1.4,0.35);
+    // the command room: the map table, consoles under the windows, the wall screen, chairs
+    F.box(-15.5,U,-10.0,3.2,0.9,1.8,M.pl_dark,true); F.vis(-15.5,U+0.91,-10.0,3.0,0.02,1.6,M.nx_screen);
+    for(const x of [-17.7,-11.7]) pl_desk(F,x,-13.2,Math.PI,2.0,M.pl_screenG,U);
+    pl_desk(F,-19.8,-9.0,Math.PI/2,1.6,M.pl_screenA,U);
+    F.vis(-17.0,U+2.0,-6.168,3.6,1.4,0.012,M.nx_screen); F.vis(-17.0,U+2.0,-6.156,3.8,1.6,0.012,M.pl_dark);
+    sign('cm',[['COMMAND',64,'#f2f4f6'],['OPS · '+side,28,'#c8d0d8']],'#1f3348',-9.17,U+2.75,-12.0,2.0,0.55,-Math.PI/2,'#8a98a6');
+    // the balcony door, from outside
+    sign('bd',[['OPS DECK',52,'#f2f4f6'],['AUTHORISED ONLY',26,'#f2c230']],'#26303a',-19.8,U+2.8,-14.22,1.7,0.5,Math.PI);
+    // the comms room: radio racks, desks with sets
+    pl_rack(F,-20.4,-4.0,Math.PI/2,3.2,2.0,false,U); F.vis(-19.994,U+1.2,-4.0,0.012,0.6,2.6,M.pl_screenA);
+    for(let i=0;i<3;i++) F.box(-16.0+i*2.4,U,-5.55,1.2,1.9,0.6,M.pl_dark,true);
+    for(let i=0;i<3;i++) F.vis(-16.0+i*2.4,U+1.3,-5.24,0.9,0.5,0.012,i%2?M.pl_screenG:M.nx_screen);
+    pl_desk(F,-14.0,0.9,0,2.2,M.pl_screenA,U); pl_desk(F,-11.0,-1.6,-Math.PI/2,1.8,M.pl_screenG,U);
+    rsign('rc','COMMS',side+' · RADIO',-15.0,U+2.95,1.83,Math.PI);
+    // the bunk room: rows of bunks (aisles between), lockers
+    for(const [x,z] of [[-31.6,-3.2],[-31.6,0.4],[-27.6,-3.2],[-27.6,0.4],[-23.6,-3.2],[-23.6,0.4]]) pl_bunk(F,x,z,Math.PI/2,U);
+    pl_lockers(F,-30.5,-5.55,Math.PI,4,M.nx_steelL,U); pl_lockers(F,-22.0,1.55,0,3,M.nx_steelL,U);
+    rsign('bk','BUNKS',side+' · 12 BERTHS',-27.0,U+2.95,1.83,Math.PI);
+    // the upper corridor: pipes, a fire point
+    pl_pipes(F,-27.0,-22.0,2.4,U,0.55,2); F.box(-12.0,U,3.6,0.6,1.2,0.4,M.nx_red,true);
+    // the roof stair: the steel stair, a supply rack
+    nx_ssteps(F,-31.9,5.6,0,16,0.25,0.4,1.6,1,U); nx_rail(F,-30.95,5.6,-30.95,12.0,R,1.0,M.nx_steelL);
+    pl_rack(F,-25.6,9.0,Math.PI/2,3.0,2.0,true,U); nx_crate(F,-28.2,13.0,0.1,1.2,1.0,1.2,M.pl_olive,U);
+    rsign('rs','ROOF ACCESS','LEVEL 3',-28.0,U+2.95,4.17,0);
+    // the lounge: sofas, a pool table, bookshelves, the bar
+    F.box(-23.0,U,8.0,0.9,0.5,2.4,M.nx_bunk,true); F.box(-23.5,U,8.0,0.3,1.0,2.4,M.nx_bunk,true);
+    F.box(-17.0,U,8.4,2.4,0.85,1.3,M.woodDark,true); F.vis(-17.0,U+0.87,8.4,2.2,0.02,1.1,M.nx_locoG);
+    F.box(-21.0,U,13.45,4.0,2.0,0.6,M.woodDark,true); for(let k=0;k<3;k++) F.vis(-21.0,U+0.5+k*0.55,13.14,3.8,0.3,0.012,[M.nx_red,M.nx_bunk,M.pl_olive][k]);
+    F.box(-12.0,U,12.6,3.0,1.05,0.6,M.woodDark,true); F.vis(-12.0,U+1.06,12.6,3.04,0.04,0.64,M.nx_steel); F.box(-12.0,U,13.6,3.0,1.9,0.35,M.woodDark,true);
+    F.box(-13.6,U,6.0,1.2,0.75,1.2,M.woodDark,true);
+    rsign('lg','LOUNGE','QUIET HOURS 22-06',-17.0,U+2.95,4.17,0);
+    // the met office: balloon gas bottles, the instrument rack, a desk
+    for(const [x,z] of [[-8.4,-9.7],[-7.95,-9.7],[-8.4,-10.15]]) pl_bottle(F,x,z,M.pl_teal,U);
+    pl_rack(F,-0.6,-12.55,Math.PI/2,2.2,2.0,true,U); pl_desk(F,-4.6,-13.1,Math.PI,2.0,M.nx_screen,U);
+    rsign('mt','MET OFFICE','SONDE LAUNCH',-4.5,U+2.95,-9.17,Math.PI);
+
+    // ===== the drill shaft (this half): columns, rails, the two stairs, the high walkway, cover =====
+    for(const [x,z] of [[-6.9,-6.9],[-6.9,6.9],[-3.4,-6.9],[-3.4,6.9],[-6.9,-0.2]]) F.box(x,0,z,0.3,U-0.3,0.3,M.nx_steel,true);
+    nx_ssteps(F,-0.4,-5.8,-Math.PI/2,16,0.25,0.4,1.6,2);                    // ground -> gallery
+    nx_rail(F,-6.8,-6.8,-0.15,-6.8,U,1.0,M.nx_steelL); nx_rail(F,-6.8,6.8,-0.15,6.8,U,1.0,M.nx_steelL);
+    nx_rail(F,-6.8,-5.0,-6.8,-3.2,U,1.0,M.nx_steelL); nx_rail(F,-6.8,4.6,-6.8,6.8,U,1.0,M.nx_steelL);
+    nx_rail(F,-5.05,3.2,-5.05,4.6,U,1.0,M.nx_steelL); nx_rail(F,-6.8,4.6,-5.05,4.6,U,1.0,M.nx_steelL);
+    nx_ssteps(F,-5.9,3.2,Math.PI,16,0.25,0.4,1.6,2,U);                      // gallery -> high walkway
+    for(const z of [-3.0,0.2,3.0]) F.box(-5.9,0,z,0.2,U-0.02,0.2,M.nx_steel,true);
+    nx_rail(F,-8.85,-7.2,-6.75,-7.2,R,1.0,M.nx_steelL); nx_rail(F,-5.05,-7.2,-0.15,-7.2,R,1.0,M.nx_steelL);
+    nx_rail(F,-6.75,-7.2,-6.75,-3.2,R,1.0,M.nx_steelL); nx_rail(F,-5.05,-7.2,-5.05,-3.2,R,1.0,M.nx_steelL);
+    nx_rail(F,-8.85,7.2,-0.15,7.2,R,1.0,M.nx_steelL);
+    // cover on the shaft floor: core racks, crates, the rig console, a cable drum
+    F.box(-8.45,0,-2.4,0.6,1.6,2.4,M.nx_steelL,true); for(let k=0;k<3;k++) F.vis(-8.13,0.4+k*0.45,-2.4,0.012,0.16,2.2,M.nx_pane);
+    nx_crate(F,-4.2,-2.6,0.15,1.4,1.2,1.4,M.cargoC); nx_crate(F,-4.2,-2.6,-0.1,1.0,0.8,1.0,M.wood,1.2);
+    nx_crate(F,-7.6,1.6,-0.2,1.2,1.0,1.2,M.wood);
+    F.box(-3.2,0,4.0,1.6,1.1,0.8,M.pl_dark,true); F.vis(-3.2,1.12,4.0,1.4,0.02,0.6,M.nx_screen); F.box(-3.2,1.1,4.32,1.4,0.5,0.12,M.pl_dark,true);
+    pushShape(M.woodDark,NX_CYL,F.X(-7.4,4.8),0.7,F.Z(-7.4,4.8),0.7,0.9,0.7,F.rot,Math.PI/2); addCollider(F.X(-7.4,4.8),0,F.Z(-7.4,4.8),1.4,1.4,0.9,F.rot);
+    nx_decal(F,-8.85,-8.85,0,8.85,0,M.nx_floorO); nx_decal(F,-3.0,-3.0,0,3.0,0.024,M.nx_haz,0.012);
+    for(const [x,z] of [[-8.0,-4.0],[-8.0,4.0]]) lamp(x,U-0.32,z,1.2,0.35);
+    for(const [x,z] of [[-4.5,-8.1],[-4.5,8.1]]) lamp(x,12.0-0.32,z,1.6,0.4);
+    { const [x,z]=W(-4.5,0); const L=new THREE.PointLight(0xe8f2ff,1.0,24,1.4); L.position.set(x,9.4,z); world.add(L); }
+    F.vis(-4.6,11.69,0,3.0,0.03,6.0,M.nx_glowC);
+
+    // ===== the roof: the hut over the roof stair, the observation dome, plant boxes, the mast, a vent =====
+    wall(-30.4,5.0,-30.4,13.8,R,2.6,0.24,M.nx_cladG,[D(7.8,1.2,0,2.2)]);
+    wall(-32.8,5.0,-30.28,5.0,R,2.6,0.24,M.nx_cladG,[]);
+    wall(-33,5.0,-33,13.8,FH,R+2.6-FH,0.4,clad,[]); wall(-33.2,14,-30.28,14,FH,R+2.6-FH,0.4,clad,[]);
+    pl_slab(F,-33.2,4.88,-30.28,14.2,R+2.8,0.2,M.nx_cladG); nx_decal(F,-33.1,4.95,-30.38,14.1,R+2.8,M.nx_drift,0.08);
+    lamp(-31.6,R+2.6,9.0,1.0,0.3);
+    sign('rh',[['STAIR '+(E?'B1':'A1'),56,'#f2f4f6'],['TO LEVEL 2',28,'#c8d0d8']],'#26303a',-30.27,R+2.35,12.8,1.4,0.45,Math.PI/2);
+    pl_obsDome(F,-21.8,-6.0,R,0);
+    sign('od',[['OBS DOME '+(E?'2':'1'),52,'#f2f4f6']],'#26303a',-18.66,R+2.6,-6.0,1.6,0.36,Math.PI/2);
+    F.box(-14.5,R,6.0,3.0,1.6,2.4,M.nx_steelL,true); F.vis(-14.5,R+1.62,6.0,2.6,0.04,2.0,M.nx_grate); F.vis(-13.0,R+0.8,6.0,0.012,1.0,1.8,M.nx_grate);
+    F.box(-27.5,R,-11.6,2.4,1.3,1.8,M.nx_steelL,true); F.vis(-27.5,R+1.32,-11.6,2.0,0.04,1.4,M.nx_grate);
+    F.box(-24.0,R,10.5,2.0,1.1,3.2,M.nx_steel,true);
+    F.box(-31.3,R,-12.4,0.3,6.0,0.3,M.nx_steel,true); F.vis(-31.3,R+6.1,-12.4,0.12,0.4,0.12,M.nx_steel); F.vis(-31.3,R+6.35,-12.4,0.22,0.16,0.22,M.nx_beacon);
+    F.box(-31.3,R,-11.2,1.0,0.8,0.6,M.pl_dark,true);
+    nx_cyl(F,M.nx_steel,-11.0,R,11.5,0.35,1.6); nx_cyl(F,M.nx_steel,-11.8,R,11.5,0.25,1.2);
+    nx_cyl(F,M.nx_steel,-5.0,R,11.6,0.4,1.3); F.box(-2.5,R,-11.8,1.6,0.9,1.2,M.nx_steelL,true);
+
+    // ===== the outside stair: snowfield -> the command room's balcony -> the roof =====
+    nx_ssteps(F,-11.6,-15.1,-Math.PI/2,16,0.25,0.4,1.6,-1);                       // flight 1, up to the balcony (west)
+    pl_slab(F,-21.2,-18.2,-18.0,-14.2,U,0.3,M.nx_grate);                         // the balcony
+    nx_ssteps(F,-18.0,-17.2,Math.PI/2,16,0.25,0.4,1.6,2,U);                     // flight 2, up to the roof landing (east)
+    pl_slab(F,-11.6,-18.2,-9.4,-14.2,R,0.3,M.nx_grate);                          // the roof landing
+    nx_rail(F,-21.2,-18.2,-18.0,-18.2,U,1.0,M.nx_steelL); nx_rail(F,-21.2,-18.2,-21.2,-14.2,U,1.0,M.nx_steelL); nx_rail(F,-18.0,-16.3,-18.0,-15.95,U,1.0,M.nx_steelL);
+    nx_rail(F,-11.6,-18.2,-9.4,-18.2,R,1.0,M.nx_steelL); nx_rail(F,-9.4,-18.2,-9.4,-14.25,R,1.0,M.nx_steelL); nx_rail(F,-11.6,-16.35,-11.6,-14.25,R,1.0,M.nx_steelL);
+    for(const [x,z] of [[-21.1,-18.1],[-18.1,-18.1]]) F.box(x,0,z,0.2,U-0.3,0.2,M.nx_steel,true);
+    for(const [x,z] of [[-9.5,-18.1],[-11.5,-18.1],[-9.5,-14.4]]) F.box(x,0,z,0.2,R-0.3,0.2,M.nx_steel,true);
+    for(const x of [-14.8]) F.box(x,0,-18.1,0.2,U,0.2,M.nx_steel,true);
+    sign('ox',[['ROOF',52,'#1c1c1e'],['LEVEL 3',28,'#1c1c1e']],'#f2c230',-10.6,1.6,-14.22,0.9,0.5,Math.PI,null,true);
+
+    // ===== outside, north: fuel tank, stacked containers, the arched shelter, the radome, the snow cat =====
+    { const G=nx_at(F,-36.8,-17.6,0), x=G.X(0,0), z=G.Z(0,0);
       pushShape(M.nx_lag,NX_CYL,x,1.45,z,1.1,5.0,1.1,G.rot+Math.PI/2,Math.PI/2,false); addCollider(x,0.35,z,5.0,2.2,2.2,G.rot);
       for(const ox of [-1.7,1.7]) G.box(ox,0,0,0.4,0.35,2.0,M.nx_steel,true);
-      G.vis(0,2.62,0,0.6,0.12,0.6,M.nx_steel); nx_sign(G,wood_board('nxp:fu',384,128,'#b8321e',[['燃料 · 軽油',58,'#f2f4f6']]),0,1.45,1.12,1.6,0.5,0); }
+      G.box(0,2.55,0,0.6,0.12,0.6,M.nx_steel,true); nx_sign(G,pl_board('fu'+s,384,128,'#b8321e',[['DIESEL',58,'#f2f4f6'],['TANK '+wing+'1',26,'#f2f4f6']]),0,1.45,1.12,1.6,0.5,0); }
     container(F.X(-43.5,-17.0),F.Z(-43.5,-17.0),F.rot,E?M.cargoC:M.cargoD); container(F.X(-43.5,-17.0),F.Z(-43.5,-17.0),F.rot,E?M.cargoE:M.cargoB,2.77);
     nx_decal(F,-46.4,-18.15,-40.6,-15.85,5.51,M.nx_drift,0.1);
     container(F.X(-37.0,-24.5),F.Z(-37.0,-24.5),F.rot+Math.PI/2,E?M.cargoA:M.cargoE);
-    nx_quonset(F,-21.0,-24.5,Math.PI/2,12,3.2,1.8,M.nx_shellQ,M.nx_cladG,1.8,2.3,wood_board('nxp:q1'+s,512,128,'#26303a',[[E?'第3シェルター':'第1シェルター',60,'#f2c230']]));
-    nx_crate(F,-23.0,-25.6,0.1,1.3,1.1,1.3,M.wood); nx_crate(F,-19.6,-23.2,-0.2,1.2,1.0,1.2,M.cargoB);
-    container(F.X(-8.2,-17.4),F.Z(-8.2,-17.4),F.rot+Math.PI/2,E?M.cargoB:M.cargoC); container(F.X(-8.2,-17.4),F.Z(-8.2,-17.4),F.rot+Math.PI/2,E?M.cargoD:M.cargoA,2.77);
-    nx_snowcat(F,-31.4,-28.6,0.25,false);
+    pl_quonset(F,-21.0,-24.8,Math.PI/2,12,3.2,1.8,M.nx_shellQ,M.nx_cladG,1.8,2.3,pl_board('q1'+s,512,128,'#26303a',[['SHELTER '+(E?3:1),60,'#f2c230']]));
+    nx_crate(F,-23.0,-25.9,0.1,1.3,1.1,1.3,M.wood); nx_crate(F,-19.6,-23.5,-0.2,1.2,1.0,1.2,M.cargoB);
+    container(F.X(-8.0,-22.2),F.Z(-8.0,-22.2),F.rot+Math.PI/2,E?M.cargoB:M.cargoC); container(F.X(-8.0,-22.2),F.Z(-8.0,-22.2),F.rot+Math.PI/2,E?M.cargoD:M.cargoA,2.77);
+    pl_snowcat(F,-31.4,-28.6,0.25,false);
     for(const [x,z] of [[-12.6,-26.4],[-13.5,-26.9],[-12.8,-27.4]]) nx_cyl(F,M.nx_orange,x,0,z,0.42,1.0);
-    nx_crate(F,-13.0,-20.2,0.3,1.4,1.1,1.3,M.cargoE);
+    nx_crate(F,-14.0,-21.4,0.3,1.4,1.1,1.3,M.cargoE); nx_crate(F,-29.5,-18.6,-0.15,1.3,1.2,1.3,M.wood);
     { const G=nx_at(F,-48.4,-26.4,0); G.box(0,0,0,0.5,11,0.5,M.nx_steel,true); G.vis(0,11.3,0,0.12,0.6,0.12,M.nx_steel); G.vis(0,11.7,0,0.25,0.2,0.25,M.nx_beacon); }
-    nx_rock(F,-27.0,-29.6,2.0,M.nx_drift,0,0.5); nx_rock(F,-45.0,-29.6,1.6,M.nx_drift,0,0.5); nx_rock(F,-6.0,-29.8,1.8,M.nx_drift,0,0.5);
-    // the radome on its tower (in the middle of the field)
-    { const G=nx_at(F,0,-23.0,0);
+    nx_rock(F,-45.0,-29.6,1.6,M.nx_drift,0,0.5); nx_rock(F,-6.0,-29.8,1.8,M.nx_drift,0,0.5);
+    // the radome on its tower (in the middle of the field); its braces are solid
+    { const G=nx_at(F,0,-25.0,0);
       nx_blk(G,-3,-3,3,3,0,0.35,M.nx_floorC,true);
       for(const ox of [-2.2,2.2]) for(const oz of [-2.2,2.2]) G.box(ox,0.35,oz,0.32,5.8,0.32,M.nx_steel,true);
-      for(const y of [2.2,4.4]){ G.vis(0,y,-2.2,4.4,0.1,0.1,M.nx_steel); G.vis(0,y,2.2,4.4,0.1,0.1,M.nx_steel); G.vis(-2.2,y,0,0.1,0.1,4.4,M.nx_steel); G.vis(2.2,y,0,0.1,0.1,4.4,M.nx_steel); }
-      G.vis(0,6.25,0,5.2,0.2,5.2,M.nx_steel); pushShape(M.nx_radome,NX_SPH,G.X(0,0),9.3,G.Z(0,0),3.4,3.4,3.4,0,0,false);
+      for(const y of [2.2,4.4]){ G.box(0,y-0.05,-2.2,4.4,0.1,0.1,M.nx_steel,true); G.box(0,y-0.05,2.2,4.4,0.1,0.1,M.nx_steel,true); G.box(-2.2,y-0.05,0,0.1,0.1,4.4,M.nx_steel,true); G.box(2.2,y-0.05,0,0.1,0.1,4.4,M.nx_steel,true); }
+      G.box(0,6.15,0,5.2,0.2,5.2,M.nx_steel,true); pushShape(M.nx_radome,NX_SPH,G.X(0,0),9.3,G.Z(0,0),3.4,3.4,3.4,0,0,false); addCollider(G.X(0,0),6.35,G.Z(0,0),4.8,5.6,4.8);
       G.box(0,0.35,0,1.2,1.1,1.0,M.nx_steelL,true);
-      nx_sign(G,wood_board('nxp:rdm'+s,512,128,'#26303a',[[E?'気象レーダー 2号':'気象レーダー 1号',56,'#f2f4f6']]),0,1.0,0.52,1.1,0.3,0); }
-    // the outside stair up the facade, the radio room's balcony
-    nx_blk(F,-21.0,-14.2,-16.6,-12.26,3.7,4.0,M.nx_grate,true);
-    F.box(-20.8,0,-14.0,0.2,3.7,0.2,M.nx_steel,true); F.box(-17.0,0,-14.0,0.2,3.7,0.2,M.nx_steel,true);
-    nx_rail(F,-21.0,-14.15,-16.6,-14.15,4.0,1.0,M.nx_steelL); nx_rail(F,-20.95,-14.1,-20.95,-12.32,4.0,1.0,M.nx_steelL);
-    nx_ssteps(F,-10.2,-13.06,-Math.PI/2,16,0.25,0.4,1.6,-1);
+      nx_sign(G,pl_board('rdm'+s,512,128,'#26303a',[['WX RADAR 0'+(E?2:1),56,'#f2f4f6']]),0,1.0,0.52,1.1,0.3,0); }
 
-    // ===== outside, south: the store's yard, the shelter, the weather station =====
-    container(F.X(-26.5,17.2),F.Z(-26.5,17.2),F.rot,E?M.cargoD:M.cargoB);
-    container(F.X(-16.5,22.5),F.Z(-16.5,22.5),F.rot+Math.PI/2,E?M.cargoA:M.cargoC); container(F.X(-16.5,22.5),F.Z(-16.5,22.5),F.rot+Math.PI/2,E?M.cargoC:M.cargoE,2.77);
-    nx_decal(F,-17.65,19.45,-15.35,25.55,5.51,M.nx_drift,0.1);
-    container(F.X(-9.0,15.5),F.Z(-9.0,15.5),F.rot,E?M.cargoE:M.cargoD);
-    nx_quonset(F,-37.5,22.5,0,12,3.2,1.8,M.nx_shellQ,M.nx_cladG,1.8,2.3,wood_board('nxp:q2'+s,512,128,'#26303a',[[E?'第4シェルター':'第2シェルター',60,'#f2c230']]));
+    // ===== outside, south: the stores' yard, the shelter, the weather station =====
+    container(F.X(-26.5,18.4),F.Z(-26.5,18.4),F.rot,E?M.cargoD:M.cargoB);
+    container(F.X(-16.5,23.0),F.Z(-16.5,23.0),F.rot+Math.PI/2,E?M.cargoA:M.cargoC); container(F.X(-16.5,23.0),F.Z(-16.5,23.0),F.rot+Math.PI/2,E?M.cargoC:M.cargoE,2.77);
+    nx_decal(F,-17.65,19.95,-15.35,26.05,5.51,M.nx_drift,0.1);
+    container(F.X(-6.5,17.6),F.Z(-6.5,17.6),F.rot,E?M.cargoE:M.cargoD);
+    pl_quonset(F,-37.5,22.5,0,12,3.2,1.8,M.nx_shellQ,M.nx_cladG,1.8,2.3,pl_board('q2'+s,512,128,'#26303a',[['SHELTER '+(E?4:2),60,'#f2c230']]));
     nx_crate(F,-36.2,21.0,0.1,1.3,1.1,1.3,M.cargoA); nx_crate(F,-38.8,24.6,-0.2,1.2,1.0,1.2,M.wood);
     { const G=nx_at(F,-28.5,27.5,0); for(const ox of [-0.4,0.4]) for(const oz of [-0.3,0.3]) G.box(ox,0,oz,0.08,1.2,0.08,M.nx_white,true);
-      G.box(0,1.2,0,1.0,0.8,0.8,M.nx_white,true); for(let k=0;k<4;k++) G.vis(0,1.3+k*0.18,0.41,0.9,0.04,0.02,M.nx_steelL);
+      G.box(0,1.2,0,1.0,0.8,0.8,M.nx_white,true); for(let k=0;k<4;k++) G.vis(0,1.3+k*0.18,0.406,0.9,0.04,0.012,M.nx_steelL);
       G.box(1.6,0,0,0.18,6.0,0.18,M.nx_steel,true); G.vis(1.6,6.1,0,1.0,0.06,0.06,M.nx_steel); G.vis(2.1,6.2,0,0.16,0.12,0.16,M.nx_steelL); G.vis(1.1,6.2,0,0.16,0.12,0.16,M.nx_steelL); }
-    nx_snowcat(F,-8.0,27.0,-0.2,true);
-    for(const [x,z] of [[-22.0,15.0],[-21.2,15.6],[-22.3,15.9]]) nx_cyl(F,M.nx_orange,x,0,z,0.42,1.0);
-    F.box(-48.2,0,22.0,2.4,2.4,2.4,M.nx_cladG,true); F.vis(-48.2,2.46,22.0,2.6,0.12,2.6,M.nx_drift); F.vis(-46.99,1.2,22.0,0.02,1.6,0.9,M.nx_steel);
+    pl_snowcat(F,-8.0,27.0,-0.2,true);
+    for(const [x,z] of [[-22.0,16.0],[-21.2,16.6],[-22.3,16.9]]) nx_cyl(F,M.nx_orange,x,0,z,0.42,1.0);
+    F.box(-48.2,0,22.0,2.4,2.4,2.4,M.nx_cladG,true); F.vis(-48.2,2.46,22.0,2.6,0.12,2.6,M.nx_drift); F.vis(-46.994,1.2,22.0,0.012,1.6,0.9,M.nx_steel);
     nx_rock(F,-31.0,29.8,1.8,M.nx_drift,0,0.5); nx_rock(F,-12.0,29.9,1.6,M.nx_drift,0,0.5); nx_rock(F,-44.6,29.8,1.5,M.nx_drift,0,0.5);
+    // ===== the lie of the snowfield: wind drifts (gentle on every side, 0.6-1.1 m high: cover when crouched), a packed
+    // snow bank by the garage track, frozen rock breaking through along the rim, and the crevasse warning =====
+    pl_drift(F,-43.6,-23.0,0.2,3.2,2.4,1.0);
+    pl_drift(F,-31.3,-23.6,0.0,3.2,2.3,0.8,M.pl_snowPk);
+    pl_drift(F,-18.0,-30.2,0.0,3.5,1.6,1.1);
+    pl_drift(F,-36.9,-11.3,0.0,2.2,2.6,0.7);
+    pl_drift(F,-22.5,23.2,0.15,3.0,2.8,1.0);
+    pl_drift(F,-12.5,22.2,0.0,1.8,2.4,0.6);
+    pl_drift(F,-37.6,12.3,0.0,2.4,2.6,0.8);
+    pl_outcrop(F,-40.9,-29.2,0.3,1.0); pl_outcrop(F,-21.0,29.6,2.6,0.9);
+    sign('cv',[['DANGER',70,'#f2f4f6'],['CREVASSE FIELD',40,'#f2f4f6'],['NO ENTRY BEYOND MARKERS',26,'#f2c230']],'#b8321e',-25.8,2.4,-31.21,2.6,1.3,0,'#f2f4f6');
+    for(const [x,z,y] of [[-25.79,-33.0,6.92],[-18.36,-33.2,9.13],[-12.33,-33.6,8.79],[-5.59,-33.3,7.68],[2.57,-33.4,7.61]]){
+      F.vis(x,y+0.8,z,0.06,1.6,0.06,M.nx_steel); F.vis(x+0.22,y+1.4,z,0.42,0.3,0.02,M.nx_red); }
     // between the hangar and the station
-    nx_crate(F,-36.0,-5.6,0.1,1.4,1.2,1.4,M.wood); nx_crate(F,-36.5,6.0,-0.2,1.3,1.1,1.3,M.cargoD);
-    F.box(-33.4,0,-1.8,1.2,1.0,0.8,M.nx_steelL,true);
+    nx_crate(F,-37.0,-5.6,0.1,1.4,1.2,1.4,M.wood); nx_crate(F,-37.5,6.0,-0.2,1.3,1.1,1.3,M.cargoD);
+    F.box(-34.6,0,-3.2,1.2,1.0,0.8,M.nx_steelL,true);
   });
 
-  // ===== the drill tower in the middle of the hall =====
-  F0.box(0,0,0,3.4,2.6,3.4,M.nx_steel,true); F0.box(0,2.6,0,2.2,5.0,2.2,M.nx_steelL,true);
-  for(let k=0;k<4;k++){ const G=nx_at(F0,0,0,k*Math.PI/2); G.vis(0,1.3,1.71,3.4,0.5,0.02,M.nx_haz);
-    for(let j=0;j<4;j++) G.vis(0,3.2+j*1.2,1.11,2.2,0.1,0.02,M.nx_steel); G.vis(0,2.0,1.71,1.2,0.5,0.02,M.nx_screen); }
-  pushShape(M.nx_lag,NX_CYL,0,8.6,0,0.5,1.2,0.5,0,0,false);
+  // ===== the drill tower in the middle of the shaft (one piece, up to the shaft's roof) =====
+  F0.box(0,0,0,3.4,2.6,3.4,M.nx_steel,true); F0.box(0,2.6,0,2.2,9.1,2.2,M.nx_steelL,true);
+  for(let k=0;k<4;k++){ const G=nx_at(F0,0,0,k*Math.PI/2); G.vis(0,1.3,1.706,3.4,0.5,0.012,M.nx_haz);
+    for(let j=0;j<7;j++) G.vis(0,3.2+j*1.2,1.106,2.2,0.1,0.012,M.nx_steel); G.vis(0,2.0,1.706,1.2,0.5,0.012,M.nx_screen); }
 
   MAPVIEWS=[
     [[-34,40,44],[0,0,-2]],
     [[-38,2.2,-1.5],[-32,1.6,1.5]],
-    [[-6,5.6,-10],[4,2,4]],
-    [[-26,2.2,-14.5],[-6,1.6,-22]],
-    [[-28,5.6,5.2],[-20,1.6,10]],
-    [[-30,2.4,26],[-16,1.6,18]]
+    [[-6,9.6,-8],[4,2,4]],
+    [[-26,2.2,-17.5],[-6,1.6,-24]],
+    [[-29,5.6,-7.6],[-23,1.6,-11]],
+    [[-30,9.8,-2],[-18,8.6,-6]]
   ];
-  MAPZONES=[{n:'掘削ホール',s:'ホール',x:0,z:0},{n:'ホールの北回廊',s:'北回廊',x:0,z:-9.4,y:4},{n:'ホールの南回廊',s:'南回廊',x:0,z:9.4,y:4},
+  MAPZONES=[{n:'掘削シャフト',s:'シャフト',x:0,z:0},{n:'シャフトの北回廊',s:'北回廊',x:0,z:-7.9,y:4},{n:'シャフトの南回廊',s:'南回廊',x:0,z:7.9,y:4},
+    {n:'シャフトの西回廊',s:'西回廊',x:-7.9,z:0,y:4},{n:'シャフトの東回廊',s:'東回廊',x:7.9,z:0,y:4},
+    {n:'北の高架通路',s:'北高架',x:0,z:-8.1,y:8},{n:'南の高架通路',s:'南高架',x:0,z:8.1,y:8},
     {n:'西格納庫',s:'西格納庫',x:-46,z:0},{n:'東格納庫',s:'東格納庫',x:46,z:0},
-    {n:'西の前室',s:'西前室',x:-29,z:0},{n:'東の前室',s:'東前室',x:29,z:0},{n:'西のロッカー室',s:'西ロッカー',x:-22.5,z:0},{n:'東のロッカー室',s:'東ロッカー',x:22.5,z:0},
-    {n:'西の食堂',s:'西食堂',x:-14,z:0},{n:'東の食堂',s:'東食堂',x:14,z:0},{n:'西の研究室',s:'西研究室',x:-14,z:-8},{n:'東の研究室',s:'東研究室',x:14,z:8},
-    {n:'西の機械室',s:'西機械室',x:-25.5,z:-8},{n:'東の機械室',s:'東機械室',x:25.5,z:8},{n:'西の医務室',s:'西医務室',x:-13,z:8},{n:'東の医務室',s:'東医務室',x:13,z:-8},
-    {n:'西の倉庫',s:'西倉庫',x:-24.5,z:8},{n:'東の倉庫',s:'東倉庫',x:24.5,z:-8},{n:'西の倉庫キャットウォーク',s:'西キャットウォーク',x:-24.5,z:5.2,y:4},{n:'東の倉庫キャットウォーク',s:'東キャットウォーク',x:24.5,z:-5.2,y:4},
-    {n:'西の居住区',s:'西居住区',x:-25.5,z:-8,y:4},{n:'東の居住区',s:'東居住区',x:25.5,z:8,y:4},{n:'西の通信室',s:'西通信室',x:-14,z:-8,y:4},{n:'東の通信室',s:'東通信室',x:14,z:8,y:4},
-    {n:'西のラウンジ',s:'西ラウンジ',x:-20,z:0,y:4},{n:'東のラウンジ',s:'東ラウンジ',x:20,z:0,y:4},{n:'西の屋根裏',s:'西屋根裏',x:-13,z:8,y:4},{n:'東の屋根裏',s:'東屋根裏',x:13,z:-8,y:4},
-    {n:'北西のバルコニー',s:'北西バルコニー',x:-18.8,z:-13.2,y:4},{n:'南東のバルコニー',s:'南東バルコニー',x:18.8,z:13.2,y:4},
-    {n:'北の雪原',s:'北雪原',x:0,z:-20},{n:'南の雪原',s:'南雪原',x:0,z:20},{n:'北のレーダー',s:'北レーダー',x:0,z:-23},{n:'南のレーダー',s:'南レーダー',x:0,z:23},
-    {n:'北西のシェルター',s:'北西シェルター',x:-21,z:-24.5},{n:'南東のシェルター',s:'南東シェルター',x:21,z:24.5},{n:'南西のシェルター',s:'南西シェルター',x:-37.5,z:22.5},{n:'北東のシェルター',s:'北東シェルター',x:37.5,z:-22.5},
-    {n:'北西の燃料タンク',s:'北西タンク',x:-31.5,z:-15.6},{n:'南東の燃料タンク',s:'南東タンク',x:31.5,z:15.6},{n:'南西の気象観測所',s:'南西気象',x:-28.5,z:27.5},{n:'北東の気象観測所',s:'北東気象',x:28.5,z:-27.5}];
+    {n:'西の玄関ホール',s:'西玄関',x:-30,z:0},{n:'東の玄関ホール',s:'東玄関',x:30,z:0},
+    {n:'西の車両庫',s:'西車両庫',x:-27,z:-10},{n:'東の車両庫',s:'東車両庫',x:27,z:10},
+    {n:'西の発電室',s:'西発電室',x:-15,z:-10},{n:'東の発電室',s:'東発電室',x:15,z:10},
+    {n:'西の北通路',s:'西北通路',x:-18,z:-5},{n:'東の南通路',s:'東南通路',x:18,z:5},{n:'西の南通路',s:'西南通路',x:-18,z:5},{n:'東の北通路',s:'東北通路',x:18,z:-5},
+    {n:'西の食堂',s:'西食堂',x:-22,z:0},{n:'東の食堂',s:'東食堂',x:22,z:0},{n:'西のコア研究室',s:'西研究室',x:-13,z:0},{n:'東のコア研究室',s:'東研究室',x:13,z:0},
+    {n:'西の資材庫',s:'西資材庫',x:-28,z:10},{n:'東の資材庫',s:'東資材庫',x:28,z:-10},{n:'西のロッカー室',s:'西ロッカー',x:-20,z:10},{n:'東のロッカー室',s:'東ロッカー',x:20,z:-10},
+    {n:'西の医務室',s:'西医務室',x:-13,z:10},{n:'東の医務室',s:'東医務室',x:13,z:-10},
+    {n:'北西の搬入口',s:'北西搬入口',x:-4.5,z:-11.5},{n:'南東の搬入口',s:'南東搬入口',x:4.5,z:11.5},{n:'南西の階段室',s:'南西階段',x:-4.5,z:11.5},{n:'北東の階段室',s:'北東階段',x:4.5,z:-11.5},
+    {n:'西の車両庫の中二階',s:'西中二階',x:-27,z:-7.1,y:4},{n:'東の車両庫の中二階',s:'東中二階',x:27,z:7.1,y:4},
+    {n:'西の司令室',s:'西司令室',x:-15,z:-10,y:4},{n:'東の司令室',s:'東司令室',x:15,z:10,y:4},{n:'西の通信室',s:'西通信室',x:-15,z:-2,y:4},{n:'東の通信室',s:'東通信室',x:15,z:2,y:4},
+    {n:'西の寝台室',s:'西寝台室',x:-27,z:-2,y:4},{n:'東の寝台室',s:'東寝台室',x:27,z:2,y:4},{n:'西の上階通路',s:'西上通路',x:-21,z:3,y:4},{n:'東の上階通路',s:'東上通路',x:21,z:-3,y:4},
+    {n:'西の屋上階段',s:'西屋上階段',x:-29,z:9,y:4},{n:'東の屋上階段',s:'東屋上階段',x:29,z:-9,y:4},{n:'西の談話室',s:'西談話室',x:-17,z:9,y:4},{n:'東の談話室',s:'東談話室',x:17,z:-9,y:4},
+    {n:'北西の気象室',s:'北西気象室',x:-4.5,z:-11.5,y:4},{n:'南東の気象室',s:'南東気象室',x:4.5,z:11.5,y:4},
+    {n:'西の屋上',s:'西屋上',x:-21,z:4,y:8},{n:'東の屋上',s:'東屋上',x:21,z:-4,y:8},{n:'西の観測ドーム',s:'西ドーム',x:-21.8,z:-6,y:8},{n:'東の観測ドーム',s:'東ドーム',x:21.8,z:6,y:8},
+    {n:'北西の外階段',s:'北西外階段',x:-15,z:-16.4},{n:'南東の外階段',s:'南東外階段',x:15,z:16.4},{n:'北西の展望デッキ',s:'北西デッキ',x:-19.6,z:-16.2,y:4},{n:'南東の展望デッキ',s:'南東デッキ',x:19.6,z:16.2,y:4},
+    {n:'北の雪原',s:'北雪原',x:0,z:-20},{n:'南の雪原',s:'南雪原',x:0,z:20},{n:'北のレーダー',s:'北レーダー',x:0,z:-25},{n:'南のレーダー',s:'南レーダー',x:0,z:25},
+    {n:'北西のシェルター',s:'北西シェルター',x:-21,z:-24.8},{n:'南東のシェルター',s:'南東シェルター',x:21,z:24.8},{n:'南西のシェルター',s:'南西シェルター',x:-37.5,z:22.5},{n:'北東のシェルター',s:'北東シェルター',x:37.5,z:-22.5},
+    {n:'北西の燃料タンク',s:'北西タンク',x:-36.8,z:-17.6},{n:'南東の燃料タンク',s:'南東タンク',x:36.8,z:17.6},{n:'南西の気象観測所',s:'南西気象',x:-28.5,z:27.5},{n:'北東の気象観測所',s:'北東気象',x:28.5,z:-27.5}];
   nx_done();
 }
 /* ---------------------------------------------------------------------
@@ -16971,7 +17388,7 @@ const MAPS=[
   {id:9,name:'ORBITAL STATION',jp:'宇宙ステーション',desc:'地球を望む軌道ステーション。面取りした隔壁と光るラインの通路が、展望ホール・食堂・リアクター・機関室・航法室・医務室・通信室・電気室・倉庫を結ぶ。',build:mapStation},
   {id:10,name:'KARAKURI CASTLE',jp:'絡繰城',desc:'夜の闇に沈む迷宮の城。黒い水をたたえた奈落を二段の橋が渡り、中央に天守が立つ。金の襖の座敷と縁側、上下に重なる回廊と急な階段で、どの高さからでも撃ち合える。',build:mapCastle},
   {id:11,name:'CRUISE LINER',jp:'豪華客船',desc:'3層の豪華客船を船内で撃ち合う。吹き抜けのアトリウムと大階段、ボールルームとダイニング、厨房と乗員通路、客室廊下・バー・カジノ、ボートデッキ、閉鎖中のプールと煙突のサンデッキと操舵室。',build:mapLiner},
-  {id:12,name:'POLAR OUTPOST',jp:'極地の前線基地',desc:'氷床の上に建つ2階建ての前線基地。中央の掘削ホールは掘削塔のまわりを高さ4mの鉄の回廊が囲み、両脇に鉄の階段。各翼に前室・ロッカー室・食堂・研究室・機械室・医務室、2階に居住区・通信室・ラウンジ、吹き抜けの倉庫にはキャットウォーク。外の雪原にはコンテナの山、燃料タンク、かまぼこ型シェルター、レーダー塔。両端の格納庫から攻める。',build:mapPolar,spawnR:12},
+  {id:12,name:'POLAR OUTPOST',jp:'極地の前線基地',desc:'標高2960m、氷床の縁に建つ観測基地。北には岩の尾根と氷河、南は果てしない氷床。中央は3層吹き抜けの掘削シャフトで、4mの回廊と8mの高架通路を鉄の階段がつなぐ。各翼の1階は玄関ホール・車両庫（中二階つき）・発電室・食堂・コア研究室・資材庫・ロッカー室・医務室・搬入口を通路が迷路のように結び、2階は司令室・通信室・寝台室・談話室・気象室。屋上には観測ドームと階段小屋、外階段で雪原から上がれる。雪原にはコンテナ、燃料タンク、シェルター、レーダー塔。起伏のある雪原には吹きだまりと岩の露頭、コンテナ、燃料タンク、シェルター、レーダー塔。両端の格納庫から攻める。',build:mapPolar,spawnR:12},
   {id:13,name:'FRONTIER JUNCTION',jp:'荒野の町',desc:'赤い岩山に抱かれた西部の町。中央の広場には給水塔が立ち、幌馬車と干し草、水桶が並ぶ。まっすぐな大通りはなく、建物の間の路地と裏庭、木の歩道でつながる。北には2階建ての酒場（スイングドア）、保安官事務所と牢屋、鍛冶屋、馬小屋。坑道の抜ける岩の高台から酒場の2階へ渡り橋。南には雑貨店、銀行、駅馬車の事務所、干し草小屋と岩山。両端の貸し馬屋から攻める。',build:mapFrontier,spawnR:12},
   {id:14,name:'LUCID HALLS',jp:'夢見の回廊',desc:'どこかで見た気がする、パステルの夢の建物。待合室の両脇にピンクのロビーと水に沈んだ部屋、ボールプールと滑り台、古いテレビとパズルマットの部屋。空の見える広間には、どこにも通じない扉が立ち、中央には雲の浮かぶプール。北には開かない扉の並ぶ廊下、南には誰もいないパステルの住宅街。空では雲と目玉が見下ろしている。',build:mapLucid,spawnR:12},
   {id:15,name:'FIRING RANGE',jp:'射撃訓練場',desc:'屋根付きの射撃ホールから延びる本格的な訓練場。10〜100mの距離レーンとターゲットラッシュ、フリック・トラッキング・ヘッドショットのブース、着弾が残るリコイル壁、敵と民間人を撃ち分けるキルハウス、走りながら撃つ移動射撃コース。',build:mapRange},
@@ -17004,7 +17421,7 @@ const ATMO = [
   // 11 CRUISE LINER
   {sky:0x8cc6ee,fogN:150,fogF:700,sun:0xfff4dc,sunI:1.6,hSky:0xd8ecf6,hGnd:0x5a6a70,hI:1.4},
   // 12 POLAR OUTPOST
-  {sky:0xbfcbd6,fogC:0xcdd8e2,fogN:30,fogF:170,sun:0xf0f4ff,sunI:0.9,hSky:0xeaf0f6,hGnd:0x8d99a6,hI:1.55},
+  {sky:0x8fa3bf,fogC:0xd3d9e3,fogN:45,fogF:360,sun:0xffe9d2,sunI:0.95,hSky:0xe8eef6,hGnd:0x8d99a6,hI:1.55},
   // 13 FRONTIER JUNCTION
   {sky:0x8fc0e8,fogC:0xe6cfa6,fogN:90,fogF:420,sun:0xfff0d0,sunI:1.8,hSky:0xe6eef4,hGnd:0x8a6a48,hI:1.35},
   // 14 LUCID HALLS
@@ -18919,8 +19336,9 @@ const STAGE_TOUR={
     {c:[-40,46,52],l:[0,2,-2],c2:[-24,42,50],l2:[4,2,-2],f:58,d:1.3,k:''},
     {c:[-62,30,14],l:[-42,0,0],c2:[-57,27,9],l2:[-37,0,0],k:'A'},
     {c:[62,30,-14],l:[42,0,0],c2:[57,27,-9],l2:[37,0,0],k:'B'},
-    {c:[-6,5.6,-10],l:[4,2,4],c2:[-4,5.4,-11],l2:[5,2,3]},
-    {c:[-30,9,-28],l:[-10,2,-20],c2:[-26,8,-30],l2:[-8,2,-20]}],
+    {c:[-7.6,9.4,-8.2],l:[3,3,4],c2:[-6.8,9.0,-8.4],l2:[4,2.6,3]},
+    {c:[-22.2,2.4,-13.2],l:[-31,3.6,-7.5],c2:[-22.6,2.7,-12.2],l2:[-31,4.2,-7.0]},
+    {c:[-30,14,-24],l:[-18,8,-8],c2:[-26,13,-26],l2:[-16,8,-8]}],
   'FRONTIER JUNCTION':[      // 13
     {c:[-40,46,50],l:[0,2,-2],c2:[-24,42,50],l2:[4,2,-2],f:58,d:1.3,k:''},
     {c:[-64,32,14],l:[-42,0,0],c2:[-59,29,9],l2:[-37,0,0],k:'A'},
