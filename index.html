@@ -266,20 +266,21 @@ body.specdark #specdark{opacity:.8}
 .di i{position:absolute;left:-30px;top:-150px;width:60px;height:26px;
   background:radial-gradient(ellipse at bottom,rgba(255,60,40,.85),rgba(255,60,40,0) 70%);
   clip-path:polygon(50% 0,100% 100%,0 100%)}
-/* sound direction (PHEAR): short arcs around the crosshair, toward where an enemy was just heard. Inside the damage
-   wedges (r 124-150), outside the ADS ring (r 39); above the scope mask */
-#sndring{position:absolute;inset:0;pointer-events:none;z-index:6}
+/* sound direction (PHEAR). Footsteps / landings / reloads: a thin arc around the crosshair (r 96, 78 on a touch screen:
+   clear of the crosshair and the ADS ring, inside the damage wedges r 124-150). Gunshots: a small amber triangle on an
+   outer ring (r 160-174 / 151-162), pointing out. Above the scope mask, fainter while aiming (PHEAR.tick) */
+#sndring{position:absolute;inset:0;pointer-events:none;z-index:6;filter:drop-shadow(0 0 1px rgba(0,0,0,.9))}
 #sndring .sn{position:absolute;left:50%;top:50%;width:0;height:0;opacity:0}
-#sndring .sn i{position:absolute;left:-72px;top:-72px;width:144px;height:144px;box-sizing:border-box;border-radius:50%;
-  border:4px solid transparent;border-top-color:#ff4b38;filter:drop-shadow(0 0 1px #000) drop-shadow(0 0 2px rgba(0,0,0,.8));
-  -webkit-mask:conic-gradient(from -19deg,#000 0deg 38deg,transparent 38deg);mask:conic-gradient(from -19deg,#000 0deg 38deg,transparent 38deg)}
-#sndring .sn.run i{border-width:5px}
-#sndring .sn.land i{border-width:6px;-webkit-mask:conic-gradient(from -13deg,#000 0deg 26deg,transparent 26deg);mask:conic-gradient(from -13deg,#000 0deg 26deg,transparent 26deg)}
-#sndring .sn.rl i{border-width:5px;border-top-style:dotted;border-top-color:#ff7a5c}
-#sndring .sn.gun i{left:-84px;top:-84px;width:168px;height:168px;border-width:5px;border-top-color:#ffab2e;
-  -webkit-mask:conic-gradient(from -11deg,#000 0deg 22deg,transparent 22deg);mask:conic-gradient(from -11deg,#000 0deg 22deg,transparent 22deg)}
-body.touch #sndring .sn i{left:-58px;top:-58px;width:116px;height:116px}
-body.touch #sndring .sn.gun i{left:-68px;top:-68px;width:136px;height:136px}
+#sndring .sn i{position:absolute;left:-96px;top:-96px;width:192px;height:192px;box-sizing:border-box;border-radius:50%;
+  border:2.5px solid transparent;border-top-color:#ff6a55;
+  -webkit-mask:conic-gradient(from -16deg,#000 0deg 32deg,transparent 32deg);mask:conic-gradient(from -16deg,#000 0deg 32deg,transparent 32deg)}
+#sndring .sn.run i{border-width:3px}
+#sndring .sn.land i{border-width:3.5px;-webkit-mask:conic-gradient(from -11deg,#000 0deg 22deg,transparent 22deg);mask:conic-gradient(from -11deg,#000 0deg 22deg,transparent 22deg)}
+#sndring .sn.rl i{border-top-style:dotted;border-top-color:#ff8a70}
+#sndring .sn.gun i{left:-5px;top:-174px;width:10px;height:14px;border:0;border-radius:0;background:#ffc23d;
+  clip-path:polygon(50% 0,100% 100%,0 100%);-webkit-mask:none;mask:none}
+body.touch #sndring .sn i{left:-78px;top:-78px;width:156px;height:156px}
+body.touch #sndring .sn.gun i{left:-4.5px;top:-162px;width:9px;height:11px}
 #hud.intro #sndring,body.spectating #sndring{display:none}
 #vig{position:absolute;inset:0;box-shadow:inset 0 0 190px rgba(150,0,0,0);transition:box-shadow .2s}
 #flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none}
@@ -1665,12 +1666,17 @@ window.addEventListener('error', function(ev){
       <div class="chip" data-crouch="1">マウス進むボタン</div>
       <div class="chip sel" data-crouch="2">両方</div>
     </div></div>
-  <div class="setrow"><label>音の方向表示</label>
+  <div class="setrow"><label>足音の方向表示</label>
     <div class="row" id="sndDirSel" style="margin-top:6px">
       <div class="chip sel" data-snd="1">オン</div>
       <div class="chip" data-snd="0">オフ</div>
+    </div></div>
+  <div class="setrow"><label>銃声の方向表示</label>
+    <div class="row" id="sndGunSel" style="margin-top:6px">
+      <div class="chip sel" data-sndg="1">オン</div>
+      <div class="chip" data-sndg="0">オフ</div>
     </div>
-    <div style="font-size:11px;color:var(--steel);margin-top:8px;line-height:1.6">敵の足音・着地・リロード・銃声がした方向を、照準のまわりに短く表示します（CPUに聞こえる距離と同じ）</div></div>
+    <div style="font-size:11px;color:var(--steel);margin-top:8px;line-height:1.6">足音（着地・リロードを含む）は照準のまわりの細い弧、銃声は外側の小さな三角で、音がした方向だけを短く表示します（CPUに聞こえる距離と同じ）</div></div>
   <div style="margin-top:26px;text-align:right"><button class="btn" id="setClose">閉じる</button></div>
 </div></div>
 
@@ -2676,7 +2682,7 @@ const Audio3D = (()=>{
     if(!fQ){ fQ=new THREE.Quaternion(); fV=new THREE.Vector3(); fHRTF=!!ctx.createPanner; }
     fQ.copy(camera.quaternion).invert(); fV.set(dx,dy,dz).applyQuaternion(fQ);        // the camera's own frame: x right, y up, -z ahead
     const dd=Math.max(d,0.01), back=clamp(fV.z/dd,0,1);
-    const g=FOOT_LV*lv/(1+d/6)*(1-0.22*back);                   // -10 dB at 13 m, -18 dB at 40 m
+    const q=d/Math.max(r,1), g=FOOT_LV*lv/(1+d/6)*(1-0.22*back)*(1-0.6*q*q);   // by distance, and thinning out toward the edge of earshot (-8 dB there)
     const out=ctx.createGain(); out.gain.value=g;
     const lp=ctx.createBiquadFilter(); lp.type='lowpass'; lp.Q.value=0.6;
     lp.frequency.value=clamp(15000*Math.pow(0.32,d/Math.max(r,1))*(1-0.55*back),1600,16000);   // farther and behind: darker
@@ -2763,7 +2769,7 @@ const Audio3D = (()=>{
     /** a body's footfall / landing / reload click in the world (k: 0 walk, 1 run, 2 landing, 3 reload: magazine out,
         4 reload: magazine in / bolt), m: the floor kind, r: the distance it is heard at, lv: level (an ally's are quieter) */
     foot(x,y,z,k,m,r,lv){ if(!ready) return; resume();
-      const P=fPlace(x,y,z,r,lv==null?1:lv); if(!P) return;
+      const P=fPlace(x,y,z,r,(lv==null?1:lv)*(k===0?0.6:1)); if(!P) return;   // an ordinary step: quiet (-4.4 dB)
       const t=ctx.currentTime+0.005, to=P.out; let s;
       if(k===3){ fTn(to,t,320,180,0.05,0.5,'square'); s=fNz(to,t,0.07,2.2,2200,800,2); }
       else if(k===4){ fTn(to,t,520,260,0.05,0.55,'square'); s=fNz(to,t,0.06,2.6,3000,1000,2); }
@@ -20909,10 +20915,10 @@ class Bot extends Actor{
   }
 
   onStep(){
-    if(this.crouch>0.5) return;                       // crouch-walking is silent
-    const loud = this.speed>6.6?1.45:1.0;
-    PHEAR.noise(this,loud,'step');                    // the player hears it by the rule below, at the strongest CPU's ear
-    notifyNoise(this,loud);
+    if(this.crouch>0.5 || this.slideT>0) return;      // crouch-walking and sliding are silent
+    const m = this.speed>6.6?SOUND_M.run:SOUND_M.walk;
+    PHEAR.noise(this,m,'step');                       // the player hears it exactly as far as the CPUs do
+    notifyNoise(this,m);
   }
   onDamaged(dmg,part,attacker){
     this.regenT=0;
@@ -22147,7 +22153,7 @@ class Bot extends Actor{
       const sp=Math.hypot(this.vel.x,this.vel.z)||1;
       const boost=Math.min(11.5,sp+3.6)/sp;
       this.vel.x*=boost; this.vel.z*=boost;
-      Audio3D.slide();
+      // (no sound: a slide is a crouch, silent to every ear - it used to play flat and centred, from anywhere on the map)
     }
     // double-teamed: bias the strafe direction toward the side that opens cover against
     // the SECOND attacker while keeping the primary target in view (fight one at a time)
@@ -22263,8 +22269,8 @@ class Bot extends Actor{
   }
 
   reloadFx(){
-    notifyNoise(this,0.55);
-    PHEAR.noise(this,0.55,'reload');
+    notifyNoise(this,SOUND_M.reload);
+    PHEAR.noise(this,SOUND_M.reload,'reload');
   }
 
   /** which way around the obstacle in front of us is more open? */
@@ -22587,13 +22593,20 @@ class Bot extends Actor{
   }
 }
 
-/** any sound an enemy might localise: footsteps, reloads, landings */
-function notifyNoise(src,loud){
+/** how far a body's sounds carry - the same for every ear: the player's (PHEAR) and every CPU's, Ω-NULL too. Whether a
+    CPU acts on what it hears, and how well it places it, is its level's (ai.ear / ai.earErr), not how far it hears.
+    An ordinary step: near only (and quiet); sprinting: far; crouching and sliding: nothing */
+var SOUND_M={walk:10, run:40, reload:23.7};
+/** a landing carries by the height fallen (h = v*v/2g, g 23): a jump (1.3 m) 16 m, 3 m 25 m, 6 m or more 40 m */
+function landM(h){ return clamp(10+5*h,10,SOUND_M.run); }
+function landMv(v){ return landM(v*v/46); }
+/** any sound an enemy might localise: footsteps, reloads, landings - heard within m metres (SOUND_M / landM) */
+function notifyNoise(src,m){
   for(let i=0;i<actors.length;i++){
     const a=actors[i];
     if(a===src||!a.alive||a.isPlayer||a.team===src.team) continue;
     const d=a.pos.distanceTo(src.pos);
-    if(d>a.skill.hearing*loud) continue;
+    if(d>m) continue;                                  // as far as the sound carries, for every ear alike
     if(a.visible) continue;
     // a weak CPU often does not register the footsteps at all, and places them badly
     const ai=a.ai;
@@ -22628,18 +22641,19 @@ function notifyGunshot(shooter){
    PLAYER
    ===================================================================== */
 /* =====================================================================
-   WHAT THE PLAYER HEARS (PHEAR) - by the same rule the CPUs hear by (notifyNoise / notifyGunshot above, which stay
-   exactly as they are), at the ear of the strongest CPU (LV10 神, or a stronger CPU in this match):
-     a footstep is heard within hearing x 1 m, a sprinting one (faster than 6.6 m/s) within hearing x 1.45 m, a reload
-     within hearing x 0.55 m; crouch-walking makes no sound; walls do not stop it (they do not stop the CPUs either).
-     A landing is heard like a footstep (a hard one from a high fall). A gunshot within 52 x 1.2 m.
-   Every such sound plays in 3D (Audio3D.foot). An ENEMY's sound also shows its direction around the crosshair for a
-   moment: direction only, placed with the strongest CPU's own error (never a point, never a marker on the map),
-   stronger when near, gone in about two seconds. Allies are heard (quieter) but not shown. Off in settings (音の方向表示).
+   WHAT THE PLAYER HEARS (PHEAR) - by the same rule the CPUs hear by (notifyNoise / notifyGunshot): a footstep, landing
+   or reload carries as far as SOUND_M / landM say, for the player and every CPU alike (Ω-NULL too): an ordinary step
+   10 m (and quiet), a sprinting one (faster than 6.6 m/s) 40 m, a reload 23.7 m, a landing 10-40 m by the height
+   fallen; crouching and sliding make no sound; walls stop nothing (for nobody). A gunshot within 52 x 1.2 m (the
+   strongest CPU's).
+   Every such sound plays in 3D (Audio3D.foot). An ENEMY's sound also shows its direction for a moment: footsteps as a
+   thin arc around the crosshair, gunshots as a small triangle further out; direction only, placed with the strongest
+   CPU's own error (never a point, never a marker on the map), stronger when near, gone in about two seconds. Allies are
+   heard (quieter) but not shown. Off in settings, footsteps and gunshots each (足音の方向表示 / 銃声の方向表示).
    Nothing here touches Math.random (its own generator), nor anything a CPU reads.
    ===================================================================== */
 const PHEAR=(()=>{
-  let on=true; try{ on=localStorage.getItem('rc_snddir')!=='0'; }catch(e){}
+  let onF=true, onG=true; try{ onF=localStorage.getItem('rc_snddir')!=='0'; onG=localStorage.getItem('rc_snddir_gun')!=='0'; }catch(e){}
   let R0=0, R=0, ERR=0.55, GUN=62.4, seed=0x6d2b79f5;
   const rnd=()=>{ seed^=seed<<13; seed^=seed>>>17; seed^=seed<<5; return (seed>>>0)/4294967296; };
   /** the strongest ear: LV10 over every operator, or any CPU in this match that hears farther */
@@ -22666,53 +22680,70 @@ const PHEAR=(()=>{
     if(best) return best.water?'a':(best.fk||'c');
     return groundKind();
   }
-  /* ---- the ring ---- */
-  const N=8, slots=[]; let host=null;
+  /* ---- the marks: footsteps (landings and reloads with them) as thin arcs around the crosshair (r 96 px, 78 on a touch
+     screen), gunshots as small amber triangles on an outer ring (r 160-174, 151-162: outside the damage wedges). Each
+     kind has its own few slots and its own switch; sounds close in direction share one mark; fainter while aiming ---- */
+  const POOL={f:4,g:3}, MERGE=0.33, slots=[]; let host=null;      // MERGE: within 19 degrees, one mark
   function ensure(){
     if(host) return true; host=$('sndring'); if(!host) return false;
-    for(let i=0;i<N;i++){ const d=document.createElement('div'); d.className='sn'; d.innerHTML='<i></i>'; host.appendChild(d); slots.push({el:d,src:null,g:'',t0:-99,life:0,x:0,z:0,op:0,cls:''}); }
+    for(const g in POOL) for(let i=0;i<POOL[g];i++){ const d=document.createElement('div'); d.className=g==='g'?'sn gun':'sn'; d.innerHTML='<i></i>'; host.appendChild(d); slots.push({el:d,src:null,g,t0:-99,life:0,x:0,z:0,wa:0,op:0,cls:d.className}); }
     return true;
   }
-  function canShow(){ return on && typeof player!=='undefined' && player.alive && !player.spectator && (GAME.phase==='live'||GAME.phase==='prep'||GAME.phase==='roundend'); }
+  function canShow(g){ return (g==='g'?onG:onF) && typeof player!=='undefined' && player.alive && !player.spectator && (GAME.phase==='live'||GAME.phase==='prep'||GAME.phase==='roundend'); }
+  const fade=(s,now)=>{ const age=now-s.t0; return age<0||age>s.life?0:age<0.45?1:1-(age-0.45)/(s.life-0.45); };
   /** an enemy's sound heard at distance d (within range r): show its direction for a moment */
   function mark(src,d,r,kind,jit){
-    if(!canShow() || !ensure()) return;
-    const n=jit*ERR, px=src.pos.x+(rnd()*2-1)*n, pz=src.pos.z+(rnd()*2-1)*n;
-    const grp=kind==='gun'?'g':'f', now=GAME.time;
-    let s=null, old=null;
-    for(const q of slots){ if(q.src===src && q.g===grp){ s=q; break; } if(!s && now-q.t0>q.life && !old) old=q; }
-    if(!s) s=old; if(!s){ s=slots[0]; for(const q of slots) if(q.t0<s.t0) s=q; }
+    const grp=kind==='gun'?'g':'f';
+    if(!canShow(grp) || !ensure()) return;
+    const n=jit*ERR, px=src.pos.x+(rnd()*2-1)*n, pz=src.pos.z+(rnd()*2-1)*n, now=GAME.time;
+    const wa=Math.atan2(px-player.pos.x,pz-player.pos.z), op=grp==='g'?lerp(0.85,0.4,clamp(d/r,0,1)):lerp(0.8,0.35,clamp(d/r,0,1));
+    let s=null, free=null, oldest=null;
+    for(const q of slots){
+      if(q.g!==grp) continue;
+      const live=fade(q,now)>0;
+      if(live && (q.src===src || Math.abs(((q.wa-wa+3*Math.PI)%(2*Math.PI))-Math.PI)<MERGE)){ s=q; break; }
+      if(!live && !free) free=q;
+      if(!oldest || q.t0<oldest.t0) oldest=q;
+    }
+    let o=op;
+    if(s) o=Math.max(op,s.op*fade(s,now));                       // one mark for both: as strong as the nearer
+    else s=free||oldest;
     const cls='sn'+(kind==='gun'?' gun':kind==='reload'?' rl':kind==='land'?' land':kind==='run'?' run':'');
     if(s.cls!==cls){ s.cls=cls; s.el.className=cls; }
-    s.src=src; s.g=grp; s.t0=now; s.life=kind==='gun'?1.6:2.2; s.x=px; s.z=pz; s.op=lerp(1,0.5,clamp(d/r,0,1));
+    s.src=src; s.t0=now; s.life=grp==='g'?1.6:2.2; s.x=px; s.z=pz; s.wa=wa; s.op=o;
   }
-  /** per frame (from updateHud): turn each arc with the view, fade it out */
+  /** per frame (from updateHud): turn each mark with the view, fade it out; at 45 % while aiming down the sights */
   function tick(){
     if(!host) return;
-    const show=canShow(), now=GAME.time;
+    const now=GAME.time, sf=canShow('f'), sg=canShow('g'), ads=(sf||sg)?1-0.55*clamp(player.ads||0,0,1):1;
     for(const s of slots){
-      const age=now-s.t0;
-      if(!show || age>s.life || age<0){ if(s.el.style.opacity!=='0') s.el.style.opacity='0'; continue; }
+      const k=(s.g==='g'?sg:sf)?fade(s,now):0;
+      if(k<=0){ if(s.el.style.opacity!=='0') s.el.style.opacity='0'; continue; }
       const a=Math.atan2(s.x-player.pos.x,s.z-player.pos.z)-player.yaw;
       s.el.style.transform='rotate('+(-a*180/Math.PI).toFixed(1)+'deg)';
-      s.el.style.opacity=(s.op*(age<0.45?1:1-(age-0.45)/(s.life-0.45))).toFixed(3);
+      s.el.style.opacity=(s.op*k*ads).toFixed(3);
     }
   }
   let gen=0;
   function clear(){ gen++; for(const s of slots){ s.src=null; s.t0=-99; s.el.style.opacity='0'; } R=0; }
-  /** a body made a sound (src, the loudness notifyNoise is given, 'step'|'land'|'reload'): play it, and maybe show it */
-  function noise(src,loud,kind){
+  /** a body made a sound (src; m: how far it carries - what notifyNoise is given; 'step'|'land'|'reload'): play it, and
+      maybe show it */
+  function noise(src,m,kind){
     if(typeof GAME==='undefined' || GAME.phase==='menu' || !src || src===player || src.isDemo) return;
-    const r=range()*loud, ally=src.team===player.team, x=src.pos.x, y=src.pos.y, z=src.pos.z;
-    if(Math.hypot(x-camera.position.x,y-camera.position.y,z-camera.position.z)>r+2 && src.pos.distanceTo(player.pos)>r) return;   // out of earshot: nothing to do
-    const m=kind==='reload'?'c':floorAt(src), lv=ally?0.6:1;
+    const ally=src.team===player.team, x=src.pos.x, y=src.pos.y, z=src.pos.z, run=kind==='step' && m>SOUND_M.walk;
+    // in earshot by the same measure a CPU's is (body to body, notifyNoise); the sound is placed at the camera. Watching
+    // (dead, a spectator, the replay): from the camera itself
+    const dP=src.pos.distanceTo(player.pos), dC=Math.hypot(x-camera.position.x,y-camera.position.y,z-camera.position.z);
+    const own=player.alive && !player.spectator && GAME.phase!=='replay';
+    if(own ? dP>m : dC>m) return;
+    const r=own ? (dP>0.5 ? m*dC/dP : m+dC) : m;                   // the camera's distance at the same fraction of earshot
+    const fk=kind==='reload'?'c':floorAt(src), lv=ally?0.6:1;
     if(kind==='reload'){
-      Audio3D.foot(x,y+1.2,z,3,m,r,lv);
-      const T=(src.weapon&&src.weapon.reload||2)*620, g=gen; setTimeout(()=>{ if(g===gen && GAME.phase!=='menu' && GAME.phase!=='intro') Audio3D.foot(x,y+1.2,z,4,m,r,lv); },T);
-    } else Audio3D.foot(x,y+0.05,z,kind==='land'?2:loud>1?1:0,m,r,lv);
+      Audio3D.foot(x,y+1.2,z,3,fk,r,lv);
+      const T=(src.weapon&&src.weapon.reload||2)*620, g=gen; setTimeout(()=>{ if(g===gen && GAME.phase!=='menu' && GAME.phase!=='intro') Audio3D.foot(x,y+1.2,z,4,fk,r,lv); },T);
+    } else Audio3D.foot(x,y+0.05,z,kind==='land'?2:run?1:0,fk,r,lv);
     if(ally) return;
-    const d=player.pos.distanceTo(src.pos);
-    if(d<=r) mark(src,d,r,kind==='step'&&loud>1?'run':kind,d*0.10+0.8);
+    if(dP<=m) mark(src,dP,m,run?'run':kind,dP*0.10+0.8);
   }
   /** an enemy fired (its muzzle flash here): the direction, within the distance a CPU hears a shot at */
   function shot(src){
@@ -22723,23 +22754,39 @@ const PHEAR=(()=>{
       reloads from what arrives - the stride counter of Actor.physics on the body as drawn here, the owner's flags */
   function net(a,dt){
     if(!a.alive || GAME.phase==='menu') return;
-    const f=a.nf|0, air=!!(f&4), rl=!!(f&1);
-    if(a._hA===undefined){ a._hA=air; a._hAT=GAME.time; a._hR=rl; a._hS=2.35*rnd(); return; }
-    if(air && !a._hA) a._hAT=GAME.time;
-    if(!air && a._hA && GAME.time-a._hAT>0.45 && a.crouch<=0.5) noise(a,1.0,'land');
+    const f=a.nf|0, air=!!(f&4), rl=!!(f&1), y=a.pos.y;
+    if(a._hA===undefined){ a._hA=air; a._hR=rl; a._hS=2.35*rnd(); a._hY=y; a._hTop=y; a._hL=-1; a._hFell=false; return; }
+    const vy=dt>1e-3?(y-a._hY)/dt:0; a._hY=y;
+    if(air && !a._hA){ a._hTop=y; a._hL=-1; a._hFell=false; }
+    if(air || a._hL>=0){ if(y>a._hTop) a._hTop=y; if(vy<-1) a._hFell=true; }
+    // a landing: the owner's "in the air" flag drops a moment before the body drawn here touches down (it is drawn a
+    // little late), so wait for the drawn body to stop falling; it carries by the height fallen (landM), and only a fall
+    // Actor.physics calls a landing (faster than 6 m/s: 0.78 m)
+    if(!air && a._hA) a._hL=GAME.time;
+    if(a._hL>=0 && !air && ((a._hFell && vy>-0.5) || GAME.time-a._hL>0.4)){
+      a._hL=-1; const h=a._hTop-y;
+      if(h>0.75 && a.crouch<=0.5){ const m=landM(h); noise(a,m,'land'); cpuHear(a,m); }
+    }
     a._hA=air;
-    if(rl && !a._hR) noise(a,0.55,'reload');
+    if(rl && !a._hR){ noise(a,SOUND_M.reload,'reload'); cpuHear(a,SOUND_M.reload); }
     a._hR=rl;
-    if(!air && a.speed>1.4){ a._hS-=a.speed*dt; if(a._hS<=0){ const cr=a.crouch>0.5; a._hS=cr?4.2:2.35; if(!cr) noise(a,(f&8) && a.speed>6.55?1.45:1.0,'step'); } }   // sprinting: the owner's flag (faster than 6 m/s there) and the speed seen here
+    // footsteps: the stride counter of Actor.physics; crouching (a slide is one) is silent; sprinting: the owner's flag
+    // (faster than 6 m/s there) and the speed seen here
+    if(!air && a.speed>1.4){ a._hS-=a.speed*dt; if(a._hS<=0){ const cr=a.crouch>0.3; a._hS=cr?4.2:2.35; if(!cr){ const m=(f&8) && a.speed>6.55?SOUND_M.run:SOUND_M.walk; noise(a,m,'step'); cpuHear(a,m); } } }
   }
+  /** the CPUs live on the host: there, another player's footstep / landing / reload reaches them through notifyNoise,
+      exactly as the host player's own does (a guest's CPUs are drawn bodies, they hear nothing here) */
+  function cpuHear(a,m){ if(a.human && !(NET.match && NET.role==='guest')) notifyNoise(a,m); }
   /** the player's own feet: quiet and low */
   function self(a,k){ if(GAME.phase==='menu') return; Audio3D.footSelf(k,floorAt(a)); }
-  function setOn(v){ on=!!v; try{ localStorage.setItem('rc_snddir',on?'1':'0'); }catch(e){} if(!on) for(const s of slots) s.el.style.opacity='0'; }
-  return {noise,shot,net,self,tick,clear,refresh,setOn,get on(){ return on; },get range(){ return range(); },get gunRange(){ range(); return GUN; },get err(){ range(); return ERR; },floorAt,lv10};
+  /** the switches: footsteps (default), or gunshots with g==='g' */
+  function setOn(v,g){ v=!!v; if(g==='g') onG=v; else onF=v; try{ localStorage.setItem(g==='g'?'rc_snddir_gun':'rc_snddir',v?'1':'0'); }catch(e){} tick(); }
+  return {noise,shot,net,self,tick,clear,refresh,setOn,get on(){ return onF; },get onGun(){ return onG; },get range(){ return range(); },get gunRange(){ range(); return GUN; },get err(){ range(); return ERR; },floorAt,lv10};
 })();
-/* a CPU landing (Actor.physics: falling faster than 6 m/s) and a CPU's muzzle flash (its own shots, and every shot that
-   arrives from another computer): heard by the player - nothing a CPU does or knows changes */
-Bot.prototype.onLand=function(v){ if(this.crouch<=0.5) PHEAR.noise(this,v>11?1.45:1.0,'land'); };
+/* a CPU landing (Actor.physics: falling faster than 6 m/s): heard by the player and by the enemy CPUs alike, as far as
+   the height fallen carries it (landM). A CPU's muzzle flash (its own shots, and every shot that arrives from another
+   computer): its direction shown to the player (the CPUs hear it through notifyGunshot) */
+Bot.prototype.onLand=function(v){ if(this.crouch<=0.5){ const m=landMv(v); PHEAR.noise(this,m,'land'); notifyNoise(this,m); } };
 { const f=Bot.prototype.muzzleFx; Bot.prototype.muzzleFx=function(){ const r=f.apply(this,arguments); PHEAR.shot(this); return r; }; }
 
 const camDirFlat = new V3(0,0,1);
@@ -22851,8 +22898,9 @@ class Player extends Actor{
     if(this.crouch>0.5) return;
     const hard=this.speed>6.5;
     rand(-0.15,0.15);                                 // (the old step's pan: the shared random sequence stays as it was)
+    if(this.slideT>0) return;                         // sliding is silent (its own whoosh is the player's alone)
     PHEAR.self(this,hard?1:0);
-    notifyNoise(this,hard?1.45:1.0);
+    notifyNoise(this,hard?SOUND_M.run:SOUND_M.walk);
   }
   onDamaged(dmg,part,attacker,dir){
     this.regenT=0; PMODEL.hitsTaken++;
@@ -22972,8 +23020,9 @@ class Player extends Actor{
     this.updateCamera(dt,wantSprint);
     this.updateViewModel(dt,wantSprint);
   }
-  onLand(v){ if(this.crouch<=0.5) PHEAR.self(this,2); }
+  onLand(v){ if(this.crouch<=0.5){ PHEAR.self(this,2); notifyNoise(this,landMv(v)); } }   // heard by the CPUs like a CPU's landing
   reloadSfx(){
+    notifyNoise(this,SOUND_M.reload);                     // heard by the CPUs like a CPU's reload (Bot.reloadFx)
     const T=this.weapon.reload*1000;
     Audio3D.reload(0,0);                                  // mag release
     setTimeout(()=>Audio3D.reload(0,-0.1), T*0.60);       // fresh mag seated
@@ -25152,6 +25201,8 @@ wireSel('crouchSel','crouchBind',v=>parseInt(v,10));
 /* 音の方向表示 (PHEAR): on by default, remembered */
 document.querySelectorAll('#sndDirSel .chip').forEach(o=>o.classList.toggle('sel',(o.dataset.snd==='1')===PHEAR.on));
 wireSelRaw('sndDirSel','snd',v=>PHEAR.setOn(v==='1'));
+document.querySelectorAll('#sndGunSel .chip').forEach(o=>o.classList.toggle('sel',(o.dataset.sndg==='1')===PHEAR.onGun));
+wireSelRaw('sndGunSel','sndg',v=>PHEAR.setOn(v==='1','g'));
 function bindSlider(id,valId,fmt,apply){
   const sl=$(id), lab=$(valId);
   const upd=()=>{ const v=parseFloat(sl.value); lab.textContent=fmt(v); apply(v); };
