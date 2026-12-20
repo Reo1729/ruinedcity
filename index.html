@@ -266,6 +266,21 @@ body.specdark #specdark{opacity:.8}
 .di i{position:absolute;left:-30px;top:-150px;width:60px;height:26px;
   background:radial-gradient(ellipse at bottom,rgba(255,60,40,.85),rgba(255,60,40,0) 70%);
   clip-path:polygon(50% 0,100% 100%,0 100%)}
+/* sound direction (PHEAR): short arcs around the crosshair, toward where an enemy was just heard. Inside the damage
+   wedges (r 124-150), outside the ADS ring (r 39); above the scope mask */
+#sndring{position:absolute;inset:0;pointer-events:none;z-index:6}
+#sndring .sn{position:absolute;left:50%;top:50%;width:0;height:0;opacity:0}
+#sndring .sn i{position:absolute;left:-72px;top:-72px;width:144px;height:144px;box-sizing:border-box;border-radius:50%;
+  border:4px solid transparent;border-top-color:#ff4b38;filter:drop-shadow(0 0 1px #000) drop-shadow(0 0 2px rgba(0,0,0,.8));
+  -webkit-mask:conic-gradient(from -19deg,#000 0deg 38deg,transparent 38deg);mask:conic-gradient(from -19deg,#000 0deg 38deg,transparent 38deg)}
+#sndring .sn.run i{border-width:5px}
+#sndring .sn.land i{border-width:6px;-webkit-mask:conic-gradient(from -13deg,#000 0deg 26deg,transparent 26deg);mask:conic-gradient(from -13deg,#000 0deg 26deg,transparent 26deg)}
+#sndring .sn.rl i{border-width:5px;border-top-style:dotted;border-top-color:#ff7a5c}
+#sndring .sn.gun i{left:-84px;top:-84px;width:168px;height:168px;border-width:5px;border-top-color:#ffab2e;
+  -webkit-mask:conic-gradient(from -11deg,#000 0deg 22deg,transparent 22deg);mask:conic-gradient(from -11deg,#000 0deg 22deg,transparent 22deg)}
+body.touch #sndring .sn i{left:-58px;top:-58px;width:116px;height:116px}
+body.touch #sndring .sn.gun i{left:-68px;top:-68px;width:136px;height:136px}
+#hud.intro #sndring,body.spectating #sndring{display:none}
 #vig{position:absolute;inset:0;box-shadow:inset 0 0 190px rgba(150,0,0,0);transition:box-shadow .2s}
 #flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none}
 
@@ -1462,6 +1477,7 @@ window.addEventListener('error', function(ev){
     <i class="v" id="xt"></i><i class="v" id="xb"></i><i class="h" id="xl"></i><i class="h" id="xr"></i><i id="xd"></i>
   </div>
   <div id="xring"></div>
+  <div id="sndring"></div>
   <div id="scope">
     <div class="smask"></div>
     <div class="sring"></div>
@@ -1649,6 +1665,12 @@ window.addEventListener('error', function(ev){
       <div class="chip" data-crouch="1">マウス進むボタン</div>
       <div class="chip sel" data-crouch="2">両方</div>
     </div></div>
+  <div class="setrow"><label>音の方向表示</label>
+    <div class="row" id="sndDirSel" style="margin-top:6px">
+      <div class="chip sel" data-snd="1">オン</div>
+      <div class="chip" data-snd="0">オフ</div>
+    </div>
+    <div style="font-size:11px;color:var(--steel);margin-top:8px;line-height:1.6">敵の足音・着地・リロード・銃声がした方向を、照準のまわりに短く表示します（CPUに聞こえる距離と同じ）</div></div>
   <div style="margin-top:26px;text-align:right"><button class="btn" id="setClose">閉じる</button></div>
 </div></div>
 
@@ -2131,7 +2153,9 @@ const Audio3D = (()=>{
     bgmGain=ctx.createGain(); bgmGain.gain.value=0.0001;
     const comp=ctx.createDynamicsCompressor(); comp.threshold.value=-20; comp.knee.value=10; comp.ratio.value=3.5; comp.attack.value=0.006; comp.release.value=0.22;
     const make=ctx.createGain(); make.gain.value=1.0;
-    bgmGain.connect(comp); comp.connect(make); make.connect(ctx.destination);
+    // the band a footstep sits in (0.7-2.5 kHz) dips for a moment under every step heard (fDuck); flat otherwise
+    const duck=ctx.createBiquadFilter(); duck.type='peaking'; duck.frequency.value=1400; duck.Q.value=0.8; duck.gain.value=0; bgmGain._duck=duck;
+    bgmGain.connect(duck); duck.connect(comp); comp.connect(make); make.connect(ctx.destination);
     bgmDry=ctx.createGain(); bgmDry.connect(bgmGain);
     bgmPump=ctx.createGain(); bgmPump.connect(bgmGain);
     bgmVerb=ctx.createConvolver(); bgmVerb.buffer=bgmImpulse(2.6,3.4);
@@ -2597,6 +2621,73 @@ const Audio3D = (()=>{
     const pan = d<0.01?0:clamp((dx*rx+dz*rz)/d,-1,1);
     return {g:g2, pan, d};
   }
+  /* ===================== bodies heard in the world (see PHEAR) =====================
+     A footstep / landing / reload click placed at (x,y,z), heard from the camera: the direction through an HRTF panner
+     (left / right, ahead / behind, above / below; equal-power panning where HRTF is missing), a darker tone behind the
+     head and far away, the level by distance, and nothing at all beyond r - the distance the strongest CPU hears the same
+     sound at. The body of a step sits in 0.7-2.5 kHz with a short tick near 3.5 kHz, above the music's bass and kick and
+     inside the band the music leaves open (BGM_FILE_MIDCUT, plus a short dip of that band under each step heard).
+     Its own pseudo-random numbers: the match's Math.random sequence is not touched. */
+  /* level: measured on the effects bus at volume 55 against DOWNTOWN's music (peak -23 / rms -40 dBFS) and an enemy's
+     shot at 10 m (-13 dBFS): a walking step at 10 m peaks near -23, at 40 m near -32, a sprinting one about 3 dB above */
+  const FOOT_LV=0.4;
+  let fSeed=0x2545f491, fVoices=0, fQ=null, fV=null, fHRTF=null;
+  const fRnd=()=>{ fSeed^=fSeed<<13; fSeed^=fSeed>>>17; fSeed^=fSeed<<5; return (fSeed>>>0)/4294967296; };
+  /** filtered noise burst into node `to`, starting at t */
+  function fNz(to,t,dur,g,f0,f1,q,type){
+    const s=ctx.createBufferSource(); s.buffer=noiseBuf; s.loop=true;
+    const f=ctx.createBiquadFilter(); f.type=type||'bandpass'; f.Q.value=q||1;
+    f.frequency.setValueAtTime(f0,t); if(f1&&f1!==f0) f.frequency.exponentialRampToValueAtTime(Math.max(60,f1),t+dur);
+    const e=ctx.createGain(); e.gain.setValueAtTime(0.0001,t); e.gain.linearRampToValueAtTime(g,t+0.003); e.gain.exponentialRampToValueAtTime(0.0006,t+dur);
+    s.connect(f); f.connect(e); e.connect(to); s.start(t,fRnd()*1.0); s.stop(t+dur+0.03); return s;
+  }
+  function fTn(to,t,fr,fr1,dur,g,type){
+    const o=ctx.createOscillator(); o.type=type||'sine'; o.frequency.setValueAtTime(fr,t); if(fr1) o.frequency.exponentialRampToValueAtTime(Math.max(30,fr1),t+dur);
+    const e=ctx.createGain(); e.gain.setValueAtTime(0.0001,t); e.gain.linearRampToValueAtTime(g,t+0.003); e.gain.exponentialRampToValueAtTime(0.0006,t+dur);
+    o.connect(e); e.connect(to); o.start(t); o.stop(t+dur+0.03); return o;
+  }
+  /** one footfall on a floor kind: c concrete / stone, t tile, w wood, m metal, a water, s snow, d dirt / sand, g grass.
+      h: 1 walking .. ~1.6 running; dark: the player's own feet (no high tick, kept low so they never cover anyone else's) */
+  function fFall(to,t,m,h,dark){
+    const b=1+(h-1)*0.35, v=0.9+fRnd()*0.2;                  // running: a brighter, harder strike; every step a little different
+    let last;
+    if(m==='w'){ fTn(to,t,(200+fRnd()*30)*b,150,0.08,0.55*h); last=fNz(to,t,0.06,1.6*h*v,1000*b,520,2.4); if(!dark) fNz(to,t,0.012,1.2*h,3200*b,2600,1.4); }
+    else if(m==='m'){ fTn(to,t,540*v,0,0.2,0.16*h); fTn(to,t,1130*v,0,0.13,0.12*h); fTn(to,t,140,90,0.06,0.3*h); last=fNz(to,t,0.03,2.0*h*v,2400*b,1700,1.6); if(!dark) fNz(to,t,0.012,1.4*h,3800*b,3000,1.6); }
+    else if(m==='a'){ last=fNz(to,t,0.17,2.4*h*v,1700*b,700,0.9); fNz(to,t+0.05,0.12,1.2*h,2600*b,1400,1); if(!dark) fNz(to,t,0.09,0.9*h,4300,3000,0.8,'highpass'); }
+    else if(m==='s'){ for(let i=0;i<4;i++) last=fNz(to,t+i*0.017+fRnd()*0.008,0.022,2.0*h*v,(2000+fRnd()*900)*b,1500,1.6); fNz(to,t,0.07,0.6*h,500,240,0.8,'lowpass'); }
+    else if(m==='d'){ last=fNz(to,t,0.07,2.0*h*v,1150*b,520,0.9); if(!dark) fNz(to,t+0.01,0.035,1.1*h,2600*b,1700,1.1); fNz(to,t,0.05,0.5*h,300,150,0.8,'lowpass'); }
+    else if(m==='g'){ last=fNz(to,t,0.1,1.8*h*v,2000*b,1100,0.75); fNz(to,t,0.06,0.6*h,700,320,0.8,'lowpass'); }
+    else { const tl=m==='t'?1.3:1;                           // concrete, stone, asphalt (tile: brighter)
+      fTn(to,t,120,70,0.05,0.28*h); last=fNz(to,t,0.065,2.2*h*v,1300*b*tl,620,1.1); if(!dark) fNz(to,t,0.013,1.5*h*v,3600*b*tl,2700,1.3); }
+    return last;
+  }
+  /** the music's 0.7-2.5 kHz dips for a moment under a step that is heard (k 0..1) */
+  function fDuck(k){
+    const dk=bgmGain&&bgmGain._duck; if(!dk||dk.context!==ctx||!bgmCurrent) return;
+    const g=dk.gain, t=ctx.currentTime, cur=g.value, to=Math.min(cur,-7*clamp(k,0,1));
+    g.cancelScheduledValues(t); g.setValueAtTime(cur,t); g.linearRampToValueAtTime(to,t+0.02); g.setTargetAtTime(0,t+0.18,0.12);
+  }
+  function fDone(s){ fVoices++; s.onended=()=>{ fVoices=Math.max(0,fVoices-1); }; }
+  /** world position -> the node a voice feeds (and the level it is heard at): null when it is not heard */
+  function fPlace(x,y,z,r,lv){
+    if(typeof camera==='undefined') return null;
+    const L=camera.position, dx=x-L.x, dy=y-L.y, dz=z-L.z, d=Math.sqrt(dx*dx+dy*dy+dz*dz);
+    if(!(d<=r) || fVoices>=24) return null;
+    if(!fQ){ fQ=new THREE.Quaternion(); fV=new THREE.Vector3(); fHRTF=!!ctx.createPanner; }
+    fQ.copy(camera.quaternion).invert(); fV.set(dx,dy,dz).applyQuaternion(fQ);        // the camera's own frame: x right, y up, -z ahead
+    const dd=Math.max(d,0.01), back=clamp(fV.z/dd,0,1);
+    const g=FOOT_LV*lv/(1+d/6)*(1-0.22*back);                   // -10 dB at 13 m, -18 dB at 40 m
+    const out=ctx.createGain(); out.gain.value=g;
+    const lp=ctx.createBiquadFilter(); lp.type='lowpass'; lp.Q.value=0.6;
+    lp.frequency.value=clamp(15000*Math.pow(0.32,d/Math.max(r,1))*(1-0.55*back),1600,16000);   // farther and behind: darker
+    out.connect(lp);
+    let p=null;
+    if(fHRTF){ try{ p=ctx.createPanner(); p.panningModel='HRTF'; p.distanceModel='linear'; p.refDistance=1; p.maxDistance=10000; p.rolloffFactor=0;
+      const k=1/dd; if(p.positionX){ p.positionX.value=fV.x*k; p.positionY.value=fV.y*k; p.positionZ.value=fV.z*k; } else p.setPosition(fV.x*k,fV.y*k,fV.z*k); }catch(e){ p=null; } }
+    if(!p && ctx.createStereoPanner){ p=ctx.createStereoPanner(); p.pan.value=clamp(fV.x/dd,-1,1); }
+    if(p){ lp.connect(p); p.connect(master); } else lp.connect(master);
+    return {out,g,d};
+  }
   return {
     init, resume,
     get ready(){return ready;},
@@ -2669,6 +2760,24 @@ const Audio3D = (()=>{
     wind(g){ if(!ready)return; noise(0.65,0.09*g,(Math.random()-0.5)*0.4,900+g*900,500,0.6,'lowpass'); },
     land(){ if(!ready)return; tone(95,0.2,0.32,0,'sine',40); noise(0.16,0.32,0,1000,140,0.8,'lowpass'); },
     deploy(){ if(!ready)return; resume(); noise(0.9,0.3,0,3200,300,0.7,'lowpass'); tone(220,0.5,0.08,0,'triangle',440); },
+    /** a body's footfall / landing / reload click in the world (k: 0 walk, 1 run, 2 landing, 3 reload: magazine out,
+        4 reload: magazine in / bolt), m: the floor kind, r: the distance it is heard at, lv: level (an ally's are quieter) */
+    foot(x,y,z,k,m,r,lv){ if(!ready) return; resume();
+      const P=fPlace(x,y,z,r,lv==null?1:lv); if(!P) return;
+      const t=ctx.currentTime+0.005, to=P.out; let s;
+      if(k===3){ fTn(to,t,320,180,0.05,0.5,'square'); s=fNz(to,t,0.07,2.2,2200,800,2); }
+      else if(k===4){ fTn(to,t,520,260,0.05,0.55,'square'); s=fNz(to,t,0.06,2.6,3000,1000,2); }
+      else if(k===2){ fTn(to,t,95,45,0.18,0.9); fNz(to,t,0.16,1.6,900,180,0.8,'lowpass'); fNz(to,t+0.01,0.05,1.2,3000,2000,1.2); s=fFall(to,t+0.012,m,1.5,false); }
+      else s=fFall(to,t,m,k===1?1.6:1,false);
+      fDone(s);
+      if((lv==null||lv>=1) && P.g>0.016) fDuck(Math.min(1,P.g*6));
+    },
+    /** the player's own feet (k 0 walk, 1 run, 2 landing): quiet and low, so they never cover anybody else's */
+    footSelf(k,m){ if(!ready) return;
+      const o=ctx.createGain(); o.gain.value=k===2?0.11:k===1?0.06:0.055; const lp=ctx.createBiquadFilter(); lp.type='lowpass'; lp.frequency.value=1100; lp.Q.value=0.5;
+      o.connect(lp); lp.connect(master); const t=ctx.currentTime+0.005;
+      if(k===2) fTn(o,t,95,45,0.16,0.8);
+      fFall(o,t,m,k===1?1.2:1,true); },
     victory(){ if(!ready)return; resume(); const n=[523,659,784,1047,784,1047,1319]; n.forEach((f,i)=>setTimeout(()=>{ tone(f,i===6?0.9:0.2,0.17,0,'triangle'); tone(f/2,i===6?0.9:0.2,0.08,0,'square'); },i*140)); },
     spat
   };
@@ -3041,9 +3150,22 @@ function pushSolid(mat,x,y,z,w,h,d,ry){
   addCollider(x,y-h/2,z,w,h,d,ry||0);
 }
 /** box(x, groundY, z, w, h, d, material, solid?, rotY?, castShadow?) */
+/** the floor kind a box gives a footstep (PHEAR): from its material's name in MAT, else from the material itself */
+let _FK=null;
+function footKindOf(mat){
+  if(!mat) return 'c';
+  if(!_FK){ _FK=new Map();
+    const R=[[/snow/i,'s'],[/water|ocean/i,'a'],[/wood|plank|log|ply|burnt|bark|tatami|deck/i,'w'],
+             [/metal|rust|cargo|^car[A-Z]|^bus|steel|iron|grate|chest/i,'m'],[/dirt|sand|rubble|mud|gravel|soil/i,'d'],
+             [/grass|leaf|foliage|hedge|moss|turf|carpet|carpR/i,'g'],[/tile|marble/i,'t']];
+    for(const k of Object.keys(MAT)){ const m=MAT[k]; if(!m || _FK.has(m) || /Tree/.test(k)) continue; for(const [re,v] of R) if(re.test(k)){ _FK.set(m,v); break; } } }
+  let k=_FK.get(mat);
+  if(!k){ k=(mat.metalness>=0.3)?'m':'c'; _FK.set(mat,k); }
+  return k;
+}
 function box(x,y,z,w,h,d,mat,solid,rotY,cast){
   _inBox=solid!==false; pushBox(mat,x,y+h/2,z,w,h,d,rotY||0,0,0,cast); _inBox=false;
-  if(solid!==false){ const c=addCollider(x,y,z,w,h,d,rotY||0); if(isGlassMat(mat) && Math.min(w,h,d)<=0.2) c.glass=1; }
+  if(solid!==false){ const c=addCollider(x,y,z,w,h,d,rotY||0); if(isGlassMat(mat) && Math.min(w,h,d)<=0.2) c.glass=1; c.fk=footKindOf(mat); }
 }
 /* rotate a local offset into world space (Y rotation) */
 function lx_(ox,oz,rot){ return ox*Math.cos(rot)+oz*Math.sin(rot); }
@@ -20789,8 +20911,7 @@ class Bot extends Actor{
   onStep(){
     if(this.crouch>0.5) return;                       // crouch-walking is silent
     const loud = this.speed>6.6?1.45:1.0;
-    const sp=Audio3D.spat(this.pos,camera.position,camDirFlat,44);
-    if(sp.g>0.004) Audio3D.step(sp.g*(loud>1?1.25:0.85), sp.pan, loud>1);
+    PHEAR.noise(this,loud,'step');                    // the player hears it by the rule below, at the strongest CPU's ear
     notifyNoise(this,loud);
   }
   onDamaged(dmg,part,attacker){
@@ -22143,8 +22264,7 @@ class Bot extends Actor{
 
   reloadFx(){
     notifyNoise(this,0.55);
-    const sp=Audio3D.spat(this.pos,camera.position,camDirFlat,40);
-    if(sp.g>0.03){ Audio3D.reload(0,sp.pan); setTimeout(()=>Audio3D.reload(1,sp.pan), this.weapon.reload*620); }
+    PHEAR.noise(this,0.55,'reload');
   }
 
   /** which way around the obstacle in front of us is more open? */
@@ -22507,6 +22627,121 @@ function notifyGunshot(shooter){
 /* =====================================================================
    PLAYER
    ===================================================================== */
+/* =====================================================================
+   WHAT THE PLAYER HEARS (PHEAR) - by the same rule the CPUs hear by (notifyNoise / notifyGunshot above, which stay
+   exactly as they are), at the ear of the strongest CPU (LV10 神, or a stronger CPU in this match):
+     a footstep is heard within hearing x 1 m, a sprinting one (faster than 6.6 m/s) within hearing x 1.45 m, a reload
+     within hearing x 0.55 m; crouch-walking makes no sound; walls do not stop it (they do not stop the CPUs either).
+     A landing is heard like a footstep (a hard one from a high fall). A gunshot within 52 x 1.2 m.
+   Every such sound plays in 3D (Audio3D.foot). An ENEMY's sound also shows its direction around the crosshair for a
+   moment: direction only, placed with the strongest CPU's own error (never a point, never a marker on the map),
+   stronger when near, gone in about two seconds. Allies are heard (quieter) but not shown. Off in settings (音の方向表示).
+   Nothing here touches Math.random (its own generator), nor anything a CPU reads.
+   ===================================================================== */
+const PHEAR=(()=>{
+  let on=true; try{ on=localStorage.getItem('rc_snddir')!=='0'; }catch(e){}
+  let R0=0, R=0, ERR=0.55, GUN=62.4, seed=0x6d2b79f5;
+  const rnd=()=>{ seed^=seed<<13; seed^=seed>>>17; seed^=seed<<5; return (seed>>>0)/4294967296; };
+  /** the strongest ear: LV10 over every operator, or any CPU in this match that hears farther */
+  function lv10(){
+    if(R0) return R0;
+    const mod=DIFF_MOD[DIFF_MOD.length-1], t=ai_tlOfMod(mod); let m=0;
+    for(const op of OPS){ const sk=ai_tuneSkill(deriveSkill(op.s,mod),op.s,mod,t); if(sk.hearing>m) m=sk.hearing; }
+    const ai=ai_profile(1); ERR=ai.earErr; GUN=52*lerp(0.8,1.2,1);
+    R0=m||46; return R0;
+  }
+  function refresh(){ let m=lv10(); for(let i=0;i<actors.length;i++){ const a=actors[i]; if(a.skill && !a.human && !a.isPlayer && a.skill.hearing>m) m=a.skill.hearing; } R=m; }
+  function range(){ if(!R) refresh(); return R; }
+  /* ---- the floor under a body ---- */
+  const GK={'DOWNTOWN':'c','ABYSSAL LAB':'m','OLD TOWN':'c','JUNGLE RUINS':'d','CANAL POST TOWN':'d','GIANT HOUSE':'w','WOODLAND FIELD':'g',
+    'FACTORY':'c','DUSK SCHOOL':'c','ORBITAL STATION':'m','KARAKURI CASTLE':'w','CRUISE LINER':'w','POLAR OUTPOST':'s','FRONTIER JUNCTION':'d',
+    'LUCID HALLS':'t','FIRING RANGE':'c'};
+  function groundKind(){
+    if(typeof GAME!=='undefined' && GAME.mode==='br') return 'g';
+    const M=(typeof BUILT_STAGE!=='undefined' && MAPS[BUILT_STAGE])||MAPS[GAME.stage]; return (M && GK[M.name])||'c';
+  }
+  function floorAt(a){
+    const x=a.pos.x, z=a.pos.z, y=a.pos.y, L=colsAt(x,z); let best=null, by=-1e9;
+    for(let i=0;i<L.length;i++){ const c=L[i]; if(c.maxy>y+0.12 || c.maxy<y-0.3 || c.maxy<=by) continue; if(colOverlapsXZ(c,x,z,0.3)){ best=c; by=c.maxy; } }
+    if(best) return best.water?'a':(best.fk||'c');
+    return groundKind();
+  }
+  /* ---- the ring ---- */
+  const N=8, slots=[]; let host=null;
+  function ensure(){
+    if(host) return true; host=$('sndring'); if(!host) return false;
+    for(let i=0;i<N;i++){ const d=document.createElement('div'); d.className='sn'; d.innerHTML='<i></i>'; host.appendChild(d); slots.push({el:d,src:null,g:'',t0:-99,life:0,x:0,z:0,op:0,cls:''}); }
+    return true;
+  }
+  function canShow(){ return on && typeof player!=='undefined' && player.alive && !player.spectator && (GAME.phase==='live'||GAME.phase==='prep'||GAME.phase==='roundend'); }
+  /** an enemy's sound heard at distance d (within range r): show its direction for a moment */
+  function mark(src,d,r,kind,jit){
+    if(!canShow() || !ensure()) return;
+    const n=jit*ERR, px=src.pos.x+(rnd()*2-1)*n, pz=src.pos.z+(rnd()*2-1)*n;
+    const grp=kind==='gun'?'g':'f', now=GAME.time;
+    let s=null, old=null;
+    for(const q of slots){ if(q.src===src && q.g===grp){ s=q; break; } if(!s && now-q.t0>q.life && !old) old=q; }
+    if(!s) s=old; if(!s){ s=slots[0]; for(const q of slots) if(q.t0<s.t0) s=q; }
+    const cls='sn'+(kind==='gun'?' gun':kind==='reload'?' rl':kind==='land'?' land':kind==='run'?' run':'');
+    if(s.cls!==cls){ s.cls=cls; s.el.className=cls; }
+    s.src=src; s.g=grp; s.t0=now; s.life=kind==='gun'?1.6:2.2; s.x=px; s.z=pz; s.op=lerp(1,0.5,clamp(d/r,0,1));
+  }
+  /** per frame (from updateHud): turn each arc with the view, fade it out */
+  function tick(){
+    if(!host) return;
+    const show=canShow(), now=GAME.time;
+    for(const s of slots){
+      const age=now-s.t0;
+      if(!show || age>s.life || age<0){ if(s.el.style.opacity!=='0') s.el.style.opacity='0'; continue; }
+      const a=Math.atan2(s.x-player.pos.x,s.z-player.pos.z)-player.yaw;
+      s.el.style.transform='rotate('+(-a*180/Math.PI).toFixed(1)+'deg)';
+      s.el.style.opacity=(s.op*(age<0.45?1:1-(age-0.45)/(s.life-0.45))).toFixed(3);
+    }
+  }
+  let gen=0;
+  function clear(){ gen++; for(const s of slots){ s.src=null; s.t0=-99; s.el.style.opacity='0'; } R=0; }
+  /** a body made a sound (src, the loudness notifyNoise is given, 'step'|'land'|'reload'): play it, and maybe show it */
+  function noise(src,loud,kind){
+    if(typeof GAME==='undefined' || GAME.phase==='menu' || !src || src===player || src.isDemo) return;
+    const r=range()*loud, ally=src.team===player.team, x=src.pos.x, y=src.pos.y, z=src.pos.z;
+    if(Math.hypot(x-camera.position.x,y-camera.position.y,z-camera.position.z)>r+2 && src.pos.distanceTo(player.pos)>r) return;   // out of earshot: nothing to do
+    const m=kind==='reload'?'c':floorAt(src), lv=ally?0.6:1;
+    if(kind==='reload'){
+      Audio3D.foot(x,y+1.2,z,3,m,r,lv);
+      const T=(src.weapon&&src.weapon.reload||2)*620, g=gen; setTimeout(()=>{ if(g===gen && GAME.phase!=='menu' && GAME.phase!=='intro') Audio3D.foot(x,y+1.2,z,4,m,r,lv); },T);
+    } else Audio3D.foot(x,y+0.05,z,kind==='land'?2:loud>1?1:0,m,r,lv);
+    if(ally) return;
+    const d=player.pos.distanceTo(src.pos);
+    if(d<=r) mark(src,d,r,kind==='step'&&loud>1?'run':kind,d*0.10+0.8);
+  }
+  /** an enemy fired (its muzzle flash here): the direction, within the distance a CPU hears a shot at */
+  function shot(src){
+    if(typeof GAME==='undefined' || GAME.phase==='menu' || !src || src===player || src.isDemo || src.team===player.team) return;
+    range(); const d=player.pos.distanceTo(src.pos); if(d<GUN) mark(src,d,GUN,'gun',d*0.10);
+  }
+  /** a body run on another computer (every other player online; every CPU for a guest): its footsteps, landings and
+      reloads from what arrives - the stride counter of Actor.physics on the body as drawn here, the owner's flags */
+  function net(a,dt){
+    if(!a.alive || GAME.phase==='menu') return;
+    const f=a.nf|0, air=!!(f&4), rl=!!(f&1);
+    if(a._hA===undefined){ a._hA=air; a._hAT=GAME.time; a._hR=rl; a._hS=2.35*rnd(); return; }
+    if(air && !a._hA) a._hAT=GAME.time;
+    if(!air && a._hA && GAME.time-a._hAT>0.45 && a.crouch<=0.5) noise(a,1.0,'land');
+    a._hA=air;
+    if(rl && !a._hR) noise(a,0.55,'reload');
+    a._hR=rl;
+    if(!air && a.speed>1.4){ a._hS-=a.speed*dt; if(a._hS<=0){ const cr=a.crouch>0.5; a._hS=cr?4.2:2.35; if(!cr) noise(a,(f&8) && a.speed>6.55?1.45:1.0,'step'); } }   // sprinting: the owner's flag (faster than 6 m/s there) and the speed seen here
+  }
+  /** the player's own feet: quiet and low */
+  function self(a,k){ if(GAME.phase==='menu') return; Audio3D.footSelf(k,floorAt(a)); }
+  function setOn(v){ on=!!v; try{ localStorage.setItem('rc_snddir',on?'1':'0'); }catch(e){} if(!on) for(const s of slots) s.el.style.opacity='0'; }
+  return {noise,shot,net,self,tick,clear,refresh,setOn,get on(){ return on; },get range(){ return range(); },get gunRange(){ range(); return GUN; },get err(){ range(); return ERR; },floorAt,lv10};
+})();
+/* a CPU landing (Actor.physics: falling faster than 6 m/s) and a CPU's muzzle flash (its own shots, and every shot that
+   arrives from another computer): heard by the player - nothing a CPU does or knows changes */
+Bot.prototype.onLand=function(v){ if(this.crouch<=0.5) PHEAR.noise(this,v>11?1.45:1.0,'land'); };
+{ const f=Bot.prototype.muzzleFx; Bot.prototype.muzzleFx=function(){ const r=f.apply(this,arguments); PHEAR.shot(this); return r; }; }
+
 const camDirFlat = new V3(0,0,1);
 
 function makeViewModel(w){
@@ -22615,7 +22850,8 @@ class Player extends Actor{
   onStep(){
     if(this.crouch>0.5) return;
     const hard=this.speed>6.5;
-    Audio3D.step(0.5,rand(-0.15,0.15),hard);
+    rand(-0.15,0.15);                                 // (the old step's pan: the shared random sequence stays as it was)
+    PHEAR.self(this,hard?1:0);
     notifyNoise(this,hard?1.45:1.0);
   }
   onDamaged(dmg,part,attacker,dir){
@@ -22736,6 +22972,7 @@ class Player extends Actor{
     this.updateCamera(dt,wantSprint);
     this.updateViewModel(dt,wantSprint);
   }
+  onLand(v){ if(this.crouch<=0.5) PHEAR.self(this,2); }
   reloadSfx(){
     const T=this.weapon.reload*1000;
     Audio3D.reload(0,0);                                  // mag release
@@ -23882,6 +24119,7 @@ function ensureBlips(){
 }
 function updateHud(dt){
   syncCamMatrices();
+  PHEAR.tick(dt);
   ensureBlips();
   if(hitTimer>0){ hitTimer-=dt; if(hitTimer<=0){ el.hit.style.opacity='0'; el.hit.classList.remove('kill'); } }
 
@@ -24427,7 +24665,7 @@ function startRound(){
     player.initSpectate();
     player.specPitch=-0.45;
   }
-  el.dmgring.innerHTML='';
+  el.dmgring.innerHTML=''; PHEAR.clear();
   el.banner.classList.remove('win','lose'); el.bflawless.classList.remove('show'); el.bpips.innerHTML='';
   GAME.roundNote='<b>ROUND '+GAME.setRound+'</b>'+(GAME.bo3?(' — 第'+(GAME.setsA+GAME.setsB+1)+'セット（ポイント '+GAME.setsA+' — '+GAME.setsB+'）'):'');
   if(!GAME.introPending) pushNotice(GAME.roundNote,'');     // round 1 announces itself after the fly-over instead
@@ -24911,6 +25149,9 @@ wireSel('qualSel','qual',v=>parseInt(v,10),()=>{
   $('qualNote').style.display = (aaNow!==aaWant)?'block':'none';
 });
 wireSel('crouchSel','crouchBind',v=>parseInt(v,10));
+/* 音の方向表示 (PHEAR): on by default, remembered */
+document.querySelectorAll('#sndDirSel .chip').forEach(o=>o.classList.toggle('sel',(o.dataset.snd==='1')===PHEAR.on));
+wireSelRaw('sndDirSel','snd',v=>PHEAR.setOn(v==='1'));
 function bindSlider(id,valId,fmt,apply){
   const sl=$(id), lab=$(valId);
   const upd=()=>{ const v=parseFloat(sl.value); lab.textContent=fmt(v); apply(v); };
@@ -27753,6 +27994,7 @@ Bot.prototype.netTick=function(dt){
     if(this.nShot<0 || n<this.nShot) this.nShot=n;
     else if(n>this.nShot){ const k=Math.min(3,n-this.nShot); this.nShot=n; for(let i=0;i<k;i++) this.netShotFx(); }
   }
+  PHEAR.net(this,dt);
   this.updateModel(dt);
 };
 /* another computer fired: show the muzzle flash, the tracer and the impact here (no damage) */
