@@ -2,7 +2,7 @@
 
 `bgm/` フォルダの MP3 と、その出典・ライセンスです。
 ゲーム内では「設定 → BGMクレジット」に同じ内容が出ます（コードの `STAGE_BGM` 表から自動で作る）。
-取得日：2026-12-18（極地の前線基地の曲は 2026-12-19、夢見の回廊の曲は 2026-12-20）。各曲は「ループ再生用に一部を切り出し、つなぎ目を約1秒クロスフェード、音量をそろえ（基本 -16 LUFS。ゲーム内の中域カット後に揃うよう、
+取得日：2026-12-18（極地の前線基地の曲は 2026-12-19、夢見の回廊の曲と、地下鉄の終着駅・雨の夜市と港・閉園した遊園地・雲上の浮島庭園・火山の採掘場の曲は 2026-12-20）。各曲は「ループ再生用に一部を切り出し、つなぎ目を約1秒クロスフェード、音量をそろえ（基本 -16 LUFS。ゲーム内の中域カット後に揃うよう、
 巨人の家 -15、荒野の駅町 -14.7、低音が強く頭打ちが深くなる堀割の宿場町のみ -17）、44.1kHz ステレオ 128kbps の MP3 に変換」しています（＝改変あり。CC BY の「変更した旨の表示」）。
 夢見の回廊の曲だけは、これに加えて音そのものを加工しています（下の「夢見の回廊の曲の加工」）。
 
@@ -13,7 +13,7 @@
   曲のページ：`https://incompetech.com/music/royalty-free/index.html?isrc=<ISRC>`（公式カタログ pieces.json の ISRC）
 - **opengameart.org**：各曲ページのライセンス欄を取得して確認。
 
-## 使っている曲（15曲）
+## 使っている曲（20曲）
 | ステージ（MAPS の name） | ファイル | 曲名 | 作者 | ライセンス | 出典 | 使った部分（原曲の秒）| ループ長 |
 |---|---|---|---|---|---|---|---|
 | DOWNTOWN 夜の大都会 | downtown.mp3 | Voltaic | Kevin MacLeod | CC BY 4.0 | https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1600056 | 16.24–152.24 | 136.0 s |
@@ -31,6 +31,11 @@
 | POLAR OUTPOST 極地の前線基地（新） | polar_outpost.mp3 | The Complex | Kevin MacLeod | CC BY 4.0 | https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1300025 | 115.39–244.62 | 129.2 s |
 | FRONTIER JUNCTION 荒野の駅町（新） | frontier_junction.mp3 | Showdown（Battle の部分） | Eliot Corley（ChaosIsHarmony、OGA名 el-corleo） | CC BY 3.0 | https://opengameart.org/content/showdown | 2.19–60.99（Showdown - Battle.mp3）| 58.8 s |
 | LUCID HALLS 夢見の回廊（曲を変更） | dream_corridor.mp3 | Forgotten Lullaby（Loop 版。同じ曲の Music Box Loop を重ねて加工） | Mega Pixel Music Lab（megapixelmusiclab.com） | CC BY 4.0 | https://opengameart.org/content/forgotten-lullaby | 0.00–114.63（Forgotten Lullaby Loop.wav、16小節×4周）＋ Forgotten Lullaby Music Box Loop.mp3 | 117.6 s |
+| SUBWAY TERMINUS 地下鉄の終着駅（新） | subway_terminus.mp3 | Exit the Premises | Kevin MacLeod | CC BY 4.0 | https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1500029 | 8.79–123.17 | 114.4 s |
+| RAIN MARKET 雨の夜市と港（新） | rain_market.mp3 | Samurai Nights（Demo） | Majadroid | CC BY 4.0 | https://opengameart.org/content/samurai-nights | 1.73–60.01（Samurai-Nights-Demo.mp3）| 58.3 s |
+| DUSKLAND PARK 閉園した遊園地（新） | duskland_park.mp3 | Overriding Concern | Kevin MacLeod | CC BY 4.0 | https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100122 | 21.76–165.76 | 144.0 s |
+| SKY GARDENS 雲上の浮島庭園（新） | sky_gardens.mp3 | Predynastic Dawn | Bobjt | CC0 | https://opengameart.org/content/predynastic-dawn | 2.54–114.27 | 111.7 s |
+| EMBER MINE 火山の採掘場（新） | ember_mine.mp3 | Tower of Lava（第1部「Tower of Lava」0:00–7:10 の中から） | Mega Pixel Music Lab（megapixelmusiclab.com） | CC BY 4.0 | https://opengameart.org/content/tower-of-lava | 97.85–230.44（Tower of Lava.mp3）| 132.6 s |
 
 ライセンス本文：CC BY 4.0 https://creativecommons.org/licenses/by/4.0/ ／ CC BY 3.0 https://creativecommons.org/licenses/by/3.0/ ／ CC0 https://creativecommons.org/publicdomain/zero/1.0/
 
@@ -42,8 +47,17 @@
 - Forgotten Lullaby は曲ページで CC-BY 3.0／CC-BY 4.0／CC-BY-SA 3.0／CC-BY-SA 4.0 の4つから選べる形で公開されています。このゲームでは **CC BY 4.0** を選んで使っています（CC-BY-SA の条件は受けません）。
   帰属表記は曲ページの Copyright/Attribution Notice のとおり「Music by Mega Pixel Music Lab megapixelmusiclab.com」です（2026-12-20 に曲ページで確認）。
 - The Complex・Overcast も他の Kevin MacLeod の曲と同じく、公式ライセンスページのクレジット生成文（Creative Commons: By Attribution 4.0）を 2026-12-19 に再確認し、ISRC は公式カタログ（pieces.json）の値です。
+- Samurai Nights は曲ページで CC-BY 4.0／CC-BY 3.0／OGA-BY 3.0 から選べる形で公開されています。このゲームでは **CC BY 4.0** を選び、作者名 Majadroid で表記しています（曲ページに特別な帰属表記の指示はありません）。
+- Tower of Lava は CC-BY 3.0／4.0／CC-BY-SA 3.0／4.0 から選べる形です。**CC BY 4.0** を選び、Forgotten Lullaby と同じ作者表記にしています。
+- Predynastic Dawn は CC0（曲ページの Attribution Notice は「None needed; 'bobjt' if you'd like」）。表記不要ですが載せています。
+- Exit the Premises・Overriding Concern も公式ライセンスページのクレジット生成文（CC BY 4.0）と公式カタログ pieces.json の ISRC で確認しました（2026-12-20）。
 
 ### 曲の選び方（新ステージ分）
+- **地下鉄の終着駅**：深夜の地下ホームと線路の戦い。シンセと打楽器で前へ進む Exit the Premises（作者の説明の雰囲気は Driving, Intense。128 BPM）。夜の大都会（Voltaic）や廃工場（In a Heartbeat）とは別の、80〜90年代風シンセの手ざわりです。
+- **雨の夜市と港**：架空のアジアの港町なので、二胡など中国の伝統楽器で作られた戦闘曲 Samurai Nights（曲ページのタグ asian / chinese / fighting）。絡繰城（Blackmoor Ninjas、和風のオーケストラ）とは楽器も手ざわりも違います。
+- **閉園した遊園地**：夕暮れの閉園後の遊園地。作者の説明が「遊園地の録音から始まり、シンセとチューブラーベル・グロッケンが加わる」、雰囲気が Unnerving, Dark, Suspenseful の Overriding Concern。拍が一定（120 BPM）で戦闘の流れも保てます。最初の候補 Waltz of the Carnies は3拍子のつなぎ目が合わず、ループの継ぎ目に約0.2秒のずれが残ったため外しました。
+- **雲上の浮島庭園**：架空の古代文明の空の庭。作者の説明が「王朝より前の、失われた技術を持つ古代文明」をイメージした曲で、タグが epic / mysterious / harp / Fantasy の Predynastic Dawn（CC0）。
+- **火山の採掘場**：溶岩の川と精錬所。曲ページのタグが lava / fire / factory / Battle の Tower of Lava の第1部から、打楽器とシンセが続く区間を372拍ぶん切り出しました。
 - **極地の前線基地**：南極の雪原に建つ鉄の基地で、屋内戦が中心。前の「雪山の天文台」で使っていた Darkling（弦と木管のオーケストラ）から、機械的な電子音と打楽器で進む暗めの曲 The Complex（作者の説明は「Mechanistic, electronic and organic」）に替えました。鉄の基地の無機質さと、孤立した基地の不穏さに合わせています。廃工場（In a Heartbeat。硬いインダストリアル・ダンス）とは別の手ざわりです。曲の盛り上がった後半を使い、途中に一度だけ音数が減る区間（約15秒）があります。
 - **夢見の回廊**（ドリームコア）：「夢の中で、昔の存在しない記憶を見ているような、少し不気味で不思議な曲」に寄せて、前の Overcast（夢っぽいディスコ）から Forgotten Lullaby に替えました。
   曲ページのタグが nostalgia / forgotten past / lo-fi / decay / lullaby / music box で、作者の説明も「懐かしい感じがしたので、それを強める音作りをした」。
@@ -55,6 +69,7 @@
 ## 次点（取得済み・未使用。差し替え用）
 | ステージ | 次点 | 作者・ライセンス | 理由 |
 |---|---|---|---|
+| DUSKLAND PARK | Waltz of the Carnies | Kevin MacLeod, CC BY 4.0 | 3拍子で継ぎ目の拍がそろわない（約0.15〜0.22秒ずれる）|
 | DOWNTOWN | Eighties Action / Shiny Tech II | Kevin MacLeod, CC BY 4.0 | Voltaic の方が音量が安定（LRA 4.6）|
 | ABYSSAL LAB | The Way Out / The Complex | 同 | The Way Out は 40〜90秒に長い静かな区間 |
 | OLD TOWN | Hot Pursuit | 同 | |
