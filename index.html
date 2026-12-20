@@ -4751,7 +4751,7 @@ function oldtown_init(){
     sg('pW',oldtown_texPlate('PORTA SABÌA','Velmora · ann 1342',true)); sg('pE',oldtown_texPlate("PORTA D'ORSA",'Velmora · ann 1342',true));
     sg('sGr',oldtown_texPlate('STRÈDA GRANDA')); sg('sRel',oldtown_texPlate('PLASSA DAL RELÒJ')); sg('sDom',oldtown_texPlate('PLASSA DAL DÒM'));
     sg('sGat',oldtown_texPlate('VICOL DAL GAT')); sg('sScal',oldtown_texPlate('SCALA SAN ILVO')); sg('sRiva',oldtown_texPlate('RIVA DAL MOLÌN'));
-    sg('sLib',oldtown_texPlate('PLASSÈTA DI LIBRI')); sg('sRamp',oldtown_texPlate('RAMPA DAL LAVADÒR')); sg('sPont',oldtown_texPlate('PONT VÈGL','sec. XIV',true));
+    sg('sLib',oldtown_texPlate('PLASSÈTA DI LIBRI')); sg('sPos',oldtown_texPlate('PLASSÈTA DAL POS')); sg('sRamp',oldtown_texPlate('RAMPA DAL LAVADÒR')); sg('sPont',oldtown_texPlate('PONT VÈGL','sec. XIV',true));
     sg('bCafe',oldtown_texBoard('CAFÈ DAL RELÒJ','cafè · ciocolata · torte','#2a4a3a','#f0d890',true));
     sg('bBar',oldtown_texBoard('BAR LA LUNÈTA','vin · bira · aperitiv','#5a1e22','#f2dca0',true));
     sg('bForn',oldtown_texBoard('FORNARÌA BRUNÈL','pan · focàssa · dols','#e8d4a8','#5a3018',true));
@@ -5681,7 +5681,7 @@ function oldtown_side(s){
   oldtown_shop({x:X(25),z:-28,ry:0,stoop:true,w:6,d:7,st:E?'stSage':'stSky',doors:[{side:'f',at:0},{side:LR,at:0}],wins:[{side:'f',at:E?2.0:-2.0,w:1.4}],
     kind:E?oldtown_inAntiques:oldtown_inBooks,board:E?M.signs.bAnt:M.signs.bLib,boardAt:0,balc:true,backWin:false});
   oldtown_hang(E?M.signs.hAnt:M.signs.hLib,X(22.0),2.9+K.LPL,-25.6,R(-Math.PI/2));
-  oldtown_plate(M.signs.sLib,X(27.7),K.LPL+2.6,-24.47,0,1.2);
+  oldtown_plate(E?M.signs.sPos:M.signs.sLib,X(27.7),K.LPL+2.6,-24.47,0,1.2);
   oldtown_row(X(17.45),-31.5,X(31.5),-31.5,{side:E?1:-1,d:4.5,set:0.001,wAvg:4.7,hMin:6.5,hMax:8.5,seed:50+s,noShops:true,each:i=>i===1?{win:false,door:null,balc:false,lamp:undefined}:i===2?{door:E?1.4:-1.4}:{}});
   oldtown_well(X(24.3),-19.3,K.LPL); oldtown_tree(X(18.4),-27.4,7.5);
   oldtown_bench(X(27.2),-17.0,R(-Math.PI/2)); oldtown_pot(X(18.2),-29.0,true); oldtown_pot(X(20.6),-30.8,false); oldtown_pot(X(21.4),-30.9,false);
@@ -6417,7 +6417,7 @@ Object.assign(MAT,{
   ruin_leaf:   new THREE.MeshStandardMaterial({color:0x37612f, roughness:1, side:THREE.DoubleSide}),
   ruin_leaf2:  new THREE.MeshStandardMaterial({color:0x2a4c26, roughness:1, flatShading:true}),
   ruin_gold:   new THREE.MeshStandardMaterial({color:0xb08a3e, roughness:.45, metalness:.6}),
-  ruin_glyph:  new THREE.MeshStandardMaterial({color:0x58ffd8, emissive:0x22e0b0, emissiveIntensity:1.5}),
+  ruin_glyph:  new THREE.MeshStandardMaterial({color:0x3f7a66, roughness:.3, metalness:.1}),          // polished jade set into the stone
   ruin_fire:   new THREE.MeshStandardMaterial({color:0xffb050, emissive:0xff7a1a, emissiveIntensity:2.2}),
   ruin_water:  new THREE.MeshStandardMaterial({color:0x2f6f70, roughness:.12, metalness:.3}),
   ruin_foam:   new THREE.MeshStandardMaterial({color:0xdff4ee, emissive:0x5a7a74, emissiveIntensity:.6, roughness:.6}),
@@ -6492,6 +6492,7 @@ function ruin_tris(mat,v){
 }
 /** one textured quad (atlas rect r=[u0,v0,u1,v1]) facing local +z after yaw ry, pitch rx, roll rz */
 function ruin_quad(mat,x,y,z,w,h,ry,r,rx,rz){
+  { const A=RUIN_TX.atlas; if(A&&A.carve&&(mat===A.lit||mat===A.dim)&&(r===A.r.glyph1||r===A.r.glyph2||r===A.r.glyph3||r===A.r.relief||r===A.r.sun)) mat=mat===A.lit?A.carve:A.carveD; }
   let b=SIGNB.get(mat); if(!b){ b={pos:[],nrm:[],uv:[]}; SIGNB.set(mat,b); }
   _ruE.set(rx||0,ry||0,rz||0,'YXZ'); _ruQ.setFromEuler(_ruE);
   const C=[[-w/2,-h/2,r[0],r[1]],[w/2,-h/2,r[2],r[1]],[w/2,h/2,r[2],r[3]],[-w/2,h/2,r[0],r[3]]];
@@ -6575,7 +6576,7 @@ function ruin_brazier(x,z,y){
   ruin_shape(MAT.ruin_stone,RUIN_G.cyl8,x,0.98,z,0.5,0.16,0.5,0,0,0);
   ruin_shape(MAT.ruin_fire,RUIN_G.cone,x,1.28,z,0.34,0.5,0.34,0,0,0,false); ruin_shape(MAT.ruin_fire,RUIN_G.cone,x+0.12,1.2,z-0.08,0.2,0.36,0.2,0.4,0,0,false); GY=0;
 }
-/* ---- ruin textures: one atlas for the glowing glyph stones, carved reliefs and the expedition's boards,
+/* ---- ruin textures: one atlas for the carved glyph stones, carved reliefs and the expedition's boards,
    an animated strip for the waterfall, and a night sky with a big moon over the canopy ---- */
 const RUIN_TX={};
 function ruin_text(g,txt,x,y,max,size,fill,stroke,sw,weight,font){
@@ -6611,11 +6612,18 @@ function ruin_atlas(){
   if(RUIN_TX.atlas) return RUIN_TX.atlas;
   return ruin_nr(()=>{
     const W=2048, H=2048, R=ruin_rng(5150), J=JPFONT, S='"Arial Black",Arial,sans-serif';
-    const glyphPanel=(seed,rows,cols,serp)=>(g,w,h)=>{ const Q=ruin_rng(seed); ruin_stoneBg(g,w,h,Q,'#3a3d36');
-      const cs=Math.min(w/cols,h/rows)*0.9; g.shadowColor='rgba(80,255,210,0.9)'; g.shadowBlur=18;
-      for(let j=0;j<rows;j++) for(let i=0;i<cols;i++) ruin_glyphCell(g,(i+0.5)*w/cols,(j+0.5)*h/rows,cs,Q,'#7dffe0');
-      g.shadowBlur=0; if(serp){ g.strokeStyle='rgba(90,255,215,0.85)'; g.lineWidth=8; g.beginPath(); g.moveTo(10,h-14); for(let x=10;x<w;x+=40) g.quadraticCurveTo(x+20,h-30,x+40,h-14); g.stroke(); }
-      g.strokeStyle='rgba(0,0,0,0.5)'; g.lineWidth=10; g.strokeRect(5,5,w-10,h-10); };
+    /* a panel of the script cut shallow into the stone: each glyph is drawn three times from the same draws -
+       the lit lower lip of the cut, the groove itself, and its floor set a little down and right so the upper
+       edge stays in shadow - then moss and grime creep back into the grooves. Nothing glows. */
+    const glyphPanel=(seed,rows,cols,serp)=>(g,w,h)=>{ const Q=ruin_rng(seed); ruin_stoneBg(g,w,h,Q,'#a8a48e');
+      const cs=Math.min(w/cols,h/rows)*0.9, cut=(dx,dy,col)=>{ const P=ruin_rng(seed*7+3);
+        for(let j=0;j<rows;j++) for(let i=0;i<cols;i++) ruin_glyphCell(g,(i+0.5)*w/cols+dx,(j+0.5)*h/rows+dy,cs,P,col);
+        if(serp){ g.strokeStyle=col; g.lineWidth=8; g.lineCap='round'; g.beginPath(); g.moveTo(10+dx,h-14+dy); for(let x=10;x<w;x+=40) g.quadraticCurveTo(x+20+dx,h-30+dy,x+40+dx,h-14+dy); g.stroke(); } };
+      cut(2.5,3,'rgba(238,232,204,0.6)'); cut(0,0,'rgba(34,34,24,0.85)'); cut(1.3,1.7,'rgba(112,110,90,0.95)');
+      for(let i=0;i<10;i++){ const x=Q()*w, y=Q()<0.6?h-Q()*h*0.35:Q()*h, r=10+Q()*36, gr=g.createRadialGradient(x,y,0,x,y,r);
+        gr.addColorStop(0,'rgba(62,98,36,0.6)'); gr.addColorStop(1,'rgba(62,98,36,0)'); g.fillStyle=gr; g.fillRect(x-r,y-r,2*r,2*r); }
+      for(let i=0;i<40;i++){ g.fillStyle=Q()<0.5?'rgba(190,196,160,0.18)':'rgba(20,22,14,0.18)'; g.beginPath(); g.arc(Q()*w,Q()*h,1+Q()*3,0,TAU); g.fill(); }
+      g.strokeStyle='rgba(0,0,0,0.32)'; g.lineWidth=10; g.strokeRect(5,5,w-10,h-10); };
     const sign=(txt,sub,arrow,col)=>(g,w,h)=>{ g.fillStyle='#d9cfa8'; g.fillRect(0,0,w,h); g.fillStyle=col; g.fillRect(0,0,w,18); g.fillRect(0,h-18,w,18);
       const ax=arrow<0?60:w-60; if(arrow){ g.fillStyle=col; g.beginPath(); g.moveTo(ax+arrow*44,h/2); g.lineTo(ax-arrow*30,h/2-44); g.lineTo(ax-arrow*30,h/2+44); g.closePath(); g.fill(); }
       ruin_text(g,txt,w/2-arrow*30,h*0.42,w-150,84,'#2a2420',null,0,'900',J); ruin_text(g,sub,w/2-arrow*30,h*0.78,w-170,30,'#4a4034',null,0,'900',S);
@@ -6658,7 +6666,9 @@ function ruin_atlas(){
       r[key]=[(x+1)/W,1-(y+h-1)/H,(x+w-1)/W,1-(y+1)/H]; x+=w+8; rowH=Math.max(rowH,h);
     }
     const t=new THREE.CanvasTexture(cvs); if(t.encoding!==undefined) t.encoding=THREE.sRGBEncoding; t.anisotropy=4;
-    return RUIN_TX.atlas={lit:new THREE.MeshBasicMaterial({map:t}), dim:new THREE.MeshBasicMaterial({map:t,color:0x9a9688}), r};
+    // carve / carveD: the cut stones (glyphs, reliefs, the sun disc) take the light of the scene like the stone round them
+    return RUIN_TX.atlas={lit:new THREE.MeshBasicMaterial({map:t}), dim:new THREE.MeshBasicMaterial({map:t,color:0x9a9688}), r,
+      carve:new THREE.MeshStandardMaterial({map:t,roughness:1}), carveD:new THREE.MeshStandardMaterial({map:t,color:0xc4beae,roughness:1})};
   });
 }
 /** the waterfall sheet: falling white streaks over teal, six frames */
@@ -6683,7 +6693,7 @@ function ruin_skyMat(){
     return RUIN_TX.sky=new THREE.MeshBasicMaterial({map:t, side:THREE.BackSide, fog:false, depthWrite:false, toneMapped:false}); });
 }
 /** a block of ruined masonry that walls the lanes apart: a solid core (collider to h), coursed faces with
-    a slight batter, carved panels and glowing glyph stones, roots hanging down, broken capstones and jungle on
+    a slight batter, carved panels and glyph stones, roots hanging down, broken capstones and jungle on
     top. faces: which sides get carvings ('n','s','w','e'); the core is exactly the collider. */
 function ruin_mass(x0,z0,x1,z1,h,seed,faces,y0){
   y0=y0||0; const R=ruin_rng(seed), A=ruin_atlas(), cx=(x0+x1)/2, cz=(z0+z1)/2, w=x1-x0, d=z1-z0, H=h-y0;
@@ -6797,7 +6807,7 @@ function ruin_temple(){
   box(0,0,-30.95,2.4,0.5,1.6,MAT.ruin_stoneDk,true,0); box(0,0.5,-30.95,1.6,0.45,1.0,MAT.ruin_red,true,0);
   ruin_shape(MAT.ruin_gold,RUIN_G.sph,0,1.15,-30.95,0.26,0.2,0.26,0,0,0,false);
   pushBox(MAT.ruin_glyph,0,0.012,-30.95,3.6,0.012,0.06,0,0,0,false); pushBox(MAT.ruin_glyph,0,0.012,-30.95,0.06,0.012,3.4,0,0,0,false);
-  { const L=new THREE.PointLight(0x40ffd0,0.55,14,2); L.position.set(0,2.6,-30.95); world.add(L); }
+  { const L=new THREE.PointLight(0xffa860,0.55,14,2); L.position.set(0,2.6,-30.95); world.add(L); }   // the altar lamp
   // the trench mouths at the east and west ends: lintel blocks where the roof begins
   for(const sx of [-1,1]){ pushBox(MAT.ruin_stoneDk,sx*7.05,3.2,(T.hall[0]+T.hall[1])/2,0.3,0.4,4.4,0,0,0,false); ruin_torch(sx*7.2,2.2,T.hall[0]-0.0,0); ruin_torch(sx*7.2,2.2,T.hall[1],Math.PI); }
   // the summit shrine: back wall and two short wings (cover up top), the sun disc, a serpent-head capstone
@@ -6864,7 +6874,7 @@ function ruin_head(cx,cz,yaw){
   B(MAT.ruin_stoneDk,0,0.45,1.3,2.7,0.8,1.0);                       // chin
   for(const sx of [-1,1]){
     B(MAT.ruin_stoneDk,sx*0.98,3.05,1.84,0.95,0.42,0.12);                                   // eye sockets
-    B(MAT.ruin_glyph,sx*0.98,3.05,1.9,0.66,0.2,0.04);                                       // the eyes still glow
+    B(MAT.ruin_glyph,sx*0.98,3.05,1.9,0.66,0.2,0.04);                                       // inlaid jade eyes
     B(MAT.ruin_carve,sx*2.12,2.5,0.1,0.55,1.9,1.1); part(MAT.ruin_gold,RUIN_G.cyl8,sx*2.42,2.3,0.1,0.46,0.18,0.46,0,0,Math.PI/2);   // ears, spools
     B(MAT.ruin_stoneDk,sx*1.62,1.15,1.05,0.4,1.6,1.4,0,0,-sx*0.12);                          // jowls
     for(let k=0;k<3;k++) B(MAT.ruin_red,sx*(1.6+k*0.18),4.2-k*0.55,-0.4,0.35,0.6,2.2,0,0,sx*0.25);   // headdress lappets
@@ -7404,7 +7414,7 @@ const EDO_NOREN={
   ogi:['おうぎ','#2a4a5a','葵'], kami:['かみ','#3a3a3a','雪']
 };
 // vertical strips: text stacked top to bottom
-const EDO_TATE={ kidoN:'北町木戸', kidoM:'中町木戸', kidoK:'河岸木戸', gateW:'西大木戸', gateE:'東大木戸', soba:'二八そば', dango:'名物だんご', yado:'御宿', sake:'御酒', kome:'米', tea:'御休処', kusuri:'御薬', bonfire:'火の用心', jinja:'奉納', funa:'船宿' };
+const EDO_TATE={ kidoN:'北町木戸', kidoM:'中町木戸', kidoK:'河岸木戸', gateW:'西大木戸', gateE:'東大木戸', soba:'二八そば', dango:'名物だんご', yado:'御宿', sake:'御酒', kome:'米', tea:'御休処', kusuri:'御薬', bonfire:'火の用心', jinja:'奉納', funa:'船宿', gofuku:'呉服' };
 const EDO_ATLAS=(()=>{ const A={b:{},n:{},t:{}};
   // boards and vertical strips share one canvas: 4 x 13 board cells of 512x152, then 16 strips of 128x640 below
   const c1=document.createElement('canvas'); c1.width=2048; c1.height=2048; const g=c1.getContext('2d'); g.textAlign='center'; g.textBaseline='middle';
@@ -8113,7 +8123,7 @@ function mapFrontline(){
       edo_fitInn(F,I); edo_chochin(F,-3.0,3.0,-0.62,1.1,false); edo_chochin(F,3.0,3.0,-0.62,1.1,false); edo_tate(F,'yado',-1.1,1.45,-0.06,Math.PI,0.26,false); }
     edo_closed(edo_F(23,-4,Math.PI,s),6,16,{back:true,key:E?'ogi':'koma',E:5.3});
     { const F=edo_F(30,-4,Math.PI,s), I=edo_house(F,8,16,{doma:1,court:[7.5,10.5],front:'shop',key:E?'kusuri':'gofuku',wall:E?MAT.edo_plaster:MAT.edo_earthW,mat1:MAT.edo_tatami,E:5.0});
-      edo_fitCloth(F,I,E); edo_tate(F,E?'kusuri':'yado',1.1,1.45,-0.06,Math.PI,0.26,false); }
+      edo_fitCloth(F,I,E); edo_tate(F,E?'kusuri':'gofuku',1.1,1.45,-0.06,Math.PI,0.26,false); }
     { const F=edo_F(37.5,-4,Math.PI,s); edo_closed(F,7,16,{back:true,side:-1,key:E?'shoyu':'sake',E:5.6}); if(!E){ edo_sugidama(F,1.8,3.0,-0.9); edo_tate(F,'sake',-2.6,1.45,-0.2,Math.PI,0.26,false); }
       for(let i=0;i<2;i++) edo_taru(F,-2.6+i*0.72,-0.6,0,0.85,true); }
     // --- block south of the main street (fronts at z=4 face north, backs on the canal street at z=13)
@@ -9756,6 +9766,9 @@ function wood_mapMat(){ return signMat('wood:map',c=>{ c.width=512; c.height=352
   g.fillStyle='#1a1a1a'; g.font='900 26px '+JPFONT; g.textAlign='left'; g.fillText('FIELD MAP',14,34); g.font='700 16px '+JPFONT; g.fillText('グリーンホロウ・サバゲーフィールド',160,32);
   g.fillStyle='#c01818'; g.font='900 18px '+JPFONT; g.fillText('現在地',X(-58)-12,Z(-12)); g.beginPath(); g.arc(X(-60),Z(-9),6,0,TAU); g.fill();
   g.strokeStyle='#1a1a1a'; g.lineWidth=3; g.strokeRect(6,6,500,340); },{dim:0xe0dccf}); }
+/** the N on the wind vane's north arm */
+function wood_vaneN(){ return signMat('wood:vaneN',c=>{ c.width=64; c.height=64; const g=c.getContext('2d'); g.fillStyle='#2a2c2d'; g.fillRect(0,0,64,64);
+  g.fillStyle='#e8e4d8'; g.font='900 50px Arial,sans-serif'; g.textAlign='center'; g.textBaseline='middle'; g.fillText('N',32,35); }); }
 function wood_rings(){ return signMat('wood:rings',c=>{ c.width=512; c.height=128; const g=c.getContext('2d');
   g.fillStyle='#3a2a1c'; g.fillRect(0,0,512,128);
   for(let r=0;r<4;r++) for(let i=0;i<18;i++){ const x=14+i*28.5+(r%2)*13, y=16+r*31, rad=12+((i*7+r*3)%5);
@@ -9764,6 +9777,13 @@ function wood_rings(){ return signMat('wood:rings',c=>{ c.width=512; c.height=12
 
 /** the old forestry lookout station: log walls, 2 m doors on two sides, a 3.2 m ceiling, a porch, the radio
     room inside (desk, map, lockers, bunk, stove, table), an antenna mast, solar panel, woodpile, outhouse */
+/** a carved name board for a mountain hut: plain cedar, the name cut in and darkened, read top to bottom */
+function wood_plaque(txt){ return signMat('wood:plaque:'+txt,c=>{ const n=[...txt].length; c.width=96; c.height=96*n+48; const g=c.getContext('2d');
+  g.fillStyle='#b48a5a'; g.fillRect(0,0,c.width,c.height);
+  for(let i=0;i<14;i++){ g.fillStyle='rgba(90,56,26,'+(0.08+(i%4)*0.04)+')'; g.fillRect(8+i*6+(i%3),0,2+(i%2),c.height); }
+  g.textAlign='center'; g.textBaseline='middle'; g.font='700 72px '+JPFONT;
+  [...txt].forEach((ch,i)=>{ const y=24+48+i*96; g.fillStyle='rgba(240,220,180,0.55)'; g.fillText(ch,50,y+3); g.fillStyle='#2e1e10'; g.fillText(ch,48,y); });
+  g.strokeStyle='rgba(40,26,12,0.6)'; g.lineWidth=6; g.strokeRect(3,3,c.width-6,c.height-6); },{dim:0xd8d0c4}); }
 function wood_station(cx,cz,rot){
   const w=8.4, d=6.0, h=3.2, t=0.28, hw=w/2, hd=d/2, wm=MAT.log, tr=MAT.woodDark;
   GY=terrainH(cx,cz); const F=lframe(cx,cz,rot);
@@ -9787,8 +9807,16 @@ function wood_station(cx,cz,rot){
   F.vis(-0.4,2.62,hd+0.95,w*0.86,0.09,1.9,MAT.roofSlate,0,0.18,0);
   F.vis(1.9,0.62,hd+0.45,1.3,0.07,0.38,MAT.wood); F.vis(1.9,0.4,hd+0.45,0.08,0.4,0.3,tr);
   // the station's name on a post by the steps, warning signs
-  pushSign(bladeMat('第三監視所','#efe6cc','#1a1a1a','#3a2a1a'),F.X(-3.2,hd+2.3),2.3,F.Z(-3.2,hd+2.3),0.46,2.4,0.06,rot,[4,5]);
+  // the station's name on a carved board by the door; the post by the steps carries a wind vane (its north arm
+  // marked) and a cup anemometer
+  pushSign(wood_plaque(cx<0?'第三監視所':'第四監視所'),F.X(0.3,hd+0.165),1.55,F.Z(0.3,hd+0.165),0.3,1.35,0.04,rot,[4]);
   F.box(-3.2,0,hd+2.3-0.12,0.16,3.7,0.16,tr,true);
+  { const wx=F.X(-3.2,hd+2.18), wz=F.Z(-3.2,hd+2.18), vr=0.7+rot*0.3;
+    pushBox(MAT.dark,wx,4.0,wz,0.03,0.6,0.03,0); pushBox(MAT.dark,wx,3.82,wz,0.9,0.03,0.03,0); pushBox(MAT.dark,wx,3.82,wz,0.03,0.03,0.9,0);
+    pushSign(wood_vaneN(),wx,3.82,wz-0.5,0.14,0.14,0.01,0,[4,5]);
+    pushBox(MAT.dark,wx,4.12,wz,0.025,0.025,0.8,vr); pushBox(MAT.dark,wx-Math.sin(vr)*0.36,4.15,wz-Math.cos(vr)*0.36,0.015,0.16,0.22,vr); pushBox(MAT.dark,wx+Math.sin(vr)*0.4,4.12,wz+Math.cos(vr)*0.4,0.06,0.06,0.06,vr+0.785);
+    pushBox(MAT.dark,wx,4.42,wz,0.05,0.06,0.05,0);
+    for(let i=0;i<3;i++){ const a=i*2.094+0.4; pushBox(MAT.dark,wx+Math.cos(a)*0.13,4.42,wz+Math.sin(a)*0.13,0.26,0.015,0.015,-a); pushShape(MAT.metal,G_CONE,wx+Math.cos(a)*0.27,4.42,wz+Math.sin(a)*0.27,0.05,0.08,0.05,-a,Math.PI/2,false); } }
   pushSign(wood_board('bear',256,256,'#f2c218',[['クマ',64,'#111'],['出没注意',50,'#111'],['BEAR AREA',26,'#111']],'#111'),F.X(hw+0.17,-1.6),1.8,F.Z(hw+0.17,-1.6),0.9,0.9,0.03,rot+Math.PI/2,[4]);
   // inside: radio desk, map, lockers, bunk, stove, table, rack
   F.box(-2.3,0,-hd+0.6,2.6,0.8,0.9,MAT.wood,true);
@@ -13976,13 +14004,18 @@ function dt_mapB(HB,PV,M){
           dt_box([MAT.cloth1,MAT.vendR,MAT.dt_gold][k],mx,1.25,mz,0.46,0.8,0.26,0,false); addCollider(mx,0,mz,0.46,2.1,0.34,0); dt_box(MAT.dt_lamp,mx,3.9,mz,0.3,0.06,0.3,0,false); } }
       // inside: cosmetics counters (waist high), pillars, the information desk, benches, the lift doors
       for(const [a,v] of [[11,0.5],[17,0.5],[8,0.75],[20,0.75]]){ const cx=ax(a), cz=z0+(z1-z0)*(s>0?v:1-v);
-        box(cx,0,cz,2.6,1.0,1.1,MAT.dt_white,true,0); dt_box(MAT.dt_gold,cx,1.02,cz,2.66,0.04,1.16,0,false); dt_box(MAT.dt_twin,cx,0.75,cz,2.5,0.3,1.0,0,false); }
+        box(cx,0,cz,2.6,1.0,1.1,MAT.dt_white,true,0); dt_box(MAT.dt_gold,cx,1.02,cz,2.66,0.04,1.16,0,false); dt_box(MAT.dt_twin,cx,0.75,cz,2.5,0.3,1.0,0,false);
+        // the goods: a stepped tester stand of bottles with gold caps, a tilted mirror at each end
+        dt_box(MAT.dt_white,cx,1.09,cz,1.7,0.1,0.36,0,false); dt_box(MAT.dt_white,cx,1.17,cz,1.7,0.06,0.14,0,false);
+        for(let i=0;i<10;i++){ const bx=cx-0.72+i*0.16, bm=[MAT.vendR,MAT.dt_white,MAT.cloth1,MAT.dark][(i+(a|0))%4];
+          for(const [bz,by] of [[-0.12,1.14],[0.12,1.14],[0,1.2]]){ dt_box(bm,bx,by+0.065,cz+bz,0.07,0.13,0.07,0,false); dt_box(MAT.dt_gold,bx,by+0.15,cz+bz,0.04,0.04,0.04,0,false); } }
+        for(const e of [-1,1]){ dt_box(MAT.dark,cx+e*1.06,1.08,cz,0.16,0.04,0.16,0,false); dt_box(MAT.dt_gold,cx+e*1.06,1.27,cz,0.36,0.44,0.03,0,false); dt_box(MAT.dt_guard,cx+e*1.06,1.27,cz,0.3,0.38,0.045,0,false); } }
       for(const a of [6,22]) box(ax(a),0,(z0+z1)/2+s*1.5,0.8,H,0.8,MAT.dt_tile,true,0);
       box(ax(14),0,(z0+z1)/2+s*3.4,4.0,1.05,1.2,MAT.dt_gold,true,0);
       pushSign(dt_board('ご案内','INFORMATION','#1a1a1a','#e8c870',512,128),ax(14),2.1,(z0+z1)/2+s*3.4,1.6,0.4,1.0,0,[4,5]); dt_box(MAT.metal,ax(14),1.6,(z0+z1)/2+s*3.4,0.06,0.9,0.06,0,false);
       for(const a of [3,25]) box(ax(a),0,back+fN*1.4,3,0.45,0.7,MAT.wood,true,0);
       for(const a of [10,13.5]){ dt_box(MAT.metal,ax(a),1.25,back+fN*0.2,1.6,2.5,0.04,0,false); dt_box(MAT.dt_gold,ax(a),2.65,back+fN*0.2,1.7,0.25,0.05,0,false); }
-      pushSign(dt_board('フロアガイド','B1 食品 / 1F 化粧品 / 2F 婦人服 / 3F 紳士服 / 4F 催事場','#f4f0e6','#3a2a10',1024,192),ax(18.5),2.0,back+fN*0.2,2.6,0.5,0.02,s>0?PI:0,[4]);
+      pushSign(dt_board('フロアガイド',s>0?'B1 食品 / 1F 化粧品 / 2F 婦人服 / 3F 紳士服 / 4F 催事場':'B1 フードコート / 1F コスメ・雑貨 / 2F ファッション / 3F シネマ','#f4f0e6','#3a2a10',1024,192),ax(18.5),2.0,back+fN*0.2,2.6,0.5,0.02,s>0?PI:0,[4]);
       // the entrance: gold canopy, the name in gold on the fascia, flags
       const ex=ax(14); dt_box(MAT.dt_gold,ex,3.35,front+fN*1.0,4.6,0.12,2.0,0,false); dt_box(MAT.dt_lamp,ex,3.28,front+fN*1.0,4.2,0.04,1.6,0,false);
       pushSign(dt_board(N.dept[0],N.dept[1],'#16130e','#e8c870',1600,152),(x0+x1)/2,3.82,front+fN*0.21,8.0,0.76,0.01,s>0?PI:0,[4]); dt_box(MAT.dark,(x0+x1)/2,3.82,front+fN*0.19,8.3,0.9,0.03,s>0?PI:0,false);
@@ -16175,6 +16208,66 @@ function nx_wild(key,W,H,o){
       for(let i=0;i<Math.round(14*age);i++){ g.fillStyle='rgba(60,40,20,0.09)'; g.fillRect(rnd()*W,0,2+rnd()*5,H*(0.3+rnd()*0.7)); } }
   },{dim:o.dim||0xe6dfd2});
 }
+/* ---- what each frontier building is for, told by its front and by what you see through the door.
+   All of it is drawn only: leaves, shutters and plaques lie flat on a wall, small goods sit on boxes that are
+   already solid, and some boxes that already exist get a new material. No collider is added or moved. ---- */
+const NX_ASHLAR=edo_cv(256,256,3109,(g,W,H,R)=>{ g.fillStyle=nx_g(105); g.fillRect(0,0,W,H);
+  for(let r=0;r<4;r++) for(let c=-1;c<3;c++){ const x=c*128+(r%2?64:0), y=r*64, v=188+R()*52;
+    for(const o of [0,W]){ g.fillStyle=nx_g(v); g.fillRect(x+o+3,y+3,122,58); g.fillStyle=nx_g(255,0.16); g.fillRect(x+o+3,y+3,122,4); g.fillStyle=nx_g(40,0.2); g.fillRect(x+o+3,y+57,122,4); g.fillRect(x+o+121,y+3,4,58);
+      for(let i=0;i<36;i++){ g.fillStyle=nx_g(R()<0.5?255:60,0.09); g.fillRect(x+o+4+R()*116,y+4+R()*52,2,2); } } } });
+Object.assign(MAT,{
+  nx_stoneA: nx_tm(NX_ASHLAR,2.6,0xd9c8a4,{roughness:.95}),     // dressed sandstone: the bank
+  nx_stoneD: nx_tm(NX_ASHLAR,1.3,0x857862,{roughness:1}),       // its darker plinth
+  nx_rugR:   new THREE.MeshStandardMaterial({color:0x6a2824, roughness:1}),
+  nx_leather:new THREE.MeshStandardMaterial({color:0x5c331c, roughness:.8}),
+  nx_sootK:  new THREE.MeshStandardMaterial({color:0x2c2824, roughness:1}),
+  nx_ore:    new THREE.MeshStandardMaterial({color:0x7a6a52, roughness:1, flatShading:true}),
+  nx_strong: new THREE.MeshStandardMaterial({color:0x2f4a34, roughness:.7, metalness:.2})
+});
+/** a door leaf or shutter folded back flat on a wall that runs along local x; z = the leaf's centre, nz = the way the wall faces */
+function nx_leaf(F,x,y0,z,w,h,nz,mat,trim){ const t=trim||MAT.woodDark, zz=z+nz*0.024, a=Math.atan2(w*0.85,h*0.36), L=Math.hypot(w*0.85,h*0.36);
+  F.vis(x,y0+h/2,z,w,h,0.035,mat);
+  for(const k of [0.1,0.5,0.9]) F.vis(x,y0+h*k,zz,w*0.94,0.08,0.012,t);
+  for(const k of [0.3,0.7]) F.vis(x,y0+h*k,zz,0.07,L,0.012,t,0,0,a); }
+/** a horseshoe nailed to a wall along local x, the open end up (for luck) */
+function nx_shoe(F,x,y,z,s,mat){ mat=mat||MAT.nx_ironK; for(const sx of [-1,1]) F.vis(x+sx*0.07*s,y,z,0.035*s,0.17*s,0.025,mat,0,0,-sx*0.12); F.vis(x,y-0.085*s,z,0.15*s,0.035*s,0.025,mat); }
+/** a ring of short bars in the plane of a wall along local x: a wheel's rim, an iron tyre */
+function nx_ring(F,x,y,z,r,th,mat,n){ n=n||14; const L=2*Math.PI*r/n*1.1;
+  for(let i=0;i<n;i++){ const a=i/n*2*Math.PI; F.vis(x+Math.cos(a)*r,y+Math.sin(a)*r,z,L,th,0.035,mat,0,0,a+Math.PI/2); } }
+/** a wagon wheel hung on a wall along local x: rim, iron tyre, spokes, hub */
+function nx_wheel(F,x,y,z,r){ const M=MAT; nx_ring(F,x,y,z,r,0.07,M.woodDark,16); nx_ring(F,x,y,z+0.005,r+0.035,0.03,M.nx_ironK,16);
+  for(let i=0;i<6;i++) F.vis(x,y,z,0.04,r*1.9,0.025,M.woodDark,0,0,i/6*Math.PI); F.vis(x,y,z,0.16,0.16,0.06,M.woodDark); }
+/** a portrait studio's painted backcloth: a column, a balustrade, a swag of drapery, soft trees, a pale sky */
+function nx_backdrop(){ return signMat('wild:backdrop',c=>{ c.width=512; c.height=384; const g=c.getContext('2d');
+  const gr=g.createLinearGradient(0,0,0,384); gr.addColorStop(0,'#8c979c'); gr.addColorStop(0.6,'#c6c0aa'); gr.addColorStop(1,'#77705e'); g.fillStyle=gr; g.fillRect(0,0,512,384);
+  g.fillStyle='rgba(70,80,66,0.35)'; for(let i=0;i<6;i++){ g.beginPath(); g.ellipse(150+i*28,190-i*6,44,30,0,0,TAU); g.fill(); }
+  g.fillStyle='rgba(238,232,216,0.6)'; g.fillRect(330,64,56,270); g.fillRect(316,52,84,16); g.fillRect(316,328,84,22);
+  g.fillStyle='rgba(90,80,60,0.25)'; for(let i=0;i<8;i++) g.fillRect(340+i*6,72,2,252);
+  g.fillStyle='rgba(234,226,208,0.55)'; g.fillRect(0,262,300,14); for(let x=12;x<296;x+=26){ g.beginPath(); g.ellipse(x+6,300,7,24,0,0,TAU); g.fill(); } g.fillRect(0,326,300,12);
+  g.fillStyle='rgba(112,40,40,0.8)'; g.beginPath(); g.moveTo(0,0); g.lineTo(130,0); g.quadraticCurveTo(96,120,44,176); g.quadraticCurveTo(22,250,0,300); g.closePath(); g.fill();
+  g.strokeStyle='rgba(40,30,20,0.45)'; g.lineWidth=10; g.strokeRect(5,5,502,374); },{dim:0xd6d0c2}); }
+/** sepia portraits in oval mounts: the studio's own work, in the street case and on the wall inside */
+function nx_portraits(){ return signMat('wild:portraits',c=>{ c.width=512; c.height=192; const g=c.getContext('2d'); g.fillStyle='#3a2a1c'; g.fillRect(0,0,512,192);
+  for(let i=0;i<3;i++){ const x=20+i*164; g.fillStyle='#e8dcc0'; g.fillRect(x,14,144,164); g.fillStyle='#b89a6a'; g.beginPath(); g.ellipse(x+72,96,52,68,0,0,TAU); g.fill();
+    g.fillStyle='#4a3a28'; g.beginPath(); g.ellipse(x+72,80,17,21,0,0,TAU); g.fill(); g.beginPath(); g.ellipse(x+72,150,42,40,0,Math.PI,0); g.fill(); if(i===1){ g.fillRect(x+46,56,52,8); g.fillRect(x+55,38,34,20); } if(i===2){ g.beginPath(); g.ellipse(x+72,70,24,14,0,Math.PI,0); g.fill(); } } },{dim:0xd6d0c2}); }
+/** a tin star on a dark board by the lawman's door */
+function nx_star(){ return signMat('wild:star',c=>{ c.width=128; c.height=128; const g=c.getContext('2d'); g.fillStyle='#4a3420'; g.fillRect(0,0,128,128);
+  g.fillStyle='#c9b25a'; g.beginPath(); for(let i=0;i<10;i++){ const a=-Math.PI/2+i*Math.PI/5, r=i%2?22:54; g.lineTo(64+Math.cos(a)*r,64+Math.sin(a)*r); } g.closePath(); g.fill();
+  g.fillStyle='#efe0a0'; for(let i=0;i<5;i++){ const a=-Math.PI/2+i*2*Math.PI/5; g.beginPath(); g.arc(64+Math.cos(a)*54,64+Math.sin(a)*54,6,0,TAU); g.fill(); }
+  g.fillStyle='#8a7440'; g.beginPath(); g.arc(64,64,12,0,TAU); g.fill(); g.strokeStyle='#2a1e12'; g.lineWidth=6; g.strokeRect(3,3,122,122); },{dim:0xe6dfd2}); }
+/** the stage office's chalk timetable */
+function nx_timetable(E){ return signMat('wild:tt'+(E?1:0),c=>{ c.width=384; c.height=224; const g=c.getContext('2d'); g.fillStyle='#5a3e24'; g.fillRect(0,0,384,224); g.fillStyle='#22282a'; g.fillRect(12,12,360,200);
+  g.fillStyle='rgba(235,235,225,0.9)'; g.textBaseline='middle'; g.font='700 26px Georgia,"DejaVu Serif",serif'; g.textAlign='center'; g.fillText('DEPARTURES',192,36);
+  g.fillRect(40,54,304,2); g.font='italic 700 20px Georgia,"DejaVu Serif",serif'; g.textAlign='left';
+  const L=E?[['FORT HALE','6:30 AM'],['MESA WELLS','11:00 AM'],['RED SAND','4:15 PM']]:[['SILVER CREEK','7:00 AM'],['DRY FORK','12:30 PM'],['FORT HALE','5:00 PM']];
+  L.forEach(([a,b],i)=>{ g.fillText(a,40,86+i*38); g.textAlign='right'; g.fillText(b,344,86+i*38); g.textAlign='left'; });
+  g.fillStyle='rgba(235,235,225,0.12)'; for(let i=0;i<30;i++) g.fillRect(20+((i*97)%340),20+((i*53)%180),30,3); },{dim:0xe6dfd2}); }
+/** pigeonholes: room keys and letters (the hotel's desk, the stage line's mail) */
+function nx_holes(){ return signMat('wild:holes',c=>{ c.width=384; c.height=256; const g=c.getContext('2d'); g.fillStyle='#4a3018'; g.fillRect(0,0,384,256);
+  for(let r=0;r<4;r++) for(let i=0;i<6;i++){ const x=10+i*62, y=10+r*60; g.fillStyle='#24160a'; g.fillRect(x,y,54,52); g.fillStyle='#6a4626'; g.fillRect(x,y+48,54,4);
+    const k=(r*7+i*3)%5; if(k<3){ g.fillStyle=k?'#e8dcc0':'#d8c8a0'; g.fillRect(x+8,y+24-k*3,38,24+k*3); g.fillStyle='rgba(90,70,40,0.5)'; g.fillRect(x+12,y+30,22,2); }
+    else if(k===3){ g.fillStyle='#c9a243'; g.fillRect(x+25,y+8,4,26); g.beginPath(); g.arc(x+27,y+38,6,0,TAU); g.fill(); } }
+  g.strokeStyle='#2a1a0c'; g.lineWidth=8; g.strokeRect(4,4,376,248); },{dim:0xe0d8cc}); }
 function mapFrontier(){
   MAP.minx=-55.8001; MAP.maxx=55.8001; MAP.minz=-34.2001; MAP.maxz=34.2001;  // a hair past the grid, so the nav grid is symmetric
   RNG=mulberry(40427);
@@ -16220,6 +16313,15 @@ function mapFrontier(){
     for(const z of [-3,3]){ F.vis(-49.7,4.3,z,0.03,0.6,0.03,M.nx_ironK); F.vis(-49.7,3.86,z,0.22,0.3,0.22,M.nx_lampW); }
     F.vis(-44.98,3.6,0,0.04,1.6,1.8,M.nx_woodW); F.vis(-44.96,3.6,0,0.04,0.1,1.9,wt);
     nx_sign(F,nx_wild('liv'+s,640,160,{bg:'#e9dcbc',rows:[[E?'MESA LIVERY':'LIVERY STABLE',66,'#6a1e14','s'],[E?'HORSES BOARDED · FOR HIRE':'FEED · SALE · HORSES FOR HIRE',26,'#2a2016','r']]}),-44.98,2.3,0,3.6,0.9,Math.PI/2);
+    // its big doors stand open, folded back flat on the gable walls; a hay door and a hoist beam up in each gable;
+    // saddles over two stall boards, horse collars and a bridle on pegs along the back wall
+    for(const zs of [-1,1]){ const z=zs*7.218;
+      for(const x of [-52.13,-47.27]) nx_leaf(F,x,0,z,1.5,3.0,zs,M.nx_woodW);
+      nx_leaf(F,-49.7,3.5,z,1.1,0.85,zs,M.nx_woodW);
+      F.vis(-49.7,4.95,z+zs*0.4,0.14,0.14,0.8,M.woodDark); F.vis(-49.7,4.84,z+zs*0.72,0.12,0.14,0.1,M.nx_ironK); F.vis(-49.7,4.2,z+zs*0.72,0.015,1.1,0.015,M.nx_ironK); }
+    for(const z of [-1.5,4.5]){ F.vis(-52.55,1.47,z,0.55,0.14,0.36,M.nx_leather); for(const zs of [-1,1]) F.vis(-52.55,1.22,z+zs*0.096,0.45,0.4,0.035,M.nx_leather); F.vis(-52.4,0.98,z+0.118,0.03,0.4,0.03,M.nx_ironK); }
+    for(const z of [-3,0,3]){ const G=nx_at(F,-53.982,z,Math.PI/2); G.vis(0,2.05,0.04,0.05,0.05,0.08,M.woodDark);
+      if(z) nx_shoe(G,0,1.72,0,3.2,M.nx_leather); else { G.vis(0,1.62,0,0.04,0.8,0.02,M.nx_leather); G.vis(0.12,1.5,0,0.04,0.6,0.02,M.nx_leather); G.vis(0.06,1.32,0,0.2,0.04,0.02,M.nx_ironK); } }
 
     // ===== the corral north of the stable, the ore yard =====
     nx_fence(F,-54.2,-12.5,-51.6,-12.5,0,1.25,0.08,M.nx_woodW,M.woodDark); nx_fence(F,-47.8,-12.5,-44.64,-12.5,0,1.25,0.08,M.nx_woodW,M.woodDark); nx_fence(F,-44.6,-12.46,-44.6,-18.8,0,1.25,0.08,M.nx_woodW,M.woodDark);
@@ -16259,21 +16361,29 @@ function mapFrontier(){
       nx_barrel(F,-31.9,-14.0);
       F.box(-36.0,0,-19.45,3.4,0.9,0.8,M.woodDark,true); for(let i=0;i<5;i++) F.vis(-37.4+i*0.7,1.5,-19.83,0.08,0.6,0.04,M.nx_ironK);
       F.box(-39.45,0,-15.0,0.8,1.6,1.6,M.woodDark,true);
+      // the forge: a brick hood over the fire and its stack up through the lean-to roof, soot on the wall beside it,
+      // a hammer left on the anvil; on the shop front a wagon wheel and iron tyres (smith) or rows of horseshoes (farrier)
+      F.vis(-32.7,1.72,-18.75,1.3,0.36,0.9,M.nx_brickR); F.vis(-32.7,2.04,-18.85,0.9,0.28,0.6,M.nx_brickR); F.vis(-32.7,2.95,-18.9,0.56,1.6,0.5,M.nx_brickR); F.vis(-32.7,3.78,-18.9,0.66,0.08,0.6,M.nx_capS);
+      F.vis(-33.83,2.0,-18.6,0.02,1.9,1.5,M.nx_sootK);
+      F.vis(-32.5,0.9,-15.4,0.05,0.05,0.32,M.woodDark); F.vis(-32.5,0.92,-15.27,0.08,0.08,0.14,M.nx_ironK);
+      if(!E){ nx_wheel(F,-38.9,1.3,-12.83,0.55); nx_ring(F,-35.2,1.45,-12.83,0.42,0.05,M.nx_ironK,16); nx_ring(F,-35.05,1.2,-12.825,0.36,0.05,M.nx_ironK,14); }
+      else { for(let i=0;i<5;i++) nx_shoe(F,-39.35+i*0.28,1.85,-12.83,1); for(let i=0;i<4;i++) nx_shoe(F,-39.21+i*0.28,1.45,-12.83,1); nx_shoe(F,-35.2,1.75,-12.83,3.4,M.nx_brass); }
       nx_sign(F,nx_wild('bs'+s,640,160,{bg:E?'#2a2a2a':'#efe4cc',rows:[[E?'FARRIER':'BLACKSMITH',70,E?'#f4d890':'#5a2016','s'],[E?'HORSESHOEING · IRONWORK':'WAGON & PLOW REPAIRS',26,E?'#e0d0b0':'#2a2a2a','r']]}),-37,2.82,-12.83,3.2,0.7,0); }
 
-    // ===== the saloon: swing doors, the bar, rooms upstairs, a balcony, a footbridge to the rock bench =====
+    // ===== the saloon (west) and the hotel (east): the bar or the front desk, rooms upstairs, a balcony, a footbridge to the rock bench =====
     { const wm=E?M.nx_woodB:M.nx_woodS;
       nx_decal(F,-26.825,-20.825,-15.175,-10.175,0,M.nx_walk);
       nx_room(F,-27,-21,-15,-10,3.6,0.35,wm,{s:[{at:6,w:2.0,y0:0,y1:2.6},{at:2.5,w:1.4,y0:1.0,y1:2.2},{at:9.5,w:1.4,y0:1.0,y1:2.2}],n:[{at:3,w:1.4,y0:0,y1:2.4}],e:[{at:6,w:1.6,y0:0,y1:2.4}],w:[{at:2.5,w:1.2,y0:1.0,y1:2.1}]},wt);
       // swing doors: two short leaves hung in the doorway (drawn only: you push through them)
-      for(const sx of [-1,1]){ F.vis(-21+sx*0.55,1.25,-10,0.9,1.1,0.05,M.nx_woodR); F.vis(-21+sx*0.55,1.72,-10,0.9,0.08,0.07,M.woodDark); }
+      if(!E) for(const sx of [-1,1]){ F.vis(-21+sx*0.55,1.25,-10,0.9,1.1,0.05,M.nx_woodR); F.vis(-21+sx*0.55,1.72,-10,0.9,0.08,0.07,M.woodDark); }
+      else for(const sx of [-1,1]){ nx_leaf(F,-21+sx*1.62,0,-10.193,0.95,2.5,-1,M.woodDark,M.nx_woodR); F.vis(-21+sx*1.62,1.75,-10.228,0.6,0.8,0.01,M.nx_pane); }   // the hotel's glazed doors, folded back inside
       nx_blk(F,-26.825,-20.825,-15.175,-16.6,3.4,3.6,M.nx_walk,true); nx_blk(F,-24.5,-16.6,-15.175,-10.175,3.4,3.6,M.nx_walk,true); nx_blk(F,-26.825,-11.8,-24.5,-10.175,3.4,3.6,M.nx_walk,true);
       nx_steps(F,-25.7,-11.8,Math.PI,12,0.3,0.4,2.2,M.nx_walk);
       nx_rail(F,-24.5,-16.6,-24.5,-11.8,3.6,1.0,M.woodDark); nx_rail(F,-26.76,-11.8,-24.6,-11.8,3.6,1.0,M.woodDark);
       withGY(3.6,()=>nx_room(F,-27,-21,-15,-10,3.0,0.35,wm,{s:[{at:6,w:1.6,y0:0,y1:2.3},{at:2.5,w:1.2,y0:0.9,y1:2.0},{at:9.5,w:1.2,y0:0.9,y1:2.0}],n:[{at:1.8,w:1.4,y0:0,y1:2.3},{at:8,w:1.2,y0:0.9,y1:2.0}],e:[{at:4,w:1.2,y0:0.9,y1:2.0}],w:[{at:4,w:1.2,y0:0.9,y1:2.0}]},wt));
       nx_blk(F,-27.2,-21.2,-14.8,-9.8,6.6,6.8,M.nx_woodW,true);
       F.box(-21,6.6,-10,12.4,1.8,0.3,wm,true); F.vis(-21,8.5,-10,12.8,0.2,0.5,wt);
-      nx_sign(F,nx_wild('sal'+s,1024,192,{bg:E?'#1c2c44':'#3a1c10',rows:[[E?'RED MOON SALOON':'SANDSTORM SALOON',84,'#f4d890','s'],[E?'DANCE HALL · ROOMS UPSTAIRS':'BILLIARDS · WHISKEY · CIGARS',30,'#f0e6d0','i']],frame:'#c9a243'}),-21,7.5,-9.83,8.4,1.3,0);
+      nx_sign(F,nx_wild('sal'+s,1024,192,{bg:E?'#1c2c44':'#3a1c10',rows:[[E?'RED MOON HOTEL':'SANDSTORM SALOON',84,'#f4d890','s'],[E?'ROOMS · BATHS · DINING ROOM':'BILLIARDS · WHISKEY · CIGARS',30,'#f0e6d0','i']],frame:'#c9a243'}),-21,7.5,-9.83,8.4,1.3,0);
       // the boardwalk and the balcony over it, its outside stair up the west wall
       F.box(-21.9,0,-8.8,13.8,0.3,2.0,M.nx_walk,true);
       nx_blk(F,-28.8,-9.825,-15,-7.9,3.4,3.6,M.nx_walk,true);
@@ -16286,7 +16396,19 @@ function mapFrontier(){
       nx_rail(F,-26.15,-23.95,-26.15,-21.2,3.6,1.0,M.woodDark); nx_rail(F,-24.25,-23.95,-24.25,-21.2,3.6,1.0,M.woodDark);
       // inside: the bar, the shelf of bottles, tables, a piano; upstairs the rooms
       F.box(-17.0,0,-15.5,0.6,1.1,5.0,M.nx_woodR,true); F.vis(-17.0,1.13,-15.5,0.7,0.06,5.1,M.woodDark);
-      F.box(-15.33,0,-17.4,0.3,2.4,2.4,M.woodDark,true); for(let i=0;i<6;i++) F.vis(-15.52,1.0+(i%3)*0.55,-18.4+i*0.38,0.08,0.28,0.08,i%2?M.nx_brass:M.nx_pane);
+      F.box(-15.33,0,-17.4,0.3,2.4,2.4,M.woodDark,true);
+      if(!E){ for(let i=0;i<6;i++) F.vis(-15.52,1.0+(i%3)*0.55,-18.4+i*0.38,0.08,0.28,0.08,i%2?M.nx_brass:M.nx_pane);
+        // the back bar: a long mirror in a gilt frame over the bottles; glasses and bottles stood along the bar
+        F.vis(-15.185,2.9,-17.4,0.02,0.86,2.3,M.nx_brass); F.vis(-15.2,2.9,-17.4,0.02,0.72,2.14,M.nx_pane);
+        for(let i=0;i<5;i++){ const z=-17.6+i*0.55; pushShape(i%2?M.nx_pane:M.nx_brass,NX_CYL,F.X(-17.05,z),1.22+(i%2)*0.06,F.Z(-17.05,z),0.04,0.12+(i%2)*0.12,0.04,0,0,false); } }
+      else { // the hotel's front desk: keys and letters in the pigeonholes, a clock over them, the register, a bell and a lamp
+        nx_sign(F,nx_holes(),-15.505,1.45,-17.4,2.2,1.5,-Math.PI/2);
+        pushShape(M.woodDark,NX_CYL,F.X(-15.2,-17.4),2.95,F.Z(-15.2,-17.4),0.26,0.05,0.26,F.rot+Math.PI/2,Math.PI/2,false); pushShape(wt,NX_CYL,F.X(-15.235,-17.4),2.95,F.Z(-15.235,-17.4),0.21,0.03,0.21,F.rot+Math.PI/2,Math.PI/2,false);
+        F.vis(-15.255,3.0,-17.4,0.01,0.12,0.02,M.nx_ironK); F.vis(-15.255,2.95,-17.36,0.01,0.02,0.09,M.nx_ironK);
+        F.vis(-17.0,1.175,-16.6,0.34,0.03,0.46,M.woodDark); F.vis(-17.0,1.197,-16.6,0.3,0.015,0.42,wt);
+        pushShape(M.nx_brass,NX_CYL,F.X(-17.0,-15.6),1.185,F.Z(-17.0,-15.6),0.06,0.05,0.06,0,0,false);
+        F.vis(-17.0,1.19,-14.4,0.14,0.06,0.14,M.nx_brass); F.vis(-17.0,1.31,-14.4,0.1,0.18,0.1,M.nx_lampW);
+        nx_decal(F,-21.55,-14.6,-20.45,-10.45,0.024,M.nx_rugR,0.012); }
       { const [x,z]=W(-21.6,-13.6); tableProp(x,z,F.rot); } { const [x,z]=W(-21.6,-18.2); tableProp(x,z,F.rot+0.3); }
       F.box(-26.0,0,-20.2,1.5,1.3,0.6,M.nx_ironK,true); F.vis(-26.0,1.32,-20.05,1.4,0.04,0.3,wt);
       for(const [x,z] of [[-16.6,-19.8],[-25.6,-19.6],[-19.6,-12.6]]){ withGY(3.6,()=>{ F.box(x,0,z,1.9,0.55,1.0,M.woodDark,true); F.vis(x,0.6,z,1.8,0.1,0.9,E?wt:M.nx_quilt); }); }
@@ -16309,7 +16431,15 @@ function mapFrontier(){
       for(const x of [-11.7,-9.4]) F.box(x,0,-20.4,1.6,0.45,0.7,M.woodDark,true);
       F.box(-6.0,0,-15.6,1.6,0.8,0.8,M.woodDark,true); F.vis(-6.0,0.83,-15.6,1.7,0.06,0.9,M.nx_woodR);
       F.box(-4.43,0,-19.8,0.5,1.8,1.6,M.woodDark,true);
-      for(const x of [-12.2,-10.1]) F.vis(x,1.6,-13.185,0.6,0.8,0.02,wt);
+      // bills inside the front wall, the tin star of the office by the door outside, papers, an ink pot and a lamp
+      // on the desk, rifles stood in the rack
+      nx_sign(F,nx_wild('wantedB'+s,288,384,{bg:'#e8dcc0',paper:true,face:true,faceAt:1,rows:[['WANTED',46,'#2a1e12','s'],['FOR TRAIN ROBBERY',16,'#2a1e12','r'],[E?'JOHNNY RAKE':'TOM "MULE" SKELLY',18,'#2a1e12','r'],['$300 REWARD',26,'#7a2016','s']]}),-12.2,1.6,-13.2,0.6,0.8,Math.PI);
+      nx_sign(F,nx_wild('notice'+s,288,384,{bg:'#ece2c8',paper:true,rows:[['NOTICE',44,'#2a1e12','s'],['ALL FIREARMS',20,'#2a1e12','r'],['MUST BE CHECKED',20,'#2a1e12','r'],['WITH THE '+(E?'MARSHAL':'SHERIFF'),20,'#2a1e12','r'],['ON ENTERING TOWN',20,'#2a1e12','r']]}),-10.1,1.6,-13.2,0.6,0.8,Math.PI);
+      nx_sign(F,nx_star(),-6.95,1.75,-12.81,0.42,0.42,0);
+      F.vis(-6.3,0.866,-15.55,0.3,0.012,0.22,wt,0.2); F.vis(-6.0,0.872,-15.7,0.26,0.012,0.2,wt,-0.15); F.vis(-6.6,0.89,-15.4,0.06,0.06,0.06,M.nx_ironK);
+      F.vis(-5.45,0.89,-15.75,0.14,0.06,0.14,M.nx_brass); F.vis(-5.45,1.01,-15.75,0.1,0.18,0.1,M.nx_lampW);
+      for(let i=0;i<4;i++){ const z=-20.3+i*0.35; F.vis(-4.715,0.85,z,0.035,0.4,0.08,M.woodDark); F.vis(-4.715,1.45,z,0.025,0.8,0.025,M.nx_ironK); }
+      F.vis(-4.7,1.55,-19.8,0.03,0.05,1.5,M.woodDark);
     }
     // ===== the horse barn behind the sheriff's: stalls, hay =====
     { const wm=E?M.nx_woodS:M.nx_woodR;
@@ -16341,23 +16471,51 @@ function mapFrontier(){
       F.box(-40.5,0,0.2,0.6,2.2,4.0,M.woodDark,true); for(let i=0;i<8;i++) F.vis(-40.17,0.5+(i%3)*0.62,-1.4+i*0.42,0.06,0.3,0.3,[M.nx_red,M.nx_brass,M.nx_hay,wt][i%4]);
       F.box(-33.0,0,1.6,2.4,1.6,0.6,M.woodDark,true); F.box(-31.0,0,-3.0,1.4,0.9,1.0,M.nx_hay,true);
       nx_cyl(F,M.nx_ironK,-33.4,0,-3.6,0.4,1.0); F.vis(-33.4,2.3,-3.6,0.14,2.6,0.14,M.nx_ironK);
-      for(const x of [-38.5,-33.5]) nx_lantern(F,x,0.6,3.6); }
+      for(const x of [-38.5,-33.5]) nx_lantern(F,x,0.6,3.6);
+      // goods hung on the front for the street to see: a coil of rope, a washtub, shovels and a pick;
+      // on the counter a brass scale, jars of candy, a coffee mill, bolts of cloth
+      nx_ring(F,-39.85,1.65,-5.2,0.26,0.09,M.nx_hay,12); nx_ring(F,-39.85,1.65,-5.205,0.17,0.08,M.nx_hay,10);
+      pushShape(M.nx_tin,NX_CYL,F.X(-39.0,-5.2),1.05,F.Z(-39.0,-5.2),0.36,0.04,0.36,F.rot,Math.PI/2,false); pushShape(M.nx_steel,NX_CYL,F.X(-39.0,-5.22),1.05,F.Z(-39.0,-5.22),0.3,0.01,0.3,F.rot,Math.PI/2,false);
+      for(const x of [-36.15,-35.8]){ F.vis(x,1.45,-5.195,0.04,0.95,0.03,M.woodDark); F.vis(x,0.86,-5.195,0.2,0.26,0.02,M.nx_steel); }
+      F.vis(-35.25,1.35,-5.195,0.04,0.95,0.03,M.woodDark); F.vis(-35.25,1.82,-5.19,0.5,0.06,0.03,M.nx_ironK,0,0,0.15);
+      F.vis(-38.4,1.1,-1.4,0.3,0.08,0.22,M.nx_brass); F.vis(-38.4,1.22,-1.4,0.03,0.2,0.03,M.nx_brass); F.vis(-38.4,1.31,-1.4,0.42,0.02,0.02,M.nx_brass); for(const dx of [-0.2,0.2]) F.vis(-38.4+dx,1.24,-1.4,0.14,0.02,0.14,M.nx_brass);
+      for(let i=0;i<3;i++) pushShape(M.nx_pane,NX_CYL,F.X(-37.6+i*0.22,-1.5),1.16,F.Z(-37.6+i*0.22,-1.5),0.07,0.2,0.07,0,0,false);
+      F.vis(-36.3,1.17,-1.4,0.2,0.22,0.2,M.nx_red); F.vis(-36.3,1.34,-1.4,0.06,0.12,0.06,M.nx_ironK); F.vis(-36.3,1.42,-1.36,0.02,0.02,0.16,M.nx_ironK);
+      F.vis(-35.5,1.12,-1.45,0.5,0.12,0.3,M.nx_quilt); F.vis(-35.5,1.24,-1.45,0.46,0.12,0.28,wt); }
     // the store's back yard: an outhouse, a woodpile, barrels, crates, a fence
     F.box(-28.6,0,-3.2,1.3,2.3,1.3,M.nx_woodW,true); F.vis(-28.6,2.36,-3.2,1.5,0.12,1.5,M.nx_tin);
     F.box(-26.0,0,3.3,2.2,0.9,1.1,M.log,true);
     nx_barrel(F,-23.6,-2.9); nx_barrel(F,-24.4,-3.4);
     nx_crate(F,-27.2,0.6,0.2,1.3,1.1,1.2,M.wood); nx_crate(F,-27.1,0.6,-0.2,1.0,0.8,1.0,M.woodDark,1.1);
     nx_fence(F,-29.8,-4.7,-26.4,-4.7,0,1.2,0.08,M.nx_woodW,M.woodDark); nx_fence(F,-25.8,4.7,-22.6,4.7,0,1.2,0.08,M.nx_woodW,M.woodDark);
-    // ===== the barber's (a door at each end, not in line) =====
+    // ===== the barber's (west) and the photographer's (east): a door at each end, not in line =====
     { const wm=E?M.nx_woodB:M.nx_woodG;
-      nx_decal(F,-20.85,-3.35,-14.15,3.35,0,M.nx_checkK);
+      nx_decal(F,-20.85,-3.35,-14.15,3.35,0,E?M.nx_walk:M.nx_checkK);
       nx_room(F,-21,-3.5,-14,3.5,3.2,0.3,wm,{w:[{at:2,w:1.2,y0:0,y1:2.3}],e:[{at:5,w:1.2,y0:0,y1:2.3}],s:[{at:3.5,w:1.4,y0:1.0,y1:2.2}]},wt);
       nx_gable(F,-21.2,-3.7,-13.8,3.7,3.2,'x',0.45,M.nx_shingleW,wm,null,0.35);
-      F.box(-17.4,0,-0.2,0.9,1.1,0.9,E?M.woodDark:M.nx_red,true); F.vis(-17.4,1.35,0.15,0.9,0.5,0.12,E?M.woodDark:M.nx_red);
-      F.vis(-17.5,1.6,-3.34,1.6,1.0,0.02,E?M.nx_white:M.nx_pane); F.box(-17.5,0,-3.05,2.2,0.9,0.5,M.woodDark,true);
+      F.box(-17.4,0,-0.2,0.9,1.1,0.9,E?M.woodDark:M.nx_red,true); F.vis(-17.4,1.35,0.15,0.9,0.5,0.12,E?M.nx_rugR:M.nx_red);
+      F.box(-17.5,0,-3.05,2.2,0.9,0.5,M.woodDark,true);
       nx_bench(F,-17.6,2.9,Math.PI);
-      if(!E){ const x=F.X(-13.73,0.3), z=F.Z(-13.73,0.3); pushShape(M.nx_red,NX_CYL,x,1.9,z,0.12,1.2,0.12,0,0,false); pushShape(wt,NX_CYL,x,1.9,z,0.13,0.3,0.13,0,0,false); }
-      else { /* the photographer's: a bellows camera on the counter, a painted backdrop where the mirror would be */ F.vis(-17.5,1.03,-3.05,0.34,0.26,0.3,M.woodDark); F.vis(-17.5,1.05,-2.86,0.16,0.16,0.08,M.nx_brass); F.vis(-17.5,1.05,-2.81,0.09,0.09,0.03,M.nx_ironK); }
+      if(!E){ // the barber's: the striped pole outside, a framed mirror over the shelf, bottles, a shaving mug and towels on it
+        const x=F.X(-13.73,0.3), z=F.Z(-13.73,0.3); pushShape(M.nx_red,NX_CYL,x,1.9,z,0.12,1.2,0.12,0,0,false); pushShape(wt,NX_CYL,x,1.9,z,0.13,0.3,0.13,0,0,false);
+        F.vis(-17.5,1.6,-3.335,1.76,1.16,0.02,M.woodDark); F.vis(-17.5,1.6,-3.32,1.6,1.0,0.02,M.nx_pane);
+        for(let i=0;i<4;i++) pushShape(i%2?M.nx_brass:M.nx_pane,NX_CYL,F.X(-18.4+i*0.16,-3.12),0.99,F.Z(-18.4+i*0.16,-3.12),0.035,0.18,0.035,0,0,false);
+        pushShape(wt,NX_CYL,F.X(-17.1,-3.0),0.96,F.Z(-17.1,-3.0),0.06,0.12,0.06,0,0,false);
+        for(let i=0;i<3;i++) F.vis(-16.75,0.93+i*0.06,-3.05,0.36,0.06,0.3,wt); }
+      else { // the photographer's: a painted backcloth on the east wall with a rug before it, the posing chair in plush,
+             // a bellows camera on its stand on the counter, turned toward them, the dark cloth over its back;
+             // portraits on the wall inside and in a case by the street
+        nx_sign(F,nx_backdrop(),-14.17,1.65,-1.15,2.6,1.95,-Math.PI/2); F.vis(-14.18,2.67,-1.15,0.04,0.06,2.8,M.woodDark);
+        nx_decal(F,-16.2,-2.3,-14.3,0.1,0.024,M.nx_rugR,0.012);
+        nx_sign(F,nx_portraits(),-17.5,2.35,-3.32,1.5,0.56,0);
+        nx_sign(F,nx_portraits(),-19.6,1.55,-3.67,1.05,0.4,Math.PI); F.vis(-19.6,1.55,-3.66,1.17,0.52,0.02,M.woodDark);
+        const G=nx_at(F,-18.0,-2.98,1.1);
+        for(const [lx,lz,ax,az] of [[0,0.13,-0.25,0],[-0.11,-0.07,0.13,-0.22],[0.11,-0.07,0.13,0.22]]) G.vis(lx,1.11,lz,0.025,0.42,0.025,M.woodDark,0,ax,az);
+        G.vis(0,1.33,0,0.3,0.03,0.38,M.woodDark);
+        G.vis(0,1.53,-0.15,0.32,0.36,0.05,M.woodDark); G.vis(0,1.53,-0.07,0.28,0.3,0.1,M.nx_black); G.vis(0,1.53,0.03,0.24,0.26,0.1,M.nx_black); G.vis(0,1.53,0.12,0.2,0.22,0.08,M.nx_black);
+        G.vis(0,1.53,0.18,0.22,0.24,0.04,M.woodDark); G.vis(0,1.36,0.0,0.06,0.04,0.42,M.nx_brass);
+        pushShape(M.nx_brass,NX_CYL,G.X(0,0.25),1.53,G.Z(0,0.25),0.065,0.12,0.065,G.rot,Math.PI/2,false);
+        G.vis(0,1.73,-0.16,0.38,0.02,0.18,M.nx_black); G.vis(0,1.55,-0.25,0.38,0.38,0.02,M.nx_black); }
       nx_sign(F,nx_wild('bb'+s,512,128,{bg:'#efe4cc',rows:[[E?'PHOTOGRAPHS':'BARBER',E?50:58,'#2a2a2a','s'],[E?'PORTRAITS · TINTYPES':'SHAVE · HAIRCUT · BATHS',22,'#7a2016','r']]}),-17.5,2.75,-3.67,2.0,0.5,Math.PI); }
 
     // ===== the stage-line office =====
@@ -16367,29 +16525,59 @@ function mapFrontier(){
       nx_gable(F,-41.2,10.8,-32.8,18.2,3.2,'x',0.45,M.nx_shingleW,wm,null,0.35);
       F.box(-37.0,0,10.05,8.4,0.3,1.6,M.nx_walk,true);
       F.box(-39.0,0,16.2,3.4,1.1,0.6,M.woodDark,true); nx_bench(F,-35.0,12.6,0); nx_bench(F,-38.6,12.6,0);
+      // the express box and mail sacks on the counter, the chalked departures and the mail rack behind it
+      F.vis(-39.9,1.26,16.2,0.6,0.32,0.36,M.nx_strong); for(const dx of [-0.2,0.2]) F.vis(-39.9+dx,1.26,16.2,0.04,0.34,0.38,M.nx_ironK); F.vis(-39.9,1.3,16.0,0.08,0.08,0.03,M.nx_brass);
+      for(const [dx,r] of [[0,0],[0.55,0.4]]) F.vis(-38.6+dx,1.24,16.25,0.5,0.28,0.34,M.nx_capS,r);
+      nx_sign(F,nx_timetable(E),-39.3,2.0,17.83,1.4,0.8,Math.PI);
+      nx_sign(F,nx_holes(),-40.83,1.75,14.7,1.4,0.95,Math.PI/2);
       nx_sign(F,nx_wild('stg'+s,768,160,{bg:'#efe4cc',rows:[[E?'DESERT STAGE LINE':'OVERLAND STAGE CO.',62,'#2a2a2a','s'],['TICKETS · U.S. MAIL · EXPRESS',26,'#7a2016','r']]}),-37.0,2.82,10.83,4.0,0.7,Math.PI); }
     // the stagecoach waiting outside it
-    { const G=nx_at(F,-30.6,14.4,0.35); G.box(0,0.65,0,3.0,1.6,1.5,E?M.nx_locoG:M.nx_locoR,true); G.vis(0,2.3,0,2.6,0.1,1.3,M.woodDark); G.vis(0,1.55,0.76,1.0,0.6,0.04,M.nx_pane); G.vis(0,1.55,-0.76,1.0,0.6,0.04,M.nx_pane);
+    { const G=nx_at(F,-30.6,14.4,0.35); G.box(0,0.65,0,3.0,1.6,1.5,E?M.nx_locoG:M.nx_locoR,true); G.vis(0,2.3,0,2.6,0.1,1.3,M.woodDark); G.vis(-0.5,2.5,0,0.8,0.3,0.6,M.nx_leather); G.vis(0.45,2.47,0.1,0.6,0.24,0.5,M.woodDark,0.2);   /* luggage on the roof */ G.vis(0,1.55,0.76,1.0,0.6,0.04,M.nx_pane); G.vis(0,1.55,-0.76,1.0,0.6,0.04,M.nx_pane);
       for(const sx of [-1,1]) for(const sz of [-1,1]){ const r=sx>0?0.55:0.68, x=G.X(sx*1.05,sz*0.84), z=G.Z(sx*1.05,sz*0.84); pushShape(M.woodDark,NX_CYL,x,r,z,r,0.1,r,G.rot,Math.PI/2,false); pushShape(M.nx_ironK,NX_CYL,x,r,z,0.13,0.16,0.13,G.rot,Math.PI/2,false); addCollider(x,0,z,r*2,r*2,0.1,G.rot); }
       G.vis(0,1.3,0,3.04,0.08,1.54,M.woodDark); for(const sz of [-0.6,0.6]){ G.vis(0,2.5,sz,2.4,0.05,0.05,M.nx_brass); for(const sx of [-1.2,1.2]) G.vis(sx,2.43,sz,0.05,0.16,0.05,M.nx_brass); }
       G.vis(1.6,2.0,0,0.4,0.12,1.3,M.woodDark); G.vis(1.75,1.35,0,0.5,0.06,1.2,M.woodDark); G.vis(1.97,1.65,0,0.06,0.54,1.2,M.woodDark);
       G.vis(-1.05,0.68,0,0.12,0.14,1.8,M.woodDark); G.vis(1.05,0.605,0,0.12,0.12,1.8,M.woodDark); G.vis(0,0.62,0,2.1,0.08,0.12,M.woodDark); }
 
-    // ===== the bank =====
-    { const wm=M.nx_brickR;
-      nx_decal(F,-26.825,12.675,-16.175,21.325,0,M.nx_checkK);
-      nx_room(F,-27,12.5,-16,21.5,4.2,0.35,wm,{n:[{at:5.5,w:1.8,y0:0,y1:2.6},{at:1.8,w:1.2,y0:1.0,y1:2.4},{at:9.2,w:1.2,y0:1.0,y1:2.4}],s:[{at:8,w:1.4,y0:0,y1:2.4}],w:[{at:4.5,w:1.2,y0:1.0,y1:2.4}]},M.nx_capS);
+    // ===== the bank (west) and the assay office (east): the same walls, two trades =====
+    // The bank: dressed stone on a darker plinth, iron shutters and iron doors folded back by day, a marble floor,
+    // a brass grille, the vault with its hinges and wheel, ledgers and the cash box at the back.
+    // The assay office: a plank false front with a tin awning hung on rods, a plank floor, an iron grille, the assay
+    // furnace where the bank has its vault (its pipe out through the roof), ore samples on the sills, scales and crucibles.
+    { const wm=E?M.nx_woodW:M.nx_stoneA, tr=E?M.woodDark:M.nx_capS;
+      nx_decal(F,-26.825,12.675,-16.175,21.325,0,E?M.nx_walk:M.nx_checkK);
+      nx_room(F,-27,12.5,-16,21.5,4.2,0.35,wm,{n:[{at:5.5,w:1.8,y0:0,y1:2.6},{at:1.8,w:1.2,y0:1.0,y1:2.4},{at:9.2,w:1.2,y0:1.0,y1:2.4}],s:[{at:8,w:1.4,y0:0,y1:2.4}],w:[{at:4.5,w:1.2,y0:1.0,y1:2.4}]},tr);
       nx_blk(F,-27.2,12.3,-15.8,21.7,4.2,4.4,M.nx_woodW,true);
-      F.box(-21.5,4.2,12.5,11.4,1.8,0.35,wm,true); F.vis(-21.5,6.06,12.5,11.8,0.12,0.6,M.nx_capS);
-      nx_sign(F,nx_wild('bank'+s,1024,192,{bg:'#d8c296',stone:true,rows:[[E?'ASSAY OFFICE':'FIRST BANK OF RED SAND',70,'#3a2a1a','r'],[E?'GOLD DUST BOUGHT & SOLD':'EST. 1871',30,'#4a3420','r']]}),-21.5,5.0,12.31,7.0,1.2,Math.PI);
+      F.box(-21.5,4.2,12.5,11.4,1.8,0.35,wm,true); F.vis(-21.5,6.06,12.5,11.8,0.12,0.6,tr);
+      nx_sign(F,nx_wild('bank'+s,1024,192,E?{bg:'#2a2a2a',rows:[['ASSAY OFFICE',76,'#f4d890','s'],['GOLD DUST BOUGHT & SOLD',30,'#e0d0b0','r']],age:0.6}:{bg:'#d8c296',stone:true,rows:[['FIRST BANK OF RED SAND',70,'#3a2a1a','r'],['EST. 1871',30,'#4a3420','r']]}),-21.5,5.0,12.31,7.0,1.2,Math.PI);
       F.box(-21.5,0,11.4,11.4,0.3,1.85,M.nx_walk,true);
       F.box(-22.6,0,16.6,8.0,1.1,0.6,M.woodDark,true);
-      { const G=nx_at(F,-22.6,16.6,0); G.vis(0,1.4,0,7.9,0.6,0.06,M.woodDark); for(let i=0;i<40;i++) G.vis(-3.9+i*0.2,2.04,0,0.03,0.68,0.03,M.nx_brass); G.vis(0,2.42,0,7.9,0.06,0.06,M.nx_brass); addCollider(G.X(0,0),1.1,G.Z(0,0),7.9,1.35,0.06,G.rot); }
-      F.box(-24.9,0,20.1,2.4,3.2,2.4,M.nx_steel,true);
-      { const x=F.X(-24.9,18.86), z=F.Z(-24.9,18.86); pushShape(M.nx_steelL,NX_CYL,x,1.4,z,1.0,0.08,1.0,F.rot,Math.PI/2,false); pushShape(M.nx_brass,NX_CYL,x,1.4,z+(E?0.05:-0.05),0.16,0.08,0.16,F.rot,Math.PI/2,false); }
+      { const G=nx_at(F,-22.6,16.6,0), gm=E?M.nx_ironK:M.nx_brass; G.vis(0,1.4,0,7.9,0.6,0.06,M.woodDark); for(let i=0;i<40;i++) G.vis(-3.9+i*0.2,2.04,0,0.03,0.68,0.03,gm); G.vis(0,2.42,0,7.9,0.06,0.06,gm); addCollider(G.X(0,0),1.1,G.Z(0,0),7.9,1.35,0.06,G.rot); }
+      F.box(-24.9,0,20.1,2.4,3.2,2.4,E?M.nx_brickR:M.nx_steel,true);
+      if(!E){ const x=F.X(-24.9,18.86), z=F.Z(-24.9,18.86); pushShape(M.nx_steelL,NX_CYL,x,1.4,z,1.0,0.08,1.0,F.rot,Math.PI/2,false); pushShape(M.nx_brass,NX_CYL,F.X(-24.9,18.81),1.4,F.Z(-24.9,18.81),0.16,0.08,0.16,F.rot,Math.PI/2,false);
+        for(let i=0;i<3;i++) F.vis(-24.9,1.4,18.79,0.7,0.05,0.03,M.nx_brass,0,0,i*Math.PI/3);
+        for(const y of [0.75,2.05]) F.vis(-25.95,y,18.87,0.14,0.32,0.06,M.nx_brass); }
+      else { // the furnace: its mouth with the fire in it, its door, an iron pipe up through the ceiling and the roof
+        F.vis(-24.9,0.95,18.885,0.8,0.62,0.03,M.nx_coal); F.vis(-24.9,0.82,18.873,0.56,0.22,0.02,M.nx_beacon); F.vis(-24.9,1.34,18.88,0.96,0.12,0.04,M.nx_ironK);
+        F.vis(-25.8,0.95,18.882,0.5,0.6,0.03,M.nx_ironK);
+        { const x=F.X(-24.9,20.1), z=F.Z(-24.9,20.1); pushShape(M.nx_ironK,NX_CYL,x,3.7,z,0.2,1.0,0.2,0,0,false); pushShape(M.nx_ironK,NX_CYL,x,5.3,z,0.18,1.8,0.18,0,0,false); pushShape(M.nx_ironK,G_CONE,x,6.35,z,0.32,0.3,0.32,0,0,false); } }
       F.box(-17.2,0,19.8,1.4,0.8,2.4,M.woodDark,true);
-      for(const x of [-24.5,-18.5]) nx_lantern(F,x,14.6,4.2); }
-
+      if(!E){ // the cash box and the ledgers
+        F.vis(-17.2,0.9,19.2,0.5,0.2,0.36,M.nx_strong); F.vis(-17.2,0.95,19.0,0.08,0.06,0.02,M.nx_brass);
+        for(let i=0;i<3;i++) F.vis(-17.25,0.83+i*0.065,20.3,0.42,0.06,0.3,i%2?M.nx_red:M.woodDark,0.1*i); }
+      else { // the assayer's bench: a balance, crucibles, lumps of ore
+        F.vis(-17.2,0.84,19.3,0.4,0.08,0.24,M.nx_brass); F.vis(-17.2,1.02,19.3,0.03,0.32,0.03,M.nx_brass); F.vis(-17.2,1.17,19.3,0.03,0.03,0.48,M.nx_brass); for(const dz of [-0.22,0.22]) F.vis(-17.2,1.0,19.3+dz,0.16,0.02,0.16,M.nx_brass);
+        for(let i=0;i<4;i++) pushShape(M.nx_coal,NX_CYL,F.X(-17.45+(i%2)*0.3,20.1+(i>>1)*0.28),0.88,F.Z(-17.45+(i%2)*0.3,20.1+(i>>1)*0.28),0.08,0.16,0.08,0,0,false);
+        for(let i=0;i<5;i++) F.vis(-17.05+(i%2)*0.2,0.87,20.7+(i>>1)*0.12,0.14,0.13,0.12,M.nx_ore,0.4*i,0.3,0.2); }
+      for(const x of [-24.5,-18.5]) nx_lantern(F,x,14.6,4.2);
+      if(!E){ // the front: a darker plinth, iron shutters and the iron doors folded back, rivets on them
+        for(const [a,b] of [[-26.775,-23.5],[-19.5,-16.225]]) F.vis((a+b)/2,0.55,12.305,b-a,0.5,0.04,M.nx_stoneD);
+        for(const wx of [-25.2,-17.8]) for(const sx of [-1,1]) nx_leaf(F,wx+sx*1.05,1.0,12.307,0.6,1.4,-1,M.nx_steel,M.nx_ironK);
+        for(const sx of [-1,1]){ const x=-21.5+sx*1.49; nx_leaf(F,x,0.3,12.307,0.9,2.3,-1,M.nx_steel,M.nx_ironK); for(let i=0;i<4;i++) for(const dx of [-0.36,0,0.36]) F.vis(x+dx,0.55+i*0.6,12.282,0.04,0.04,0.016,M.nx_brass); } }
+      else { // a tin awning over the walk, hung on rods from the false front; ore samples on the window sills
+        F.vis(-21.5,2.98,11.5,11.2,0.06,1.8,M.nx_tin,0,-0.25,0); F.vis(-21.5,2.66,10.63,11.2,0.22,0.04,M.woodDark);
+        for(const x of [-26.3,-23.3,-19.7,-16.7]) F.vis(x,3.2,11.49,0.035,0.035,1.9,M.nx_ironK,0,-0.47,0);
+        for(const wx of [-25.2,-17.8]) for(let i=0;i<4;i++) F.vis(wx-0.36+i*0.24,1.07,12.74,0.13,0.11,0.12,M.nx_ore,0.5*i,0.2,0.3); }
+    }
     // ===== the hay barn on the square: open to the north =====
     { const wm=E?M.nx_woodS:M.nx_woodR;
       for(const [x,z] of [[-8.9,13.1],[-5.5,13.1],[-2.1,13.1]]) F.box(x,0,z,0.2,3.6,0.2,M.woodDark,true);
@@ -16774,7 +16962,7 @@ const MAPS=[
   {id:0,name:'DOWNTOWN',jp:'夜の大都会',desc:'摩天楼の谷間、巨大ビジョンが照らすスクランブル交差点。頭上を電車が渡る高架下、駅前ロータリー、歩道橋と立体駐車場を縦横に使って撃ち合う。',build:mapDowntown},
   {id:1,name:'ABYSSAL LAB',jp:'深海研究所',desc:'水深6000mの海溝に沈む研究基地。両エアロックから斜めのメイン通路が標本ホール（Aサイト）とムーンプール（Bサイト）へ、ポンプ室が大水槽ドーム（ミッド）へ伸びる。ポンプ室からはガラス張りのショートが両サイトの角へ抜け、ミッドを押さえたチームがサイト間を素早くローテーションできる3レーンの屋内戦。',build:mapOcean,spawnR:10},
   {id:2,name:'OLD TOWN',jp:'丘の旧市街',desc:'石畳の坂と階段が入り組む丘の上の旧市街。時計塔の広場と大聖堂のテラス、アーケードと抜け道、川沿いの岸壁と石橋、入れるカフェ・パン屋・本屋・バー・薬局・骨董店と大聖堂の身廊。',build:mapOldTown,spawnR:14},
-  {id:3,name:'JUNGLE RUINS',jp:'密林の遺跡',desc:'密林に呑まれた月蛇の都イシュカラ。内陣を抜ける階段ピラミッドの太陽神殿、傾いた巨大な石の頭像が眠る中央広場、滝の峡谷に石橋が架かる月と蛇の祭壇、松明と光る紋様、発掘隊のキャンプ。',build:mapRuins,spawnR:12},
+  {id:3,name:'JUNGLE RUINS',jp:'密林の遺跡',desc:'密林に呑まれた月蛇の都イシュカラ。内陣を抜ける階段ピラミッドの太陽神殿、傾いた巨大な石の頭像が眠る中央広場、滝の峡谷に石橋が架かる月と蛇の祭壇、松明と苔むした碑文、発掘隊のキャンプ。',build:mapRuins,spawnR:12},
   {id:4,name:'CANAL POST TOWN',jp:'堀割の宿場町',desc:'昼下がりの江戸の宿場町。旅籠・呉服屋・蕎麦屋・米問屋は表通りから裏へ通り抜けられ、北の石垣の上に水守神社、南の堀割には朱の太鼓橋と屋根付きの橋、舟の着く河岸と蔵がある。',build:mapFrontline},
   {id:5,name:'GIANT HOUSE',jp:'巨人の家',desc:'身長14cmの兵士になって戦う、夕暮れの巨人の子ども部屋。ブロックの城カチコロ城、高架を走るゴトゴト鉄道と駅、作りかけの宇宙船とロケット発射台、ブロックの町とけいさつ・しょうぼうしょ、積み上げた絵本の階段。ベッドの上とお城を奪い合う。',build:mapGiant,spawnR:15},
   {id:6,name:'WOODLAND FIELD',jp:'森のフィールド',desc:'安全ネットで囲まれた起伏のある森のフィールド。沢を流れる小川、苔むした石の廃墟と倒木、塹壕と土嚢を積んだバンカー、監視所の小屋と木材置場。',build:mapWoodland,detail:1},
