@@ -7401,7 +7401,8 @@ const ENVFX=(()=>{
   const MATS=new Map();     // materials kept for the whole session (few, shared)
   function keepMat(key,make){ let m=MATS.get(key); if(!m){ m=iso(make); m.name='envfx_'+key; MATS.set(key,m); } return m; }
   const _m4=new V.Matrix4(), _q=new V.Quaternion(), _e=new V.Euler(), _s=new V.Vector3(), _p=new V.Vector3(), _c=new V.Color(), _c2=new V.Color();
-  /** many copies of one geometry. pts: [[x,z,(y),(scale),(rotY)]...] or [{x,y,z,s,ry}]. o: {s:[min,max], tint:[hexA,hexB], y, top, min, keep, shadow}
+  /** many copies of one geometry. pts: [[x,z,(y),(scale),(rotY)]...] or [{x,y,z,s,ry}]. o: {s:[min,max], tint:[hexA,hexB], y, top, min, keep, shadow,
+      all:true = every copy at every quality level (for things whose number is fixed: lanterns, buoys, posts; default: 少ない draws 45 %)}
       mat is used as it is (patch it with ENVFX.swayMat first if it should bend). */
   function inst(geo,mat,pts,o){ o=o||{}; const n=pts.length; if(!n) return null;
     return iso(()=>{ const im=new V.InstancedMesh(geo.clone(),mat,n), s0=o.s?o.s[0]:0.85, s1=o.s?o.s[1]:1.2, t0=o.tint?_c.set(o.tint[0]).clone():null, t1=o.tint?_c2.set(o.tint[1]!==undefined?o.tint[1]:o.tint[0]).clone():null;
@@ -7416,7 +7417,7 @@ const ENVFX=(()=>{
       if(!geo.boundingSphere) geo.computeBoundingSphere();
       im.frustumCulled=true; im.geometry.boundingSphere=new V.Sphere(new V.Vector3(cx,cy,cz),rad+geo.boundingSphere.radius*s1*1.6+8);
       im.receiveShadow=o.receive!==false; im.instanceMatrix.needsUpdate=true;
-      return reg(im,{min:o.min||1,n,keep:o.keep!==false,shadow:o.shadow}); }); }
+      return reg(im,{min:o.min||1,n:o.all?0:n,keep:o.keep!==false,shadow:o.shadow}); }); }
   E.inst=inst;
 
   /* ---------------- plants ---------------- */
@@ -7518,6 +7519,41 @@ const ENVFX=(()=>{
     const g=new V.PlaneGeometry(w,d,sx,sz); g.rotateX(-Math.PI/2); const P=g.attributes.position, T=g.attributes.uv, a=o.dir||0, ca=Math.cos(a), sa=Math.sin(a);
     for(let i=0;i<P.count;i++){ const px=P.getX(i), pz=P.getZ(i); T.setXY(i,px*ca-pz*sa,px*sa+pz*ca); }
     const m=waterMesh(g,o); m.position.set(x,y+GY,z); m.rotation.y=rot||0; return m; });
+  /** the light material of a wide water surface: lit per vertex, opaque unless o.opacity<1, two texture reads, no ripple in the shape.
+      o: {color, foam, shine 0..2, opacity, speed (m/s), scale (pattern size, m: default 6)} */
+  function waterMatWide(o){ o=o||{}; const col=o.color===undefined?0x2f5d6e:o.color, foam=o.foam===undefined?0xd6ecf2:o.foam, op=o.opacity===undefined?1:o.opacity, sp=o.speed===undefined?0.35:o.speed,
+      sc=o.scale||6, shine=o.shine===undefined?0.7:o.shine;
+    return keepMat('waterW_'+[col,foam,op,sp,sc,shine].join('_'),()=>{ const m=new V.MeshLambertMaterial({color:col,transparent:op<1,opacity:op,map:waterTex(),depthWrite:op>=1});
+      m.polygonOffset=true; m.polygonOffsetFactor=-1; m.polygonOffsetUnits=-1;
+      patch(m,'efWaterW',{efT:U.t,efF:{value:new V.Vector4(sp/sc,1/sc,0,0)},efC:{value:new V.Color(foam)},efK:{value:new V.Vector3(shine,shine*0.35,0)}},
+        'uniform float efT; uniform vec4 efF; varying vec2 vEfA; varying vec2 vEfB;\n',
+        '{ float efS=fract(efT*efF.x);\n vEfA=uv*efF.y+vec2(0.,-efS);\n vEfB=uv.yx*efF.y*1.37+vec2(fract(efT*efF.x*0.61),0.31)+vec2(uv.x*0.05,0.);\n}\n',
+        'uniform vec3 efC; uniform vec3 efK; varying vec2 vEfA; varying vec2 vEfB;\n',
+        'float efA=texture2D(map,vEfA).r, efB=texture2D(map,vEfB).r, efS=efA*efB*2.2+efA*0.12;\n diffuseColor.rgb=mix(diffuseColor.rgb,efC,clamp(efS*efK.x,0.,1.));\n diffuseColor.a=clamp(diffuseColor.a+efS*efK.y,0.,1.);\n');
+      return m; }); }
+  E.waterMatWide=waterMatWide;
+  /** a wide flat rectangle of water (a sea round a ship, a lake, a flooded hall): like ENVFX.water but light. One quad, opaque by default,
+      no ripple in the shape, no shadow on it, lit like the ground (sun and sky; lamps near it do not show on it).
+      o: waterMatWide options + {dir}. Use it for anything over about 40 m across, ENVFX.water for the small ones. */
+  E.waterWide=(x,y,z,w,d,rot,o)=>iso(()=>{ o=o||{}; const g=new V.PlaneGeometry(w,d,1,1); g.rotateX(-Math.PI/2); const P=g.attributes.position, T=g.attributes.uv, a=o.dir||0, ca=Math.cos(a), sa=Math.sin(a);
+    for(let i=0;i<P.count;i++){ const px=P.getX(i), pz=P.getZ(i); T.setXY(i,px*ca-pz*sa,px*sa+pz*ca); }
+    const m=new V.Mesh(g,o.mat||waterMatWide(o)); m.receiveShadow=false; m.renderOrder=o.order===undefined?1:o.order; m.position.set(x,y+GY,z); m.rotation.y=rot||0; return reg(m,{min:1,keep:true}); });
+  /** moving light on a material that is shared and batched (MAT.sea, a MAT.* water box): no uv needed, the pattern comes from the world
+      position. This stage only: the material is put back as it was when the stage is cleared, other stages never see it.
+      One call per material and stage. o: {foam, shine 0..2, speed (m/s), scale (pattern size, m: default 8), dir (radians, 0 = +z)} */
+  E.shimmer=(mat,o)=>{ o=o||{}; if(!mat||!mat.isMaterial||mat.userData.efShim) return mat;
+    const obc=mat.onBeforeCompile, ck=mat.customProgramCacheKey, own=[Object.prototype.hasOwnProperty.call(mat,'onBeforeCompile'),Object.prototype.hasOwnProperty.call(mat,'customProgramCacheKey')];
+    let k0=''; try{ k0=String(ck.call(mat)); }catch(e){}
+    const sc=o.scale||8, sp=o.speed===undefined?0.5:o.speed, a=o.dir||0, shine=o.shine===undefined?0.6:o.shine;
+    const uni={efT:U.t,efMap:{value:waterTex()},efF:{value:new V.Vector4(Math.sin(a)*sp/sc,Math.cos(a)*sp/sc,1/sc,shine)},efC:{value:new V.Color(o.foam===undefined?0xd6ecf2:o.foam)}};
+    mat.userData.efShim=1;
+    mat.onBeforeCompile=function(sh,rdr){ if(obc) obc.call(this,sh,rdr); Object.assign(sh.uniforms,uni);
+      sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nvarying vec2 vEfW;\n').replace('#include <begin_vertex>','#include <begin_vertex>\n#ifdef USE_INSTANCING\n vEfW=(modelMatrix*instanceMatrix*vec4(transformed,1.)).xz;\n#else\n vEfW=(modelMatrix*vec4(transformed,1.)).xz;\n#endif\n');
+      sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nuniform float efT; uniform sampler2D efMap; uniform vec4 efF; uniform vec3 efC; varying vec2 vEfW;\n')
+        .replace('#include <map_fragment>','#include <map_fragment>\n{ vec2 efU=vEfW*efF.z; float efA=texture2D(efMap,efU-fract(efT*efF.xy)).r, efB=texture2D(efMap,efU.yx*1.37+vec2(0.31)-fract(efT*efF.yx*0.61)).r;\n diffuseColor.rgb=mix(diffuseColor.rgb,efC,clamp((efA*efB*2.2+efA*0.12)*efF.w,0.,1.)); }\n'); };
+    mat.customProgramCacheKey=()=>k0+'|efShim'; mat.needsUpdate=true;
+    restore.push(()=>{ if(own[0]) mat.onBeforeCompile=obc; else delete mat.onBeforeCompile; if(own[1]) mat.customProgramCacheKey=ck; else delete mat.customProgramCacheKey; delete mat.userData.efShim; mat.needsUpdate=true; });
+    return mat; };
   /** water inside an outline: pts [[x,z],...] (world), surface at y. o: waterMat options + {dir} */
   E.pond=(pts,y,o)=>iso(()=>{ o=o||{}; const sh=new V.Shape(pts.map(p=>new V.Vector2(p[0],-p[1]))), g=new V.ShapeGeometry(sh,6); g.rotateX(-Math.PI/2);
     const P=g.attributes.position, T=g.attributes.uv, a=o.dir||0, ca=Math.cos(a), sa=Math.sin(a);
@@ -8035,7 +8071,8 @@ Object.assign(MAT,{
   veh_dust:   new THREE.MeshStandardMaterial({color:0x8d8475, roughness:1}),
   veh_burnt:  new THREE.MeshStandardMaterial({color:0x2c2622, roughness:.95, metalness:.25}),
   veh_scorch: new THREE.MeshStandardMaterial({color:0x6a4632, roughness:1, metalness:.15}),
-  veh_beacon: new THREE.MeshStandardMaterial({color:0xff3030, emissive:0xff1414, emissiveIntensity:1.3})
+  veh_beacon: new THREE.MeshStandardMaterial({color:0xff3030, emissive:0xff1414, emissiveIntensity:1.3}),
+  veh_cream:  new THREE.MeshStandardMaterial({color:0xd8d2c4, roughness:.8, metalness:.25})
 });
 /** a steering-wheel rim for a driver facing local +x, column tilted towards him */
 const VEH_STEER=(()=>{ const g=new THREE.TorusGeometry(0.17,0.022,5,14); g.rotateY(Math.PI/2); g.rotateZ(-0.45); return g; })();
@@ -8067,8 +8104,9 @@ function veh_debris(F,len,wid,burnt,side){
 function veh_smoke(F,ox,y,oz,burnt){ const x=F.X(ox,oz), z=F.Z(ox,oz);
   if(whash(Math.abs(F.X(0,0)),Math.abs(F.Z(0,0)),66)<0.8) smokeEmitter(x,y,z,{n:9,life:5,rise:burnt?0.8:0.65,size:burnt?1.7:1.4,opacity:burnt?0.75:0.6,color:burnt?0x5c5854:0xb4b0aa,drift:0.5}); }
 /** a steering wheel at local (ox,y,oz) with its column running forward-down into the dash */
-function veh_wheel(F,ox,y,oz){ pushGeo(MAT.veh_trim,VEH_STEER,F.X(ox,oz),y,F.Z(ox,oz),F.rot);
-  F.vis(ox,y,oz,0.02,0.03,0.3,MAT.veh_trim,0,0,-0.45); F.vis(ox+0.15,y-0.07,oz,0.3,0.05,0.05,MAT.veh_trim,0,0,-0.45); }
+function veh_wheel(F,ox,y,oz,dash){ pushGeo(MAT.veh_trim,VEH_STEER,F.X(ox,oz),y,F.Z(ox,oz),F.rot);
+  F.vis(ox,y,oz,0.02,0.03,0.3,MAT.veh_trim,0,0,-0.45); F.vis(ox+0.15,y-0.07,oz,0.3,0.05,0.05,MAT.veh_trim,0,0,-0.45);
+  if(dash!==undefined && y-0.115>dash) F.vis(ox+0.285,(y-0.115+dash-0.01)/2,oz,0.07,y-0.105-dash,0.07,MAT.veh_trim); }      // v11: dash = the top of the dashboard: a shroud carries the column down to it
 /** a number plate (white, green characters) on a face at local x=ox, facing e (+1 front, -1 back) */
 function veh_plate(F,ox,y,e){ F.vis(ox,y,0,0.012,0.13,0.4,MAT.veh_plate); F.vis(ox+e*0.008,y-0.01,0,0.006,0.055,0.3,MAT.veh_plateTx); F.vis(ox+e*0.008,y+0.042,0,0.006,0.022,0.14,MAT.veh_plateTx); }
 /** a family car, 4.3 x 1.9: local +x is the bonnet. cond forces a condition (0..4 as veh_cond, 4 = wreck with the
@@ -8096,7 +8134,7 @@ function car(x,z,rot,mat,cond){
   for(const sx of [0.62,-0.32,-1.22]) V(sx,0.78,0,0.02,0.84,1.912,MAT.veh_trim);           // door seams
   for(const hx of [0.12,-0.82]) V(hx,1.04,0,0.16,0.035,1.93,MAT.veh_trim);                  // handles
   for(const wx of [1.5,-1.5]) V(wx,0.6,0,1.02,0.62,1.906,MAT.veh_trim);                     // wheel arches
-  V(0,0.3,0,1.98,0.08,1.908,MAT.veh_trim); V(-1.38,1.205,0,0.02,0.02,1.7,MAT.veh_trim);     // sills, boot lid
+  V(0,0.299,0,1.98,0.082,1.908,MAT.veh_trim); V(-1.38,1.205,0,0.02,0.02,1.7,MAT.veh_trim);     // sills, boot lid
   for(const e of [-1,1]){ V(e*2.13,0.5,0,0.1,0.24,1.88,MAT.veh_trim); veh_plate(F,e*2.186,0.52,e); }
   for(const sz of [-1,1]){
     V(2.16,0.95,sz*0.6,0.03,0.15,0.4,burnt?MAT.wearSoot:MAT.veh_lens); V(2.16,0.95,sz*0.86,0.03,0.12,0.1,MAT.veh_amber);
@@ -8126,7 +8164,7 @@ function car(x,z,rot,mat,cond){
   V(-0.2,1.216,0,2.1,0.012,1.66,MAT.dark); V(0.66,1.3,0,0.32,0.18,1.62,MAT.dark);
   for(const sz of [-0.38,0.38]){ V(0.02,1.28,sz,0.5,0.12,0.48,sm); V(-0.27,1.5,sz,0.12,0.5,0.46,sm,0,0,0.18); V(-0.335,1.8,sz,0.1,0.14,0.26,sm); }
   V(-0.85,1.27,0,0.42,0.1,1.46,sm); V(-0.98,1.5,0,0.12,0.5,1.46,sm,0,0,0.2);
-  veh_wheel(F,0.4,1.53,0.38); V(0.47,1.86,0,0.04,0.07,0.24,MAT.veh_trim);
+  veh_wheel(F,0.4,1.53,0.38); V(0.47,1.893,0,0.04,0.07,0.24,MAT.veh_trim);
   // ---- dust, tyres ----
   if(c>=1&&c<=3){ V(-0.3,2.004,0,1.42,0.008,1.56,MAT.veh_dust); V(1.55,1.216,0,1.1,0.008,1.66,MAT.veh_dust); V(-1.73,1.216,0,0.75,0.008,1.66,MAT.veh_dust); }
   const flat=(c===3||c===4)?Math.floor(whash(Math.abs(x),Math.abs(z),65)*4):-1;
@@ -8143,7 +8181,7 @@ function bus(x,z,rot){
   veh_begin(44);
   // ---- shell: main body, the low front with the driver's cab, roof, livery stripe ----
   V(-0.55,1.145,0,9.4,2.05,2.6,bm); V(4.7,0.61,0,1.1,0.98,2.6,bm); V(0,3.05,0,10.5,0.22,2.6,bm);
-  V(-0.55,1.5,0,9.4,0.16,2.612,burnt?MAT.veh_scorch:MAT.veh_plate); V(0,0.17,0,10.5,0.1,2.606,MAT.veh_trim);
+  V(-0.55,1.5,0,9.4,0.16,2.612,burnt?MAT.veh_scorch:MAT.veh_plate); V(0,0.169,0,10.49,0.102,2.606,MAT.veh_trim);
   for(const wx of [3.6,-3.2]) V(wx,0.62,0,1.2,1.0,2.606,MAT.veh_trim);
   // ---- window band: pillars, panes (a smashed bus has lost some), sill rails ----
   const bay=9.25/8;
@@ -8173,7 +8211,8 @@ function bus(x,z,rot){
   for(const sz of [-1,1]) V(-0.5,2.86,sz*0.45,9.2,0.03,0.03,MAT.veh_rim);
   V(-0.5,2.932,0,9,0.015,0.28,MAT.veh_lens);
   V(5.05,1.28,0,0.32,0.34,2.4,MAT.dark); V(4.45,1.55,0.65,0.48,0.12,0.5,sm); V(4.22,1.88,0.65,0.1,0.6,0.5,sm,0,0,0.12);
-  veh_wheel(F,4.78,1.75,0.65); V(4.75,1.45,-0.35,0.25,0.7,0.25,MAT.metal);
+  veh_wheel(F,4.78,1.75,0.65,1.45); V(4.75,1.45,-0.35,0.25,0.7,0.25,MAT.metal);
+  V(4.45,1.3,0.65,0.14,0.385,0.14,MAT.metal); V(4.45,1.13,0.65,0.34,0.03,0.34,MAT.metal);       // v11: the driver's seat stands on a pedestal (it hung 38 cm over the floor)
   // ---- condition ----
   if(c>=1&&c<=3) V(0,3.165,0,10.2,0.008,2.4,MAT.veh_dust);
   if(c===2) veh_debris(F,10.5,2.6,false,whash(Math.abs(x),Math.abs(z),64)<0.5?1:-1);
@@ -11340,8 +11379,25 @@ function mapRange(){
     {n:'待機所',x:-12,z:50},{n:'キルハウス玄関',s:'玄関',x:4.5,z:43.7},{n:'居間',x:4.5,z:55.7},{n:'廊下',x:10.5,z:50},{n:'台所',x:15.5,z:42.7},
     {n:'寝室',x:15.5,z:51},{n:'奥の部屋',s:'奥',x:22.5,z:46.7},{n:'倉庫',x:19,z:58.7},
     {n:'コース往路',s:'往路',x:68,z:31},{n:'折り返し',x:106,z:42},{n:'コース復路',s:'復路',x:68,z:53},{n:'コース入口',s:'入口',x:22,z:30}];
+  range_relief();
   flushSigns();
   range_fx(WH);
+}
+/** the moving course's relief: an earth swell the return leg runs over, a sandbag wall set at an angle by the turn,
+    a coach's stand half a storey up by the start (steps one side, a ramp the other) */
+function range_relief(){
+  const F=nx_F(0,0,0);
+  /* a low mound: colliders in steps too low to feel (9 cm) under one four-sided skin; a x b is its foot, n its steps */
+  const knoll=(F,cx,cz,a,b,rot,n,y0,skin)=>{ const G=nx_at(F,cx,cz,rot), r=0.09, d=0.2, h=n*r+0.03, A=a/2+d+0.08, B=b/2+d+0.08, ta=a/2-(n-1)*d, tb=b/2-(n-1)*d;
+    for(let i=0;i<n;i++) addCollider(G.X(0,0),y0,G.Z(0,0),a-2*i*d,(i+1)*r,b-2*i*d,G.rot);
+    G.face(skin,[[-A,y0,-B],[A,y0,-B],[ta,y0+h,-tb],[-ta,y0+h,-tb]],[0,1,-1]); G.face(skin,[[-A,y0,B],[A,y0,B],[ta,y0+h,tb],[-ta,y0+h,tb]],[0,1,1]);
+    G.face(skin,[[-A,y0,-B],[-A,y0,B],[-ta,y0+h,tb],[-ta,y0+h,-tb]],[-1,1,0]); G.face(skin,[[A,y0,-B],[A,y0,B],[ta,y0+h,tb],[ta,y0+h,-tb]],[1,1,0]);
+    G.face(skin,[[-ta,y0+h,-tb],[ta,y0+h,-tb],[ta,y0+h,tb],[-ta,y0+h,tb]],[0,1,0]); };
+  knoll(F,72,54.2,5.0,4.0,0,6,0,MAT.range_berm);
+  sandbags(109.3,46.9,-0.86,4);
+  nx_blk(F,24.0,33.4,27.0,35.8,0,0.9,MAT.concrete2,true);
+  nx_steps(F,22.8,34.6,Math.PI/2,3,0.3,0.4,2.0,MAT.concrete2,0);
+  nx_ramp(F,30.0,34.6,-Math.PI/2,0.9,3.0,2.0,MAT.concrete2,0,MAT.range_ply);
 }
 
 /* ---------- 3 : ISHKARA - a jungle-swallowed city of the moon-serpent people ---------- */
@@ -14494,7 +14550,7 @@ function pine(x,z,h,solid,snowy){
 function broadleaf(x,z,h,solid,mat){
   h=h||rr(6,9.5); GY=terrainH(x,z);
   const m=mat||(RNG()<0.6?MAT.leaf:MAT.leaf2), r=h*rr(0.26,0.34);
-  pushShape(MAT.bark,G_CYL,x,h*0.25-0.3,z,0.24,h*0.5+0.6,0.24,0,0);
+  pushShape(MAT.bark,G_CYL,x,h*0.3-0.3,z,0.24,h*0.6+0.6,0.24,0,0);                 // v11: the trunk runs up into the crown (it stopped at 0.5 h, under a crown whose underside can start at 0.52 h)
   pushShape(m,G_ICO,x,h*0.68,z,r,r*0.82,r,RNG()*TAU,0);
   pushShape(m,G_ICO,x+r*0.5,h*0.56,z+r*0.2,r*0.62,r*0.52,r*0.62,RNG()*TAU,0);
   pushShape(m,G_ICO,x-r*0.4,h*0.6,z-r*0.42,r*0.66,r*0.55,r*0.66,RNG()*TAU,0);
@@ -18255,8 +18311,9 @@ function truck(x,z,rot){ const F=lframe(x,z,rot), V=F.vis, cm0=pick([MAT.carA,MA
   V(2.45,1.3,0,0.16,0.04,2.43,MAT.veh_trim); V(3,0.75,0,1.1,0.8,2.415,MAT.veh_trim);
   // ---- inside the cab ----
   V(3.05,1.456,0,1.9,0.012,2.3,MAT.dark); V(3.75,1.6,0,0.36,0.3,2.25,MAT.dark); V(2.115,2.1,0,0.01,1.2,2.3,MAT.dark);
-  for(const sz of [-0.6,0.6]){ V(2.75,1.65,sz,0.5,0.14,0.55,sm); V(2.42,1.98,sz,0.12,0.62,0.52,sm,0,0,0.12); V(2.38,2.36,sz,0.1,0.14,0.28,sm); }
-  veh_wheel(F,3.3,1.95,0.6); V(3.68,2.62,0,0.04,0.07,0.24,MAT.veh_trim);
+  for(const sz of [-0.6,0.6]){ V(2.75,1.65,sz,0.5,0.14,0.55,sm); V(2.42,1.98,sz,0.12,0.62,0.52,sm,0,0,0.12); V(2.38,2.36,sz,0.1,0.14,0.28,sm);
+    V(2.75,1.52,sz,0.4,0.125,0.44,MAT.veh_trim); }                                              // v11: seat base (the seats hung 12 cm over the cab floor)
+  veh_wheel(F,3.34,1.95,0.6,1.75); V(3.68,2.636,0,0.04,0.07,0.24,MAT.veh_trim);
   // ---- cargo box: ribs, rails, rear doors with lock rods and hinges, lights, plate ----
   V(-1.6,1.85,0,7.4,3.0,2.5,bmat);
   for(let i=0;i<7;i++) V(-5.0+i*1.15,1.85,0,0.05,2.96,2.53,MAT.metal);
@@ -18276,7 +18333,7 @@ function truck(x,z,rot){ const F=lframe(x,z,rot), V=F.vis, cm0=pick([MAT.carA,MA
   for(const wx of [3,0.8,-3.6]) for(const wz of [-1.18,1.18]) veh_tyre(F,wx,wz,0.5,0.3,k++===flat,burnt);
   veh_end(); }
 /** a one-box van, 5.0 x 2.0: cab at local +x with a raked windscreen, panel body behind, sliding door on -z */
-function van(x,z,rot){ const F=lframe(x,z,rot), V=F.vis, m0=pick([MAT.police,MAT.cloth1,MAT.carC]);
+function van(x,z,rot){ const F=lframe(x,z,rot), V=F.vis, m0=pick([MAT.police,MAT.veh_cream,MAT.carC]);
   const c=veh_cond(x,z), burnt=c===4, bm=burnt?MAT.veh_burnt:m0, sm=burnt?MAT.wearSoot:MAT.veh_seat, side=whash(Math.abs(x),Math.abs(z),64)<0.5?1:-1;
   addCollider(x,0.3,z,5.0,2.1,2.0,rot); reliefRecord(x,0.3+GY,z,5.0,2.0,rot);
   for(const wx of [1.7,-1.7]) for(const wz of [-0.95,0.95]) addCollider(F.X(wx,wz),-0.02,F.Z(wx,wz),0.88,0.88,0.3,rot);
@@ -18300,11 +18357,12 @@ function van(x,z,rot){ const F=lframe(x,z,rot), V=F.vis, m0=pick([MAT.police,MAT
   V(1.2,1.3,0,0.02,1.9,2.012,MAT.veh_trim); V(1.35,1.15,0,0.14,0.04,2.02,MAT.veh_trim);
   for(const dx of [-0.55,0.95]) V(dx,1.3,-1.005,0.02,1.9,0.012,MAT.veh_trim);
   V(0.8,1.3,-1.01,0.14,0.04,0.02,MAT.veh_trim); V(-0.1,1.55,-1.008,2.4,0.03,0.02,MAT.veh_trim);
-  V(0,0.35,0,5.0,0.1,2.006,MAT.veh_trim); for(const wx of [1.7,-1.7]) V(wx,0.62,0,0.98,0.64,2.006,MAT.veh_trim);
+  V(0,0.349,0,4.99,0.102,2.006,MAT.veh_trim); for(const wx of [1.7,-1.7]) V(wx,0.62,0,0.98,0.64,2.006,MAT.veh_trim);
   // ---- inside the cab ----
   V(1.75,1.256,0,1.0,0.012,1.9,MAT.dark); V(2.25,1.36,0,0.3,0.2,1.85,MAT.dark); V(1.205,1.82,0,0.01,1.0,1.9,MAT.dark);
-  for(const sz of [-0.45,0.45]){ V(1.6,1.36,sz,0.45,0.12,0.5,sm); V(1.32,1.68,sz,0.12,0.6,0.48,sm,0,0,0.1); V(1.28,2.04,sz,0.1,0.14,0.26,sm); }
-  veh_wheel(F,1.95,1.72,0.45); V(2.08,2.22,0,0.04,0.07,0.24,MAT.veh_trim);
+  for(const sz of [-0.45,0.45]){ V(1.6,1.36,sz,0.45,0.12,0.5,sm); V(1.32,1.68,sz,0.12,0.6,0.48,sm,0,0,0.1); V(1.28,2.04,sz,0.1,0.14,0.26,sm);
+    V(1.6,1.28,sz,0.38,0.045,0.42,MAT.veh_trim); }                                              // v11: seat base (the seats hung 4 cm over the floor)
+  veh_wheel(F,1.95,1.72,0.45,1.46); V(1.98,2.285,0,0.04,0.07,0.24,MAT.veh_trim);              // v11: the mirror hangs from the roof (it stuck out through the windscreen)
   // ---- condition ----
   if(c>=1&&c<=3) V(-0.3,2.404,0,4.2,0.008,1.8,MAT.veh_dust);
   if(burnt){ veh_debris(F,5,2,true,side); veh_smoke(F,1.8,1.9,0,true); V(-0.65,1.0,0,2.6,0.6,2.012,MAT.veh_scorch); }
@@ -19201,7 +19259,7 @@ function dt_mapB(HB,PV,M){
       dt_solid(MAT.metal,X(2.2),0,Z(-45),0.1,2.7,0.1,0); pushSign(dt_board('タクシー','のりば TAXI','#1a1a1a','#ffd23a',160,160),X(2.2),2.95,Z(-45),0.55,0.55,0.05,R(-H2),[4,5]);
       pushSign(dt_board(s>0?'新都心駅 西口バスターミナル':'暁屋前 タクシー・バスのりば','STATION SQUARE','#1a2a4a','#ffffff',1536,160),X(0),4.5,Z(-43.42),4.4,0.46,0.02,R(0),[4,5]); for(const hx of [-1.8,1.8]) dt_box(MAT.metal,X(hx),4.865,Z(-43.42),0.04,0.31,0.04,0,false);
       for(const z of [-50,-55]) { const g=GY; GY=0; dt_box(MAT.dt_paintY,X(-5.4),0.03,Z(z),2.8,0.01,0.12,0,false); GY=g; }
-      bus(X(-5.6),Z(-51.5),R(-H2+0.02)); }
+      { const g=GY; GY=0; bus(X(-5.6),Z(-51.5),R(-H2+0.02)); GY=g; } }
     GY=0;
   });
   return dt_mapC(HB,PV,M);
@@ -19566,7 +19624,7 @@ function mapLiner(){
   for(const xs of [-1,1]) addCollider(xs*47.3,-2,0,2.0,40,36);         // the ends of the open mooring decks
   const F=WF();
   // ---- the sea, the hull and the visual bow and stern beyond the playable mooring decks ----
-  pushBox(MAT.sea,0,-9,0,2400,0.4,2400,0,0,0,false);
+  pushBox(MAT.sea,0,-9,0,2400,0.4,2400,0,0,0,false); ENVFX.shimmer(MAT.sea,{scale:14,speed:0.9,shine:0.55});
   pushBox(MAT.liner_steel,0,-0.2,0,92.6,0.39,32.6,0,0,0,false);
   pushBox(MAT.hullW,-4,-5.2,0,150,10,33,0,0,0,false); pushBox(MAT.hullN,-4,-9.53,0,150.2,1.34,33.2,0,0,0,false);
   pushBox(MAT.hullR,-4,-10.6,0,150.4,1.0,33.4,0,0,0,false);
@@ -20004,8 +20062,26 @@ function mapLiner(){
   // the intro / menu / preview cameras: shots inside the ship
   MAPVIEWS=[[[-8.2,2.0,-10.8],[2.5,3.4,1.5]],[[-8,6.4,4],[4,2,-3]],[[-10.2,2.1,-10.9],[-24,1.2,-3]],
     [[-10.4,6.5,-4.6],[-24,5.4,1.5]],[[-5.2,10.9,-6.8],[-28,10.2,4]],[[10.4,6.5,4.6],[24,5.4,-1.5]]];
+  liner_relief();
   flushSigns();
   liner_fx(fxCh);
+}
+/** the decks' relief (both halves): on the sun deck a terrace half a storey up (steps on one side, a teak ramp on another)
+    and two windbreaks set at an angle; on the promenade a hatch cover to walk over, ramped at both ends */
+function liner_relief(){
+  const TK=MAT.teak, HW=MAT.hullW, RL=MAT.rail, ST=MAT.liner_steel, Y=9.2;
+  nx_sym((F,s)=>{
+    // the terrace
+    nx_blk(F,-20.4,-1.7,-16.6,1.7,Y,Y+0.9,HW,true); nx_decal(F,-20.44,-1.74,-16.56,1.74,Y+0.9,TK);
+    nx_steps(F,-18.5,-2.9,0,3,0.3,0.4,2.4,HW,Y);
+    nx_ramp(F,-13.6,0,-Math.PI/2,0.9,3.0,2.4,HW,Y,TK);
+    nx_rail(F,-20.35,-1.65,-20.35,1.65,Y+0.9,0.9,RL); nx_rail(F,-20.35,1.65,-16.65,1.65,Y+0.9,0.9,RL);
+    // the windbreaks: white panels under a teak cap
+    nx_fence(F,-13.4,3.0,-10.6,5.6,Y,1.35,0.1,HW,TK); nx_fence(F,-26.4,-6.4,-23.6,-3.8,Y,1.35,0.1,HW,TK);
+    // the hatch cover
+    nx_ramp(F,-4.4,-14.72,Math.PI/2,0.45,2.0,2.84,HW,0,ST); nx_ramp(F,1.0,-14.72,-Math.PI/2,0.45,2.0,2.84,HW,0,ST);
+    nx_blk(F,-2.4,-16.14,-1.0,-13.3,0,0.45,HW,true); nx_decal(F,-2.82,-16.16,-0.58,-13.28,0.45,ST,0.036);
+  });
 }
 
 /* ---------------- SNOW BASE ---------------- */
@@ -20712,8 +20788,30 @@ function mapCastle(){
     {n:'北の天翔廊',s:'北天翔廊',x:-2,z:-22},{n:'南の天翔廊',s:'南天翔廊',x:2,z:22},{n:'北西の松之間',s:'松之間',x:-32,z:-20},{n:'南東の松之間',s:'南東松之間',x:32,z:20},
     {n:'北西の縁側',s:'北西縁側',x:-32,z:-28},{n:'南東の縁側',s:'南東縁側',x:32,z:28},{n:'南西の御蔵',s:'南西御蔵',x:-23,z:19},{n:'北東の御蔵',s:'北東御蔵',x:23,z:-19},
     {n:'南西の台所',s:'南西台所',x:-39,z:19},{n:'北東の台所',s:'北東台所',x:39,z:-19},{n:'北西の昇龍段',s:'北西階段',x:-43,z:-19},{n:'南東の昇龍段',s:'南東階段',x:43,z:19}];
+  castle_relief();
   flushSigns();
   castle_fx(fxG,fxN);
+}
+/** the first floor's relief (both halves): a stage of polished boards half a storey up in the great hall (steps on one
+    side, a boarded ramp on another), the bridges to the centre arched in red lacquer, a standing screen set at an angle in
+    the court */
+function castle_relief(){
+  const W=MAT.castle_wood, WL=MAT.castle_woodL, LQ=MAT.castle_lacq, BK=MAT.castle_black, IN=MAT.castle_indigo, Y=4.8;
+  nx_sym((F,s)=>{
+    // the stage
+    nx_blk(F,-26.6,-1.2,-22.2,2.6,Y,Y+0.9,W,true); nx_decal(F,-26.66,-1.26,-22.14,2.66,Y+0.9,WL);
+    for(const [x,z,w,d] of [[-24.4,-1.22,4.44,0.06],[-24.4,2.62,4.44,0.06],[-26.62,0.7,0.06,3.84],[-22.18,0.7,0.06,3.84]]) F.vis(x,Y+0.8,z,w,0.1,d,LQ);
+    nx_steps(F,-23.6,3.8,Math.PI,3,0.3,0.4,2.0,W,Y);
+    nx_ramp(F,-25.4,-4.4,0,0.9,3.2,2.0,W,Y,WL);
+    // the arched bridge
+    nx_ramp(F,-11.0,0,Math.PI/2,0.45,2.2,2.8,W,Y,LQ); nx_ramp(F,-6.0,0,-Math.PI/2,0.45,2.2,2.8,W,Y,LQ);
+    nx_blk(F,-8.8,-1.4,-8.2,1.4,Y,Y+0.45,W,true); nx_decal(F,-9.26,-1.42,-7.74,1.42,Y+0.45,LQ,0.036);
+    for(const z of [-1.5,1.5]) nx_rail(F,-10.2,z,-6.8,z,5.85,0.7,LQ);
+    // the standing screen
+    { const G=nx_at(F,-9.3,17.5,Math.atan2(3.4,2.6)), L=4.28;
+      G.box(0,Y,0,0.12,1.9,L,BK,true); G.vis(0,Y+1.05,0,0.14,1.3,L-0.5,IN); G.vis(0,Y+1.94,0,0.2,0.08,L+0.1,LQ);
+      for(const z of [-L/2+0.4,L/2-0.4]) G.vis(0,Y+0.07,z,0.8,0.14,0.16,BK); }
+  });
 }
 
 /* firing platform: a concrete stand with a slotted parapet toward the enemy and stairs at the back */
@@ -21798,8 +21896,35 @@ function mapPolar(){
     {n:'北の雪原',s:'北雪原',x:0,z:-20},{n:'南の雪原',s:'南雪原',x:0,z:20},{n:'北のレーダー',s:'北レーダー',x:0,z:-25},{n:'南のレーダー',s:'南レーダー',x:0,z:25},
     {n:'北西のシェルター',s:'北西シェルター',x:-21,z:-24.8},{n:'南東のシェルター',s:'南東シェルター',x:21,z:24.8},{n:'南西のシェルター',s:'南西シェルター',x:-37.5,z:22.5},{n:'北東のシェルター',s:'北東シェルター',x:37.5,z:-22.5},
     {n:'北西の燃料タンク',s:'北西タンク',x:-36.8,z:-17.6},{n:'南東の燃料タンク',s:'南東タンク',x:36.8,z:17.6},{n:'南西の気象観測所',s:'南西気象',x:-28.5,z:27.5},{n:'北東の気象観測所',s:'北東気象',x:28.5,z:-27.5}];
+  polar_relief();
   nx_done();
   polar_fx(fxFlags,fxMast);
+}
+/** the yards' relief (both halves): a wind-packed mound, a snow fence set at an angle, a loading dock half a storey up
+    (steps one side, a snow ramp the other), a lookout stand with two flights */
+function polar_relief(){
+  const M=MAT;
+  /* a low mound: colliders in steps too low to feel (9 cm) under one four-sided skin; a x b is its foot, n its steps */
+  const knoll=(F,cx,cz,a,b,rot,n,y0,skin)=>{ const G=nx_at(F,cx,cz,rot), r=0.09, d=0.2, h=n*r+0.03, A=a/2+d+0.08, B=b/2+d+0.08, ta=a/2-(n-1)*d, tb=b/2-(n-1)*d;
+    for(let i=0;i<n;i++) addCollider(G.X(0,0),y0,G.Z(0,0),a-2*i*d,(i+1)*r,b-2*i*d,G.rot);
+    G.face(skin,[[-A,y0,-B],[A,y0,-B],[ta,y0+h,-tb],[-ta,y0+h,-tb]],[0,1,-1]); G.face(skin,[[-A,y0,B],[A,y0,B],[ta,y0+h,tb],[-ta,y0+h,tb]],[0,1,1]);
+    G.face(skin,[[-A,y0,-B],[-A,y0,B],[-ta,y0+h,tb],[-ta,y0+h,-tb]],[-1,1,0]); G.face(skin,[[A,y0,-B],[A,y0,B],[ta,y0+h,tb],[ta,y0+h,-tb]],[1,1,0]);
+    G.face(skin,[[-ta,y0+h,-tb],[ta,y0+h,-tb],[ta,y0+h,tb],[-ta,y0+h,tb]],[0,1,0]); };
+  nx_sym((F,s)=>{
+    knoll(F,-26.0,-18.1,4.0,3.0,0.3,7,0,M.nx_drift);
+    // the snow fence: slatted boards on steel posts, drifted on the lee side
+    nx_fence(F,-7.6,-18.0,-3.4,-15.6,0,1.3,0.12,M.nx_plankD,M.nx_steel);
+    for(const k of [0,0.5,1]) F.vis(-7.6+4.2*k,0.78,-18.0+2.4*k,0.16,1.56,0.16,M.nx_steel);
+    // the loading dock
+    nx_blk(F,-31.4,20.6,-28.2,23.4,0,0.9,M.nx_cladG,true); nx_decal(F,-31.4,20.6,-28.2,23.4,0.9,M.nx_grate);
+    nx_steps(F,-32.6,22.0,Math.PI/2,3,0.3,0.4,2.0,M.nx_floorO,0);
+    nx_ramp(F,-25.6,22.0,-Math.PI/2,0.9,2.6,2.4,M.nx_snowP,0,M.nx_drift);
+    // the lookout stand
+    nx_blk(F,-8.4,21.4,-5.4,24.0,0,1.8,M.nx_cladG,true); nx_decal(F,-8.4,21.4,-5.4,24.0,1.8,M.nx_grate);
+    nx_steps(F,-10.4,22.7,Math.PI/2,5,0.36,0.4,1.6,M.nx_floorO,0);
+    nx_steps(F,-6.9,19.4,0,5,0.36,0.4,1.6,M.nx_floorO,0);
+    nx_rail(F,-8.3,23.9,-5.5,23.9,1.8,1.0,M.nx_steelL); nx_rail(F,-5.5,21.5,-5.5,23.9,1.8,1.0,M.nx_steelL);
+  });
 }
 /* ---------------------------------------------------------------------
    FRONTIER JUNCTION (荒野の町): a cattle town at noon in a red-rock canyon. No through street: the town is a knot of
@@ -21978,7 +22103,7 @@ function frontier_fx(mills){
   const E=ENVFX, M=MAT; E.wind(Math.PI/2,1.5);
   E.particles('sand',{density:0.55});
   E.critters('bird',{n:5,at:[0,34,0],r:[38,24],h:3,speed:3,s:2.2});
-  const led=[[[-15.2,0.94,24.0],[-11.5,0.94,24.7],[-8.0,0.94,24.1]],[[-13.4,1.84,26.4],[-10.0,1.84,27.3],[-6.8,1.84,26.5]]];
+  const led=[[[-15.2,0.94,24.0],[-11.5,0.94,24.3],[-8.0,0.94,24.1]],[[-13.4,1.84,26.4],[-10.0,1.84,26.7],[-6.8,1.84,26.5]]];
   E.critters('lizard',{paths:led.concat(led.map(p=>p.map(([x,y,z])=>[-x,y,-z]))),pause:5});
   // water: the four troughs and the windmill's stock tank on each side
   const wo={color:0x3f6a72,opacity:0.7,speed:0.03,scale:1.2,wave:0,shine:0.7};
@@ -22369,7 +22494,7 @@ function mapFrontier(){
     nx_rock(F,-17.8,22.9,1.4,M.nx_rockR); nx_rock(F,-3.2,22.4,1.1,M.nx_rockRD);
     nx_cactus(F,-17.4,29.8,1.8); nx_cactus(F,-2.6,27.0,1.6);
     // hitching rails, troughs and crates breaking the lanes
-    nx_rail(F,-37.4,-8.6,-34.2,-8.6,0,1.0,M.woodDark); nx_wagon(F,-31.6,-10.4,0.12,3.6,1.6,0.55,0.45,M.nx_woodW,0.5,false);
+    nx_rail(F,-37.4,-8.6,-34.2,-8.6,0,1.0,M.woodDark); nx_wagon(F,-31.6,-10.4,0.12,3.6,1.6,0.55,0.4,M.nx_woodW,0.5,false);
     frontier_trough(F,-29.6,8.1,2.4,0.8);
     nx_crate(F,-24.4,8.2,0.3,1.3,1.1,1.2,M.woodDark); nx_barrel(F,-19.2,8.4); nx_rail(F,-24.8,10.2,-21.6,10.2,0,1.0,M.woodDark);
     nx_cactus(F,-43.0,-3.0,2.0);
@@ -22397,8 +22522,33 @@ function mapFrontier(){
     {n:'南西の岩山',s:'南西岩山',x:-10,z:28,y:1.8},{n:'北東の岩山',s:'北東岩山',x:10,z:-28,y:1.8},
     {n:'北西の台地',s:'北西台地',x:-33,z:-28,y:3.6},{n:'南東の台地',s:'南東台地',x:33,z:28,y:3.6},{n:'第三坑',s:'第三坑',x:-33,z:-27.7},{n:'第七坑',s:'第七坑',x:33,z:27.7},
     {n:'西の柵囲い',s:'西柵',x:-49,z:-16},{n:'東の柵囲い',s:'東柵',x:49,z:16},{n:'西の風車',s:'西風車',x:-48,z:24},{n:'東の風車',s:'東風車',x:48,z:-24}];
+  frontier_relief();
   nx_done();
   frontier_fx(fxMill);
+}
+/** the town's relief (both halves): a swell of sand in the main street, a board fence set at an angle, a loading dock half a
+    storey up (steps one side, a plank ramp the other), and a rock ramp and steps up the three shelves behind the store */
+function frontier_relief(){
+  const M=MAT;
+  /* a low mound: colliders in steps too low to feel (9 cm) under one four-sided skin; a x b is its foot, n its steps */
+  const knoll=(F,cx,cz,a,b,rot,n,y0,skin)=>{ const G=nx_at(F,cx,cz,rot), r=0.09, d=0.2, h=n*r+0.03, A=a/2+d+0.08, B=b/2+d+0.08, ta=a/2-(n-1)*d, tb=b/2-(n-1)*d;
+    for(let i=0;i<n;i++) addCollider(G.X(0,0),y0,G.Z(0,0),a-2*i*d,(i+1)*r,b-2*i*d,G.rot);
+    G.face(skin,[[-A,y0,-B],[A,y0,-B],[ta,y0+h,-tb],[-ta,y0+h,-tb]],[0,1,-1]); G.face(skin,[[-A,y0,B],[A,y0,B],[ta,y0+h,tb],[-ta,y0+h,tb]],[0,1,1]);
+    G.face(skin,[[-A,y0,-B],[-A,y0,B],[-ta,y0+h,tb],[-ta,y0+h,-tb]],[-1,1,0]); G.face(skin,[[A,y0,-B],[A,y0,B],[ta,y0+h,tb],[ta,y0+h,-tb]],[1,1,0]);
+    G.face(skin,[[-ta,y0+h,-tb],[ta,y0+h,-tb],[ta,y0+h,tb],[-ta,y0+h,tb]],[0,1,0]); };
+  nx_sym((F,s)=>{
+    knoll(F,-8.8,1.3,5.0,3.0,0.2,7,0,M.nx_dirt);
+    nx_fence(F,-13.2,6.2,-9.0,9.4,0,1.5,0.1,M.nx_woodW,M.nx_woodR);
+    for(const k of [0,0.5,1]) F.vis(-13.2+4.2*k,0.85,6.2+3.2*k,0.16,1.7,0.16,M.nx_woodR);
+    // the loading dock
+    nx_blk(F,-13.9,13.4,-11.1,15.8,0,0.9,M.nx_woodR,true); nx_decal(F,-13.95,13.35,-11.05,15.85,0.9,M.nx_walk);
+    nx_steps(F,-12.5,12.2,0,3,0.3,0.4,2.0,M.nx_woodR,0);
+    nx_ramp(F,-12.5,18.8,Math.PI,0.9,3.0,2.2,M.nx_woodR,0,M.nx_walk);
+    // up the rock shelves: a ramp to the first, steps to the second and the third
+    nx_ramp(F,-12.4,20.9,0,0.9,2.6,2.4,M.nx_rockRD,0,M.nx_rockR);
+    nx_steps(F,-12.4,24.6,0,3,0.3,0.4,1.6,M.nx_rockRD,0.9);
+    nx_steps(F,-9.4,27.0,0,3,0.3,0.4,1.6,M.nx_rockRD,1.8);
+  });
 }
 /* ---------------------------------------------------------------------
    LUCID HALLS (夢見の回廊): a pastel building from a half-remembered childhood dream, under a sky that cannot decide
@@ -22739,6 +22889,29 @@ function lucid_fx(eyes){
     E.plants('flower',E.scatter({rect:s>0?[-49.6,-0.6,27.3,27.9]:[0.6,49.6,-27.9,-27.3],n:46,minD:0.5,clear:false}).map(p=>[p[0],p[1],0.02]),{col:s>0?0xf3b0c9:0xa8ccf3,col2:0xf8e3a2,amp:0.05});
     E.critters('butterfly',{n:4,at:[s*-25,1.3,s*27.5],r:[20,0.5],col:s>0?0xcab4f0:0xfbd2bc}); }
 }
+/** the rooms' relief (both halves): a tiled dais half a storey up in the hall of doors (steps one side, a ramp the other),
+    a wall standing at an angle, a mound in the lawn, and giant toy blocks to climb: a cube, a flight of steps, a wedge */
+function lucid_relief(){
+  const M=MAT;
+  /* a low mound: colliders in steps too low to feel (9 cm) under one four-sided skin; a x b is its foot, n its steps */
+  const knoll=(F,cx,cz,a,b,rot,n,y0,skin)=>{ const G=nx_at(F,cx,cz,rot), r=0.09, d=0.2, h=n*r+0.03, A=a/2+d+0.08, B=b/2+d+0.08, ta=a/2-(n-1)*d, tb=b/2-(n-1)*d;
+    for(let i=0;i<n;i++) addCollider(G.X(0,0),y0,G.Z(0,0),a-2*i*d,(i+1)*r,b-2*i*d,G.rot);
+    G.face(skin,[[-A,y0,-B],[A,y0,-B],[ta,y0+h,-tb],[-ta,y0+h,-tb]],[0,1,-1]); G.face(skin,[[-A,y0,B],[A,y0,B],[ta,y0+h,tb],[-ta,y0+h,tb]],[0,1,1]);
+    G.face(skin,[[-A,y0,-B],[-A,y0,B],[-ta,y0+h,tb],[-ta,y0+h,-tb]],[-1,1,0]); G.face(skin,[[A,y0,-B],[A,y0,B],[ta,y0+h,tb],[ta,y0+h,-tb]],[1,1,0]);
+    G.face(skin,[[-ta,y0+h,-tb],[ta,y0+h,-tb],[ta,y0+h,tb],[-ta,y0+h,tb]],[0,1,0]); };
+  nx_sym((F,s)=>{
+    nx_blk(F,-30.5,1.2,-27.3,4.4,0,0.9,M.nx_lTileP,true);
+    nx_steps(F,-31.7,2.8,Math.PI/2,3,0.3,0.4,2.0,M.nx_lTileM,0);
+    nx_ramp(F,-24.3,2.8,-Math.PI/2,0.9,3.0,2.4,M.nx_lTileM,0,M.nx_lLil);
+    nx_fence(F,-19.0,-6.0,-16.0,-2.2,0,2.4,0.3,M.nx_lPink,M.nx_lMint);
+    knoll(F,-4.0,14.4,5.6,2.8,0.2,7,0,M.nx_lLawn);
+    // the toy blocks
+    nx_blk(F,-13.5,14.7,-11.5,16.7,0,1.8,M.nx_lMint,true);
+    nx_steps(F,-15.9,15.7,Math.PI/2,6,0.3,0.4,1.6,M.nx_lLil,0);
+    nx_ramp(F,-7.9,15.7,-Math.PI/2,1.8,3.6,1.6,M.nx_lPink,0,M.nx_lPink);
+    nx_rail(F,-13.45,14.75,-11.55,14.75,1.8,0.9,M.nx_lLil); nx_rail(F,-13.45,16.65,-11.55,16.65,1.8,0.9,M.nx_lLil);
+  });
+}
 function mapLucid(){
   MAP.minx=-51.0001; MAP.maxx=51.0001; MAP.minz=-31.8001; MAP.maxz=31.8001;  // a hair past the grid, so the nav grid is symmetric
   RNG=mulberry(52241);
@@ -22931,6 +23104,7 @@ function mapLucid(){
     {n:'北のラウンジ',s:'北ラウンジ',x:0,z:-15},{n:'南のラウンジ',s:'南ラウンジ',x:0,z:15},{n:'行き止まりの階段',s:'階段の上',x:-14.8,z:21,y:2.4},{n:'行き止まりの階段（東）',s:'東階段の上',x:14.8,z:-21,y:2.4},
     {n:'北の水の廊下',s:'北水廊下',x:-25,z:-24},{n:'南の水の廊下',s:'南水廊下',x:25,z:24},{n:'南の住宅街',s:'南住宅街',x:-25,z:25},{n:'北の住宅街',s:'北住宅街',x:25,z:-25},
     {n:'監視台',s:'監視台',x:-10.8,z:-5.6,y:2},{n:'東の監視台',s:'東監視台',x:10.8,z:5.6,y:2}];
+  lucid_relief();
   nx_done();
   for(const o of world.children) if(o.material===MAT.nx_lWaterS){ o.castShadow=false; o.receiveShadow=false; o.renderOrder=2; }
   // where a footstep splashes: [x0,x1,z0,z1,below y] for both halves
@@ -27217,8 +27391,9 @@ let ENT_ID=0;
 const _stp=new V3();
 /** is the step up at (x,z) closed to a body whose feet are at y (no room to stand on it, not even crouched)? */
 function stepShut(x,z,y){ const g2=groundHeight(x,z,MOVE.radius,y+0.05); return g2>y+0.001 && headroomAt(x,z,g2,MOVE.radius)<MOVE.crouchH; }
-/* ---- the height a body is SEEN at: viewDy(a), added to pos.y for the player's eye and for everybody's model, nothing else.
-   The feet (pos.y), the hit boxes and every rule of movement are as they were. A slope here is a row of small steps, and
+/* ---- the height a body is SEEN at: viewDy(a), added to pos.y for everything that is the BODY: the model, the camera, the hit
+   boxes, the eye (sight, and where rounds leave from) and the points a body is aimed at - the same for the player, the CPUs and
+   the boss. The feet (pos.y) and every rule of movement are as they were. A slope here is a row of small steps, and
    the feet take each one in a single frame: that was the juddering. What is seen is the ground averaged over 0.6 m along
    the way the body is going (six samples of the same groundHeight the feet use), eased over a couple of frames, so a row
    of steps reads as the slope it is drawn as and a staircase as an even climb. On level ground and on terrain: nothing. ---- */
@@ -27259,12 +27434,12 @@ class Actor{
     this._hb=[{part:'head',cx:0,cz:0,rot:0},{part:'body',cx:0,cz:0,rot:0},{part:'leg',cx:0,cz:0,rot:0}];
   }
   get eye(){ return this.pos.y + (this.isPlayer?0:1.72) - (this.crouch*0.60); }
-  eyePos(out){ out.set(this.pos.x, this.pos.y + 1.66 - this.crouch*0.58, this.pos.z); return out; }
-  chestPos(out){ out.set(this.pos.x, this.pos.y + 1.28 - this.crouch*0.45, this.pos.z); return out; }
+  eyePos(out){ out.set(this.pos.x, this.pos.y + viewDy(this) + 1.66 - this.crouch*0.58, this.pos.z); return out; }      // v11: the body is where it is seen (viewDy): eye, chest and hit boxes, for everybody
+  chestPos(out){ out.set(this.pos.x, this.pos.y + viewDy(this) + 1.28 - this.crouch*0.45, this.pos.z); return out; }
   get height(){ return lerp(MOVE.height,MOVE.crouchH,this.crouch); }
 
   hitboxes(){
-    const c=1-this.crouch*0.35, y=this.pos.y;
+    const c=1-this.crouch*0.35, y=this.pos.y+viewDy(this);
     const hb=this._hb;
     hb[0].minx=this.pos.x-0.17; hb[0].maxx=this.pos.x+0.17;
     hb[0].minz=this.pos.z-0.17; hb[0].maxz=this.pos.z+0.17;
@@ -27622,7 +27797,7 @@ function nearMissScan(shooter,o,d,tEnd,hitActor){
   for(let i=0;i<actors.length;i++){
     const a=actors[i];
     if(a===shooter||a===hitActor||!a.alive||a.isPlayer||a.remote||a.team===shooter.team||!a.onNearMiss) continue;
-    const ax=a.pos.x-o.x, ay=a.pos.y+1.2-o.y, az=a.pos.z-o.z;
+    const ax=a.pos.x-o.x, ay=a.pos.y+viewDy(a)+1.2-o.y, az=a.pos.z-o.z;
     const tt=ax*d.x+ay*d.y+az*d.z;
     if(tt<1||tt>tEnd+2.5) continue;
     const k=Math.min(tt,tEnd), mx=ax-d.x*k, my=ay-d.y*k, mz=az-d.z*k;
@@ -29922,7 +30097,7 @@ class Bot extends Actor{
         if(Math.abs(df)>0.6){ if(GAME.time-(this.ai_lkT||-99)<1.8) lk=this.ai_lkYaw; else this.ai_lkT=GAME.time; } }
       this.ai_lkYaw=lk;
       dy=(this.ai_look!==null&&this.ai_look!==undefined ? this.ai_look : lk)+this.idleLook*0.4*(1-pa*0.85);
-      dp=pa*Math.atan2(this.lastKnown.y+1.55-(this.pos.y+1.66-this.crouch*0.58),Math.max(2,Math.hypot(vx,vz)));
+      dp=pa*Math.atan2(this.lastKnown.y+1.55-(this.pos.y+viewDy(this)+1.66-this.crouch*0.58),Math.max(2,Math.hypot(vx,vz)));
       // the one it was fighting has just gone out of sight (or gone down): the eyes stay on the place he was last seen for a
       // moment, as anyone's would, then ease back over half a second to the corner it expects - not straight back to wherever
       // it happened to be looking before the fight
@@ -29933,7 +30108,7 @@ class Bot extends Actor{
           { const r0=lerp(this.skill.turn[0],this.skill.turn[1],this.aggro)*0.32; let sy=shY0===undefined?this.aimYaw:shY0, e=dy-sy; while(e>Math.PI) e-=TAU; while(e<-Math.PI) e+=TAU;
             const st=clamp(e*9,-r0,r0)*dt; this.ai_shY=sy+(Math.abs(st)>Math.abs(e)?e:st); }
           let d2=lk-dy;   /* lk: the same bearing as above, which does not flip between two contacts reported in turn */ while(d2>Math.PI) d2-=TAU; while(d2<-Math.PI) d2+=TAU; dy+=d2*kk;
-          dp+=(Math.atan2(this.lastKnown.y+1.25-(this.pos.y+1.66-this.crouch*0.58),Math.max(2,Math.hypot(vx,vz)))-dp)*kk; } }
+          dp+=(Math.atan2(this.lastKnown.y+1.25-(this.pos.y+viewDy(this)+1.66-this.crouch*0.58),Math.max(2,Math.hypot(vx,vz)))-dp)*kk; } }
       if(GAME.time<(this.ai_pfT||0)){ dy=this.ai_pfY; dp=this.ai_pfP; }                    // firing at the spot he will step into: the gun stays on that line
     } else if(this.ai_look!==null && this.ai_look!==undefined && !(this.scanT>0 && this.state==='advance' && this.ai.preaim<0.5)){
       dy=this.ai_look+this.idleLook*0.15; dp=0;
@@ -31135,7 +31310,7 @@ const TAGS = (()=>{
     for(let i=0;i<pool.length;i++){
       const it=pool[i], a=list[i];
       if(!a||!a.alive){ if(it.shown){ it.el.style.display='none'; it.shown=false; } continue; }
-      _t2.set(a.pos.x, a.pos.y+2.30-a.crouch*0.55, a.pos.z);
+      _t2.set(a.pos.x, a.pos.y+viewDy(a)+2.30-a.crouch*0.55, a.pos.z);
       const sc=toScreen(_t2), dist=_t1.distanceTo(a.pos);
       if(!sc){ if(it.shown){ it.el.style.display='none'; it.shown=false; } continue; }
       if(!it.shown){ it.el.style.display='block'; it.shown=true; }
@@ -33109,7 +33284,7 @@ const REPLAY = {
     for(const a of actors){
       if(a===player && !a.spectator) this.selfId=a.id;
       snap.actors.push({id:a.id, team:a.team, name:a.name,
-        x:a.pos.x,y:a.pos.y,z:a.pos.z, yaw:a.yaw, pitch:a.pitch, hp:a.hp, alive:a.alive,
+        x:a.pos.x,y:a.pos.y+viewDy(a),z:a.pos.z, yaw:a.yaw, pitch:a.pitch, hp:a.hp, alive:a.alive,
         c:a.crouch||0, w:a.weapon?a.weapon.id:'ar', ad:povAim(a)?1:0});
     }
     this.frames.push(snap);
@@ -36783,7 +36958,7 @@ function brClutter(cx,cz,spread,n,kind){
     let fn;
     if(kind==='city') fn= r<0.25?()=>barrier(x,z,rot) : r<0.45?()=>crateStack(x,z,rot) : r<0.6?()=>sandbags(x,z,rot,3) : r<0.75?()=>palletProp(x,z,rot) : r<0.88?()=>rubblePile(x,z,1.4,1.1) : ()=>drum(x,z);
     else if(kind==='farm') fn= r<0.4?()=>brHay(x,z) : r<0.6?()=>tireStack(x,z) : r<0.8?()=>spool(x,z,rot) : ()=>crateStack(x,z,rot);
-    else if(kind==='wood') fn= r<0.4?()=>fallenLog(x,z,rot) : r<0.6?()=>stump(x,z) : r<0.8?()=>wood_logPile(x,z,rot,4) : ()=>rock(x,z,rand(0.8,1.8));
+    else if(kind==='wood') fn= r<0.4?()=>fallenLog(x,z,rot) : r<0.6?()=>stump(x,z) : r<0.8?()=>wood_logPile(x,z,rot,4) : ()=>brRock(x,z,rand(0.8,1.8));
     else if(kind==='desert') fn= r<0.3?()=>crateStack(x,z,rot) : r<0.55?()=>palletProp(x,z,rot) : r<0.75?()=>potProp(x,z,rand(0.8,1.2)) : ()=>barrelProp(x,z);
     else fn= r<0.35?()=>crateStack(x,z,rot) : r<0.6?()=>drum(x,z) : r<0.8?()=>pipeStack(x,z,rot) : ()=>palletProp(x,z,rot);
     const loot=Math.random()<0.35;
@@ -36802,6 +36977,32 @@ function brTree(x,z,b){
   else if(b==='harbor') pine(x,z,rand(6,9),true,false);
   else { if(Math.random()<0.5) broadleaf(x,z,rand(6,9),true); else pine(x,z,rand(6,10),true,false); }
   GY=0;
+}
+/** v11: a boulder / a bush on the island sits INTO a slope. rock() and bush() stand their middle on the ground under their middle: on a bank
+    the downhill side of the stone hung in the air (up to a metre under a 2.6 m boulder). Same shapes, same dice; only the height they
+    are set at: low enough that the underside is in the ground all the way round. */
+function brRock(x,z,s,mat){
+  s=s||rr(0.8,2.0); const g0=terrainH(x,z), sy=s*rr(0.55,0.85), ry=RNG()*TAU; let a=1e9, b=1e9;
+  for(let k=0;k<8;k++){ const cx=Math.cos(k*0.7854), cz=Math.sin(k*0.7854); a=Math.min(a,terrainH(x+cx*s*0.3,z+cz*s*0.3)); b=Math.min(b,terrainH(x+cx*s*0.6,z+cz*s*0.6)); }
+  GY=Math.min(g0,a+0.286*sy-0.03,b+0.07*sy-0.03);
+  pushShape(mat||MAT.rock,G_DODE,x,sy*0.45,z,s,sy,s*rr(0.7,1),ry,rr(-0.2,0.2));
+  addCollider(x,-0.5,z,s*1.25,sy*1.2+0.5,s*1.1,ry);
+  GY=0;
+}
+function brBush(x,z,s,mat){ s=s||rr(0.7,1.3); let b=terrainH(x,z); for(let k=0;k<8;k++) b=Math.min(b,terrainH(x+Math.cos(k*0.7854)*s*0.5,z+Math.sin(k*0.7854)*s*0.45)); GY=b-0.03;
+  pushShape(mat||MAT.leaf2,G_ICO,x,s*0.38,z,s,s*0.6,s*0.9,RNG()*TAU,0,false); GY=0; }
+/** v11: a field fence on the island follows the ground: fenceRun() draws level rails from the middle of each span, so on a slope one end of a rail
+    hung in the air and the other was buried. Same posts; the rails run from post foot to post foot,
+    and where a road or a track of the island crosses the fence it is left open. */
+function brFenceRun(ax,az,bx,bz){
+  const len=Math.hypot(bx-ax,bz-az), n=Math.max(1,Math.round(len/2.4)), rot=Math.atan2(-(bz-az),bx-ax), seg=len/n, RDL=BRM.rdList||[];
+  const onRd=(x,z,pad)=>{ for(const q of RDL){ const dx=q[2]-q[0], dz=q[3]-q[1], u=clamp(((x-q[0])*dx+(z-q[1])*dz)/(dx*dx+dz*dz||1),0,1); if(Math.hypot(q[0]+dx*u-x,q[1]+dz*u-z)<q[4]*0.5+pad) return true; } return false; };
+  for(let i=0;i<=n;i++){ const x=lerp(ax,bx,i/n), z=lerp(az,bz,i/n), in0=onRd(x,z,0.15);
+    if(!in0) onGround(x,z,()=>pushBox(MAT.woodDark,x,0.5,z,0.12,1.2,0.12,rot));
+    if(i<n){ const x2=lerp(ax,bx,(i+1)/n), z2=lerp(az,bz,(i+1)/n), h0=terrainH(x,z), h1=terrainH(x2,z2), mx=(x+x2)/2, mz=(z+z2)/2, tilt=Math.atan2(h1-h0,seg), L=Math.hypot(seg,h1-h0);
+      if(in0 || onRd(x2,z2,0.15) || onRd(mx,mz,0.3)) continue;                              // a road or a track passes here: the fence is open (no rails, nothing solid)
+      GY=(h0+h1)/2; pushBox(MAT.wood,mx,0.45,mz,L,0.09,0.05,rot,0,tilt); pushBox(MAT.wood,mx,0.9,mz,L,0.09,0.05,rot,0,tilt);
+      GY=terrainH(mx,mz); addCollider(mx,0,mz,seg,1.0,0.1,rot); GY=0; } }                  // the collider is the one fenceRun() made
 }
 /** a cylinder tank / silo with a matching box collider */
 function brTank(x,z,r,h,mat){ onGround(x,z,()=>{ pushShape(mat||MAT.tank,G_CYL,x,h/2,z,r,h,r,0,0); pushShape(MAT.truss,G_CYL,x,h+0.1,z,r*1.02,0.2,r*1.02,0,0); addCollider(x,-0.3,z,r*1.6,h+0.3,r*1.6); }); }
@@ -36884,7 +37085,7 @@ function brCityLot(x,z,type,H){
       for(const s of [-1,1]){ box(x+s*11.5,0,z-6.5,1.2,1.0,9,MAT.hedge,true,0); box(x+s*11.5,0,z+6.5,1.2,1.0,9,MAT.hedge,true,0); box(x-6.5,0,z+s*11.5,9,1.0,1.2,MAT.hedge,true,0); box(x+6.5,0,z+s*11.5,9,1.0,1.2,MAT.hedge,true,0); }
       wood_bench(x+3.2,z+5,0); wood_bench(x-3.2,z-5,0); });
       for(const [a,b] of [[-7,-7],[7,-7],[-7,7],[7,7],[-9,1],[9,-1]]) if(Math.random()<0.85) broadleaf(x+a+rand(-1,1),z+b+rand(-1,1),rand(6,8.5),true);
-      for(let i=0;i<5;i++) bush(x+rand(-9,9),z+rand(-9,9));
+      for(let i=0;i<5;i++) brBush(x+rand(-9,9),z+rand(-9,9));
       GY=0; SP(x+3,z+3,null,1); SP(x-8,z+8,null,1);
     };
   }
@@ -36919,7 +37120,7 @@ function brCityLot(x,z,type,H){
   }
   /* 'yard': a building site with containers, pipes, a scaffold tower and spoil heaps */
   return ()=>{ onGround(x,z,()=>{
-      fenceRun(x-12,z-12,x+12,z-12); fenceRun(x+12,z+12,x-12,z+12);
+      brFenceRun(x-12,z-12,x+12,z-12); brFenceRun(x+12,z+12,x-12,z+12);
       container(x-6,z-6,0,pick(CARGO)); container(x-6,z-6,0,pick(CARGO),2.74); container(x+5,z+7,Math.PI/2,pick(CARGO));
       pipeStack(x+6,z-6,0.2); crateStack(x-7,z+6,0.5); sandbags(x+1,z+1,0.8,3); rubblePile(x-1,z-9.5,2.0,1.4); });
     watchTower(x+8.5,z+1,Math.PI,5.2); GY=0;
@@ -36979,7 +37180,7 @@ function brCity(){
   cells.forEach(([x,z],i)=>{ const fn=brCityLot(x,z,deck[i%deck.length],H); BRM.plan.push({x,z,r:0,pad:0,fn}); });
   // the corners beyond the grid: little groves
   for(const [gx,gz] of [[-68,-68],[68,-68],[-68,68],[68,68]]){ const x=gx*0.93, z=gz*0.93;
-    BRM.plan.push({x,z,r:0,pad:0,fn:()=>{ for(let i=0;i<5;i++) broadleaf(x+rand(-8,8),z+rand(-8,8),rand(6,9),true); for(let i=0;i<4;i++) bush(x+rand(-9,9),z+rand(-9,9)); GY=0; }}); }
+    BRM.plan.push({x,z,r:0,pad:0,fn:()=>{ for(let i=0;i<5;i++) broadleaf(x+rand(-8,8),z+rand(-8,8),rand(6,9),true); for(let i=0;i<4;i++) brBush(x+rand(-9,9),z+rand(-9,9)); GY=0; }}); }
   // the central square: a monument, a burnt bus, sandbag lines, rubble — fought over first
   BRM.plan.push({x:0,z:0,r:0,pad:0,fn:()=>{ withGY(H,()=>{
     paving(0,0,26,26,MAT.tile);
@@ -37058,6 +37259,28 @@ function brCityEnds(){
       else { const p=at(0,2.6), q=at(3.0,-0.9); onGround(p[0],p[1],()=>crater(p[0],p[1],2.2)); onGround(q[0],q[1],()=>barrier(q[0],q[1],rotB+0.3)); }  // blown up
     } }
   finally{ Math.random=R0; GY=0; }
+  brRoadOut();
+}
+/** v11: where a street runs on as a country road, the asphalt does not stop at a ruled line with faint earth after it: it breaks up - chipped
+    pieces along its end, smaller ones strewn along the first metres of gravel - and the road out is marked: wooden stakes on both sides
+    and stones along its edges for the first 55 m. Its own dice (nothing built after this changes). */
+function brRoadOut(){
+  const R0=Math.random, rng=mulberry(((ROY.seed|0)^0x7a11)>>>0), E=BRM.rdEnds||[]; Math.random=rng;
+  try{
+    for(const e of E){ if(!e.city || !e.open || !e.to) continue;
+      const rotB=e.ux?Math.PI/2:0, tx=e.to.x-e.x, tz=e.to.z-e.z, L=Math.hypot(tx,tz)||1, ux=tx/L, uz=tz/L; let hh=0.034;
+      for(let i=0;i<5;i++){ const s=-3.6+i*1.8+(rng()-0.5)*0.4, f=1.0+rng()*0.35, w=1.0+rng()*0.55, dd=0.7+rng()*0.5, x=e.x+e.uz*s+e.ux*f, z=e.z-e.ux*s+e.uz*f, ry=rotB+(rng()-0.5)*0.4; hh+=0.004;       // chipped pieces along the end of the asphalt
+        const h=hh; onGround(x,z,()=>pushBox(MAT.asphalt,x,h/2,z,w,h,dd,ry,0,0,false)); }
+      const n=Math.min(9,Math.floor((L-1.5)/1.35));
+      for(let j=0;j<n;j++){ const t=2.4+j*1.35, k=1-j/(n+2), s=(rng()-0.5)*2.6, w=(0.55+rng()*0.75)*k+0.25, dd=(0.5+rng()*0.6)*k+0.2, x=e.x+ux*t-uz*s, z=e.z+uz*t+ux*s, ry=rng()*TAU; hh+=0.004;                // smaller and fewer towards the gravel
+        if(Math.hypot(x,z)>97.8) continue;                                                                                                                                                                        // not under the checkpoint at the road's start
+        const h=hh; onGround(x,z,()=>pushBox(MAT.asphalt,x,h/2,z,w,h,dd,ry,0,0,false)); } }
+    for(const R of BR_REG){ const p=brRegionPos(R), ca=Math.cos(R.a), sa=Math.sin(R.a), far=Math.min(55,Math.hypot(p.x,p.z)-100-34); let k=0;
+      for(let t=13;t<=far;t+=7,k++) for(const sd of [-1,1]){ const x=ca*(100+t)-sa*sd*2.5, z=sa*(100+t)+ca*sd*2.5, ry=rng()*TAU, hs=0.95+rng()*0.25, st=rng()<0.6, a2=rng()*TAU, ss=0.2+rng()*0.14;
+        if(!brFree(x,z,0.35) || terrainH(x,z)<BRM.sea+0.4) continue;
+        onGround(x,z,()=>{ pushBox(MAT.woodDark,x,hs/2-0.12,z,0.13,hs,0.13,ry,0,0,false); addCollider(x,-0.1,z,0.2,hs-0.05,0.2,ry); });                         // a marker stake
+        if(st){ const qx=x-sa*sd*-0.45+Math.cos(a2)*0.3, qz=z+ca*sd*-0.45+Math.sin(a2)*0.3; onGround(qx,qz,()=>pushShape(MAT.rock,G_DODE,qx,ss*0.2,qz,ss,ss*0.62,ss*0.85,a2,0,false)); } } }      // a stone at the edge of the gravel
+  } finally{ Math.random=R0; GY=0; }
 }
 /** the country roads as segments [ax,az,bx,bz]: the spokes out of town and the ring between the towns */
 function brRoadNet(){ const S=[], B=BRM.bridge;
@@ -37065,6 +37288,14 @@ function brRoadNet(){ const S=[], B=BRM.bridge;
     S.push([Math.cos(R.a)*100,Math.sin(R.a)*100,p.x,p.z]); if(R.k==='snow' && B) S.push([p.x,p.z,B.ax,B.az],[B.bx,B.bz,q.x,q.z]); else S.push([p.x,p.z,q.x,q.z]); }
   return S; }
 function brRoadNear(S,x,z){ let b=null, bd=1e9; for(const [ax,az,bx,bz] of S){ const dx=bx-ax, dz=bz-az, t=clamp(((x-ax)*dx+(z-az)*dz)/(dx*dx+dz*dz),0,1), px=ax+dx*t, pz=az+dz*t, d=Math.hypot(px-x,pz-z); if(d<bd){ bd=d; b={x:px,z:pz,d}; } } return b; }
+/** v11: a country road is gravel, and reads as a road. terrainPath() only leaves a faint, wandering smudge (and beside the town its colour is the
+    town's own dark grey: the road out of town could not be told from the ground). Every ground point within half the width (+0.3 m) of the line is
+    fully road, fading out over one cell; brTerrainFinish colours it. Grass keeps off it through the same tint the paths use. */
+const BR_ROAD_COL={city:0x957d58, desert:0x94764c, harbor:0x6f5d42, forest:0x957d58, farm:0x775f44, snow:0x86755c, oldtown:0xb09a74};
+function brRoadTint(ax,az,bx,bz,w){
+  const T=TERRAIN, R=BRM.rdT, len=Math.hypot(bx-ax,bz-az), n=Math.max(1,Math.ceil(len/(T.cell*0.5))), hw=w*0.5+0.3;
+  for(let k=0;k<=n;k++){ const x=lerp(ax,bx,k/n), z=lerp(az,bz,k/n);
+    terrainEach(x,z,hw+T.cell,(i,d)=>{ const q=clamp(1-(d-hw)/(T.cell*0.9),0,1); if(q>R[i]) R[i]=q; if(q*0.9>T.tint[i]) T.tint[i]=q*0.9; }); } }
 /** ground phase: the open street ends and the places that had no track yet are joined to the nearest country road; a shut street end runs out as gravel */
 function brRoadJoin(){
   /* the ground never stands over the streets or falls away under them (near the river the levelled town gave way to the land
@@ -37080,19 +37311,35 @@ function brRoadJoin(){
           if(q>lim) lim=Math.max(lim,Math.min(q,H+Math.max(0,dd-99)*1.5)); }                       // a levelled place nearby keeps its ground (and its slope down), but never over the streets
         if(v>lim) T.d[i]=lim; }
       else if(dd<101 && v<H){ let f=1-brSm((dd-96)/5); if(BRM.river.length) f*=brSm((brRiverD(T.x0+(i%T.w)*T.cell,T.z0+((i/T.w)|0)*T.cell)-7)/6); if(f>0) T.d[i]=lerp(v,H,f); } }); }
+  const RD=[]; BRM.rdT=new Float32Array(TERRAIN.d.length);                    // RD: every road and track as [ax,az,bx,bz,width,road?]
   const S=brRoadNet(), E=BRM.rdEnds||[], wet=(ax,az,bx,bz)=>{ if(!BRM.river.length) return false; const n=Math.ceil(Math.hypot(bx-ax,bz-az)/6); for(let k=0;k<=n;k++) if(brRiverD(lerp(ax,bx,k/n),lerp(az,bz,k/n))<12) return true; return false; };
   for(const R of BR_REG){ const sx=Math.cos(R.a)*100, sz=Math.sin(R.a)*100; for(const e of E) if(e.city && Math.hypot(e.x-sx,e.z-sz)<20){ e.open=1; e.to={x:sx,z:sz}; } }
   const CE=E.filter(e=>e.city);
   for(const e of E){ if(e.city) continue;                                              // a street outside town: on to the nearest country road, or into the nearest street of the town if that is closer
     const px=e.x+e.ux*8, pz=e.z+e.uz*8; let n=brRoadNear(S,px,pz), c=null, cd=1e9; for(const q of CE){ const d=Math.hypot(q.x-px,q.z-pz); if(d<cd){ cd=d; c=q; } }
     if(c && (!n || cd<n.d)){ c.open=1; n={x:c.x+c.ux*1.5,z:c.z+c.uz*1.5}; }
-    if(n) terrainPath(e.x-e.ux*1.5,e.z-e.uz*1.5,n.x,n.z,e.w,0.04); }
+    if(n){ terrainPath(e.x-e.ux*1.5,e.z-e.uz*1.5,n.x,n.z,e.w,0.04); RD.push([e.x-e.ux*1.5,e.z-e.uz*1.5,n.x,n.z,e.w,1]); } }
   for(const e of CE){
-    if(!e.open) terrainPath(e.x-e.ux*1.5,e.z-e.uz*1.5,e.x+e.ux*7.5,e.z+e.uz*7.5,e.w,0);                 // shut: the broken road runs out as gravel
-    else if(e.to) terrainPath(e.x-e.ux*1.5,e.z-e.uz*1.5,e.to.x,e.to.z,e.w,0.08); }
+    if(!e.open){ terrainPath(e.x-e.ux*1.5,e.z-e.uz*1.5,e.x+e.ux*7.5,e.z+e.uz*7.5,e.w,0); RD.push([e.x-e.ux*1.5,e.z-e.uz*1.5,e.x+e.ux*7.5,e.z+e.uz*7.5,e.w,1]); }                 // shut: the broken road runs out as gravel
+    else if(e.to){ terrainPath(e.x-e.ux*1.5,e.z-e.uz*1.5,e.to.x,e.to.z,e.w,0.08); RD.push([e.x-e.ux*1.5,e.z-e.uz*1.5,e.to.x,e.to.z,4.4,1]); } }
   for(const P of BRM.pois){ if(P.rd || Math.hypot(P.x,P.z)<104 || P.n==='川の橋') continue;
     let bd=1e9; for(const R of BR_REG){ const p=brRegionPos(R), d=Math.hypot(p.x-P.x,p.z-P.z); if(d<bd) bd=d; } if(bd<130) continue;             // a town centre, or a place that has its track already
-    const n=brRoadNear(S,P.x,P.z); if(n && n.d<190 && !wet(P.x,P.z,n.x,n.z)) terrainPath(P.x,P.z,n.x,n.z,1.8,0.04); }
+    const n=brRoadNear(S,P.x,P.z); if(n && n.d<190 && !wet(P.x,P.z,n.x,n.z)){ terrainPath(P.x,P.z,n.x,n.z,1.8,0.04); RD.push([P.x,P.z,n.x,n.z,1.8,0]); } }
+  // v11: the country roads (the spokes out of town 3 m, the ring between the towns 2.4 m) and the joins above are gravel
+  for(let i=0;i<S.length;i++){ const q=S[i], sp=Math.abs(Math.hypot(q[0],q[1])-100)<0.01; RD.push([q[0],q[1],q[2],q[3],sp?3.0:2.4,1]); }
+  for(const P of BRM.pois){ if(Math.hypot(P.x,P.z)<90 || P.n==='川の橋') continue; let bp=null, bd=1e9; for(const R of BR_REG){ const p=brRegionPos(R), d=Math.hypot(p.x-P.x,p.z-P.z); if(d<bd && d>8){ bd=d; bp=p; } } if(bp && bd<130) RD.push([P.x,P.z,bp.x,bp.z,1.8,0]); }   // the tracks to the landmarks (laid before this)
+  for(const q of RD) if(q[5]) brRoadTint(q[0],q[1],q[2],q[3],q[4]);
+  /* nothing small stands in a road or on a track. Rocks, trees, bushes, logs, wrecks, tents and pieces of wall were planned before the roads
+     were known: a boulder sat in the middle of the road out of town. They are taken off the plan here (nothing is built yet). What stands on
+     its own levelled ground (a hut, a ruin) stays, and so do the things put beside the road on purpose (4.6 m and more from its middle).
+     A long field fence across a road goes too. */
+  { const near=(x,z,m)=>{ for(const q of RD){ const dx=q[2]-q[0], dz=q[3]-q[1], t=clamp(((x-q[0])*dx+(z-q[1])*dz)/(dx*dx+dz*dz||1),0,1); if(Math.hypot(q[0]+dx*t-x,q[1]+dz*t-z)<q[4]*0.5+0.5+m) return true; } return false; };
+    let cut=0; BRM.plan=BRM.plan.filter(P=>{ if(P.pad>0) return true;
+      if(P.len){ const r=Math.hypot(P.x,P.z)||1, tx=-P.z/r, tz=P.x/r; let bad=false;
+        for(let k=-4;k<=4 && !bad;k++) if(near(P.x+tx*P.len*k/4,P.z+tz*P.len*k/4,0.6)) bad=true;
+        if(bad) cut++; return !bad; }
+      if(!(P.r>0) || !near(P.x,P.z,Math.min(P.r,2.4)*0.8)) return true; cut++; return false; });
+    BRM.rdCut=cut; BRM.rdList=RD; }
 }
 
 /* ---- doors: every door a wall builder cuts is remembered, and the path grid gets a way-point on each side of it.
@@ -37197,7 +37444,7 @@ function brDesert(R){
   brClutter(c.x,c.z,44,16,'desert');
   for(let i=0;i<16;i++){ const a=rand(0,TAU), d=rand(18,48), x=c.x+Math.cos(a)*d, z=c.z+Math.sin(a)*d; if(brFree(x,z,1.2)) brPlan(x,z,1.2,()=>onGround(x,z,()=>palm(x,z,rand(6,8.5))),0); }
   for(let i=0;i<30;i++){ const a=rand(0,TAU), d=rand(50,78), x=c.x+Math.cos(a)*d, z=c.z+Math.sin(a)*d; if(brFree(x,z,1)) brPlan(x,z,1,()=>onGround(x,z,()=>cactus(x,z,rand(1.4,2.6))),0); }
-  for(let i=0;i<18;i++){ const a=rand(0,TAU), d=rand(45,80), x=c.x+Math.cos(a)*d, z=c.z+Math.sin(a)*d; if(brFree(x,z,2)) brPlan(x,z,2,()=>rock(x,z,rand(1,2.8),MAT.rockSand),0); }
+  for(let i=0;i<18;i++){ const a=rand(0,TAU), d=rand(45,80), x=c.x+Math.cos(a)*d, z=c.z+Math.sin(a)*d; if(brFree(x,z,2)) brPlan(x,z,2,()=>brRock(x,z,rand(1,2.8),MAT.rockSand),0); }
   for(let i=0;i<3;i++){ const p=brTry(c.x+rand(-40,40),c.z+rand(-40,40),6,3); if(p){ const rot=rand(0,TAU); brPlan(p.x,p.z,3,()=>{ onGround(p.x,p.z,()=>car(p.x,p.z,rot,pick([MAT.carA,MAT.carB]))); brSpot(p.x+2.6,p.z,null,1); },0); } }
 }
 function brHarbor(R){
@@ -37230,7 +37477,7 @@ function brHarbor(R){
   for(let i=-6;i<=6;i++){ const x=c.x+tx*i*6+ox*17, z=c.z+tz*i*6+oz*17; BRM.plan.push({x,z,r:0,pad:0,fn:()=>{ oldtown_bollard(x,z,terrainH(x,z)); GY=0; }}); }
   for(let i=0;i<10;i++){ const p=brTry(c.x+tx*rand(-34,34)-ox*rand(-8,16),c.z+tz*rand(-34,34)-oz*rand(-8,16),4,1.8,6); if(!p) continue; const rot=rotT+rand(-0.2,0.2), k=i%3;
     brPlan(p.x,p.z,1.8,()=>{ onGround(p.x,p.z,()=>{ if(k===0) fac_pallets(p.x,p.z,rot,randi(2,4)); else if(k===1){ drum(p.x,p.z); drum(p.x+0.9,p.z+0.3); drum(p.x+0.3,p.z+0.95); } else crateStack(p.x,p.z,rot); }); if(k===0) brSpot(p.x+1.5,p.z+1.2,null,1); },0); }
-  for(const s2 of [-1,1]){ const x=c.x-ox*13+tx*s2*40, z=c.z-oz*13+tz*s2*40; if(brFree(x,z,3)) brPlan(x,z,3,()=>{ fenceRun(x-ox*9,z-oz*9,x+ox*9,z+oz*9); },0); }
+  for(const s2 of [-1,1]){ const x=c.x-ox*13+tx*s2*40, z=c.z-oz*13+tz*s2*40; if(brFree(x,z,3)) brPlan(x,z,3,()=>{ brFenceRun(x-ox*9,z-oz*9,x+ox*9,z+oz*9); },0); }
   for(let i=0;i<4;i++){ const x=c.x-ox*9+tx*(i-1.5)*18, z=c.z-oz*9+tz*(i-1.5)*18; if(brFree(x,z,0.8)) brPlan(x,z,0.8,()=>onGround(x,z,()=>streetLamp(x,z,rotT)),0); }
   // two piers out over the water, boats beside them
   for(const s of [-1,1]){ const x0=c.x+ox*28+tx*s*16, z0=c.z+oz*28+tz*s*16, rot=brFace(0,0,ox,oz);
@@ -37283,8 +37530,8 @@ function brForest(R){
   brTowerAt(c.x+12,c.z+16,8,rand(0,TAU),2);
   brClutter(c.x,c.z,50,22,'wood');
   for(let i=0;i<130;i++){ const a=rand(0,TAU), d=Math.sqrt(Math.random())*68, x=c.x+Math.cos(a)*d, z=c.z+Math.sin(a)*d; if(brFree(x,z,1.4)) brPlan(x,z,1.4,()=>brTree(x,z,'forest'),0); }
-  for(let i=0;i<50;i++){ const x=c.x+rand(-60,60), z=c.z+rand(-60,60); if(brFree(x,z,0.8)) brPlan(x,z,0.8,()=>{ bush(x,z); GY=0; },0); }
-  for(let i=0;i<20;i++){ const p=brTry(c.x+rand(-55,55),c.z+rand(-55,55),4,1.8); if(p) brPlan(p.x,p.z,1.8,()=>rock(p.x,p.z,rand(0.9,2.4)),0); }
+  for(let i=0;i<50;i++){ const x=c.x+rand(-60,60), z=c.z+rand(-60,60); if(brFree(x,z,0.8)) brPlan(x,z,0.8,()=>{ brBush(x,z); GY=0; },0); }
+  for(let i=0;i<20;i++){ const p=brTry(c.x+rand(-55,55),c.z+rand(-55,55),4,1.8); if(p) brPlan(p.x,p.z,1.8,()=>brRock(p.x,p.z,rand(0.9,2.4)),0); }
 }
 function brFarm(R){
   const c=brRegionPos(R); brShelf(c.x,c.z,52,22);
@@ -37317,7 +37564,7 @@ function brFarm(R){
   for(let f=0;f<9;f++){ const a=f/9*TAU+0.25, fx=c.x+Math.cos(a)*rand(64,74), fz=c.z+Math.sin(a)*rand(64,74);
     if(!brFree(fx,fz,13)) continue; brClaim(fx,fz,13);
     BRM.plan.push({x:fx,z:fz,r:13,pad:0,fn:()=>{
-      fenceRun(fx-12,fz-9,fx+12,fz-9); fenceRun(fx+12,fz-9,fx+12,fz+9); fenceRun(fx+12,fz+9,fx-4,fz+9);
+      brFenceRun(fx-12,fz-9,fx+12,fz-9); brFenceRun(fx+12,fz-9,fx+12,fz+9); brFenceRun(fx+12,fz+9,fx-4,fz+9);
       const crop=f%2?brLeafA():MAT.leaf2;
       for(let k=0;k<8;k++){ const zz=fz-7+k*2; for(let s=0;s<5;s++){ const xx=fx-9.6+s*4.8; onGround(xx,zz,()=>pushBox(crop,xx,0.4,zz,4.4,0.8,0.7,0)); } }
       brHay(fx+rand(-8,8),fz+rand(-6,6)); brSpot(fx,fz,null,1); }}); }
@@ -37343,7 +37590,7 @@ function brSnow(R){
   for(let i=0;i<3;i++){ const p=brTry(c.x+rand(-16,16),c.z+rand(-16,16),5,1.2); if(p) brPlan(p.x,p.z,1.2,()=>{ campfire(p.x,p.z); brSpot(p.x+1.4,p.z,null,1); },0); }
   for(let i=0;i<3;i++){ const p=brTry(c.x+rand(-34,34),c.z+rand(-34,34),6,3); if(p){ const rot=rand(0,TAU); brPlan(p.x,p.z,3,()=>wood_logPile(p.x,p.z,rot,5),0); } }
   for(let i=0;i<150;i++){ const a=rand(0,TAU), d=rand(10,75), x=c.x+Math.cos(a)*d, z=c.z+Math.sin(a)*d; if(brFree(x,z,1.2)) brPlan(x,z,1.2,()=>{ pine(x,z,rand(7,12),true,true); GY=0; },0); }
-  for(let i=0;i<30;i++){ const p=brTry(c.x+rand(-70,70),c.z+rand(-70,70),4,1.8); if(p) brPlan(p.x,p.z,1.8,()=>rock(p.x,p.z,rand(1,2.8)),0); }
+  for(let i=0;i<30;i++){ const p=brTry(c.x+rand(-70,70),c.z+rand(-70,70),4,1.8); if(p) brPlan(p.x,p.z,1.8,()=>brRock(p.x,p.z,rand(1,2.8)),0); }
 }
 /** a family house (kit): two storeys with a staircase, or a cottage; stucco where the town is stucco */
 function brVilla(x,z,ry,o){
@@ -37444,7 +37691,7 @@ function brQuarry(x0,z0){
   brClaim(x0,z0,20); BRM.quarry={x:x0,z:z0}; brShelf(x0,z0,16,10,undefined,{lift:-5.5});
   for(let k=0;k<3;k++){ const a=k/3*TAU+2.8, x=x0+Math.cos(a)*13.5, z=z0+Math.sin(a)*13.5; BRM.plan.push({x,z,r:0,pad:0,fn:()=>{ onGround(x,z,()=>rubblePile(x,z,3,2.4)); }}); }   // v6.7: clear of the two containers (one pile cut into a container)
   for(let k=0;k<2;k++){ const a=k*Math.PI+1.2, x=x0+Math.cos(a)*6.5, z=z0+Math.sin(a)*6.5, rot=-a; BRM.plan.push({x,z,r:0,pad:0,fn:()=>{ onGround(x,z,()=>container(x,z,rot,pick(CARGO))); brSpot(x+lx_(0,2,rot),z+lz_(0,2,rot),null,2); }}); }
-  BRM.plan.push({x:x0,z:z0,r:0,pad:0,fn:()=>{ onGround(x0+3,z0-3,()=>truck(x0+3,z0-3,0.6)); brSpot(x0-2,z0+1,null,1); for(let k=0;k<8;k++){ const a=rand(0,TAU), d=rand(15,20); rock(x0+Math.cos(a)*d,z0+Math.sin(a)*d,rand(1.4,3)); } }});
+  BRM.plan.push({x:x0,z:z0,r:0,pad:0,fn:()=>{ onGround(x0+3,z0-3,()=>truck(x0+3,z0-3,0.6)); brSpot(x0-2,z0+1,null,1); for(let k=0;k<8;k++){ const a=rand(0,TAU), d=rand(15,20); brRock(x0+Math.cos(a)*d,z0+Math.sin(a)*d,rand(1.4,3)); } }});
   { const p=brTry(x0+28,z0,8,4.6); if(p){ const rot=rand(0,TAU); brPlan(p.x,p.z,4.6,()=>{ wood_shed(p.x,p.z,rot); GY=0; brSpot(p.x,p.z,null,2); },5); } }
 }
 function brPetrol(x0,z0){
@@ -37470,7 +37717,7 @@ function brRadioHill(x0,z0){
     for(const [a,b] of [[-1.6,-1.6],[1.6,-1.6],[-1.6,1.6],[1.6,1.6]]) box(x0+a,0,z0+b,0.3,30,0.3,M,true);
     for(let y=3;y<30;y+=3.5){ pushBox(M,x0,y,z0-1.6,3.4,0.15,0.15,0,0,0,false); pushBox(M,x0,y,z0+1.6,3.4,0.15,0.15,0,0,0,false); pushBox(M,x0-1.6,y,z0,0.15,0.15,3.4,0,0,0,false); pushBox(M,x0+1.6,y,z0,0.15,0.15,3.4,0,0,0,false); }
     pushBox(MAT.neonP||MAT.canvasR,x0,30.4,z0,0.5,0.5,0.5,0,0,0,false);
-    fenceRun(x0-9,z0-8,x0+11,z0-8); fenceRun(x0+11,z0+8,x0-9,z0+8); });
+    brFenceRun(x0-9,z0-8,x0+11,z0-8); brFenceRun(x0+11,z0+8,x0-9,z0+8); });
     bk_build('cottage',x0+6.7,z0,-Math.PI/2,bk_style('city')); GY=0;
     brSpot(x0-4,z0+3,null,1); },10.5);
 }
@@ -37507,8 +37754,8 @@ function brGrove(x0,z0,rad,n){
   const b=brBiomeAt(x0,z0);
   for(let i=0;i<n;i++){ const a=rand(0,TAU), d=Math.sqrt(Math.random())*rad, x=x0+Math.cos(a)*d, z=z0+Math.sin(a)*d;
     if(brFree(x,z,1.25)) brPlan(x,z,1.25,()=>{ if(b==='desert' && Math.random()<0.4) onGround(x,z,()=>cactus(x,z,rand(1.6,2.8))); else brTree(x,z,b); },0); }
-  for(let i=0;i<n*0.45;i++){ const x=x0+rand(-rad,rad), z=z0+rand(-rad,rad); if(brFree(x,z,0.8)) brPlan(x,z,0.8,()=>{ bush(x,z,undefined,b==='farm'?brLeafA():undefined); GY=0; },0); }
-  for(let i=0;i<2;i++){ const p=brTry(x0+rand(-rad,rad),z0+rand(-rad,rad),3,1.8,4); if(p) brPlan(p.x,p.z,1.8,()=>rock(p.x,p.z,rand(1.2,2.6),b==='desert'?MAT.rockSand:undefined),0); }
+  for(let i=0;i<n*0.45;i++){ const x=x0+rand(-rad,rad), z=z0+rand(-rad,rad); if(brFree(x,z,0.8)) brPlan(x,z,0.8,()=>{ brBush(x,z,undefined,b==='farm'?brLeafA():undefined); GY=0; },0); }
+  for(let i=0;i<2;i++){ const p=brTry(x0+rand(-rad,rad),z0+rand(-rad,rad),3,1.8,4); if(p) brPlan(p.x,p.z,1.8,()=>brRock(p.x,p.z,rand(1.2,2.6),b==='desert'?MAT.rockSand:undefined),0); }
   if(b!=='desert' && Math.random()<0.55){ const p=brTry(x0,z0,rad*0.6,1.9,4); if(p){ const rot=rand(0,TAU); brPlan(p.x,p.z,1.9,()=>{ if(Math.random()<0.6) fallenLog(p.x,p.z,rot); else stump(p.x,p.z); GY=0; },0); } }
   if(Math.random()<0.3) brSpot(x0+rand(-3,3),z0+rand(-3,3),null,1);
 }
@@ -37517,7 +37764,7 @@ function brCoverLine(x0,z0,ang,len,kind){
   const n=Math.max(2,Math.round(len/4.2)), dx=Math.cos(ang), dz=Math.sin(ang), rot=-ang;
   for(let i=0;i<n;i++){ if(Math.random()<0.15) continue;
     const t=(i-(n-1)/2)*4.2, x=x0+dx*t, z=z0+dz*t; if(!brFree(x,z,1.9)) continue;
-    if(kind==='fence') brPlan(x,z,1.9,()=>fenceRun(x-dx*2.1,z-dz*2.1,x+dx*2.1,z+dz*2.1),0);
+    if(kind==='fence') brPlan(x,z,1.9,()=>brFenceRun(x-dx*2.1,z-dz*2.1,x+dx*2.1,z+dz*2.1),0);
     else if(kind==='hedge'){ const h=rand(1.3,1.75); brPlan(x,z,1.9,()=>onGround(x,z,()=>box(x,-0.3,z,4.3,h+0.3,1.15,MAT.hedge,true,rot)),0); }
     else if(kind==='logs') brPlan(x,z,1.9,()=>{ v71Logs(x,z,rot,4.2,3); GY=0; },0);
     else brPlan(x,z,1.9,()=>v71Stone(x,z,4.4,rot),0); }
@@ -37525,7 +37772,7 @@ function brCoverLine(x0,z0,ang,len,kind){
 /** a knot of big boulders */
 function brOutcrop(x0,z0){ const b=brBiomeAt(x0,z0), n=randi(3,5);
   for(let i=0;i<n;i++){ const a=rand(0,TAU), d=i===0?0:rand(2.5,5.5), x=x0+Math.cos(a)*d, z=z0+Math.sin(a)*d, sc=i===0?rand(2.6,3.8):rand(1.4,2.6);
-    if(brFree(x,z,sc*0.75)) brPlan(x,z,sc*0.75,()=>rock(x,z,sc,b==='desert'?MAT.rockSand:undefined),0); }
+    if(brFree(x,z,sc*0.75)) brPlan(x,z,sc*0.75,()=>brRock(x,z,sc,b==='desert'?MAT.rockSand:undefined),0); }
   if(Math.random()<0.25) brSpot(x0+3.6,z0+2.6,null,1);
 }
 /** a suburb: two rows of family houses along a street, a corner shop, hedges and parked cars */
@@ -37639,10 +37886,10 @@ function brScatter(){
     else if(roll<0.06){ if(brFree(x,z,2.4)){ const rot=rand(0,TAU); brPlan(x,z,2.4,()=>{ campTent(x,z,rot); brSpot(x+lx_(0,2.2,rot),z+lz_(0,2.2,rot),null,1); },0); } }
     else if(roll<0.09){ if(brFree(x,z,3)){ const rot=rand(0,TAU); brPlan(x,z,3,()=>{ onGround(x,z,()=>car(x,z,rot,pick([MAT.carA,MAT.carB,MAT.carC]))); brSpot(x+2.6,z,null,1); },0); } }
     else if(roll<0.11){ if(brFree(x,z,4.4) && brSiteOK(x,z,4.4)){ const rot=rand(0,TAU); brPlan(x,z,4.4,()=>{ ruin(x,z,rot,rand(6,8),rand(5,7),MAT.stoneLt); GY=0; brSpot(x,z,null,1); },4.8); } }
-    else if(roll<0.13){ if(brFree(x,z,7)){ const px=Math.cos(a+1.57)*7, pz=Math.sin(a+1.57)*7; brClaim(x,z,7); BRM.plan.push({x,z,r:0,pad:0,fn:()=>fenceRun(x-px,z-pz,x+px,z+pz)}); } }
+    else if(roll<0.13){ if(brFree(x,z,7)){ const px=Math.cos(a+1.57)*7, pz=Math.sin(a+1.57)*7; brClaim(x,z,7); BRM.plan.push({x,z,r:0,pad:0,len:7,fn:()=>brFenceRun(x-px,z-pz,x+px,z+pz)}); } }
     else if(roll<0.66){ if(brFree(x,z,1.4)) brPlan(x,z,1.4,()=>brTree(x,z,b),0); }
-    else if(roll<0.8){ if(brFree(x,z,0.9)) brPlan(x,z,0.9,()=>{ bush(x,z,undefined,b==='farm'?brLeafA():undefined); GY=0; },0); }
-    else if(brFree(x,z,1.8)) brPlan(x,z,1.8,()=>rock(x,z,rand(0.9,2.6),b==='desert'?MAT.rockSand:undefined),0);
+    else if(roll<0.8){ if(brFree(x,z,0.9)) brPlan(x,z,0.9,()=>{ brBush(x,z,undefined,b==='farm'?brLeafA():undefined); GY=0; },0); }
+    else if(brFree(x,z,1.8)) brPlan(x,z,1.8,()=>brRock(x,z,rand(0.9,2.6),b==='desert'?MAT.rockSand:undefined),0);
   }
   // utility poles along the spokes out of town
   for(const R of BR_REG){ const p=brRegionPos(R); for(let t=0.14;t<0.8;t+=0.11){ const x=lerp(Math.cos(R.a)*104,p.x,t)+Math.cos(R.a+1.57)*5.5, z=lerp(Math.sin(R.a)*104,p.z,t)+Math.sin(R.a+1.57)*5.5;
@@ -37656,6 +37903,7 @@ function brTerrainFinish(){
   T.minH=mn; T.maxH=mx;
   const pos=new Float32Array(W*H*3), col=new Float32Array(W*H*3), C=new THREE.Color(), C2=new THREE.Color(), nz=BRM.n2;
   const BEACH=new THREE.Color(0xd9c89a), SEA=new THREE.Color(0x3d6a70), ROCK=new THREE.Color(0x8b8a84), MUD=new THREE.Color(0x6b5d45);
+  const RDT=BRM.rdT&&BRM.rdT.length===d.length?BRM.rdT:null, RC={}; for(const k in BR_ROAD_COL) RC[k]=new THREE.Color(BR_ROAD_COL[k]);
   const HI={}, PA={}, PT={}; for(const k in BR_BIOME_COL){ HI[k]=new THREE.Color(BR_BIOME_COL[k].hi); PA[k]=new THREE.Color(BR_BIOME_COL[k].patch); PT[k]=new THREE.Color(BR_BIOME_COL[k].path); }
   for(let iz=0;iz<H;iz++) for(let ix=0;ix<W;ix++){
     const i=iz*W+ix, x=T.x0+ix*c, z=T.z0+iz*c, h=d[i];
@@ -37671,6 +37919,7 @@ function brTerrainFinish(){
     if(slope>0.42 && Wt.snow<0.5) C.lerp(ROCK,clamp((slope-0.42)*2.5,0,0.8));
     { const cd=brCoast(Math.atan2(z,x))-Math.hypot(x,z); if(cd<18 && h<2.6) C.lerp(BEACH,clamp(1-(cd-3)/15,0,1)*clamp((2.6-h)/1.2,0,1)); }
     if(BRM.river.length && h<1.6){ const rd=brRiverD(x,z); if(rd<20) C.lerp(MUD,clamp((1.6-h)/2,0,0.85)); }
+    if(RDT && RDT[i]>0.01){ C2.setRGB(0,0,0); for(const k in Wt){ const w=Wt[k], q=RC[k]; if(w<0.001 || !q) continue; C2.r+=q.r*w; C2.g+=q.g*w; C2.b+=q.b*w; } C.lerp(C2,clamp(RDT[i],0,1)*0.94); }      // v11: a gravel road (brRoadTint), over rock, beach and mud alike
     if(h<-0.3) C.lerp(SEA,clamp((-0.3-h)/2.5,0,1));
     const j=(0.92+n2*0.16)*0.93; col[i*3]=Math.pow(C.r,1.28)*j; col[i*3+1]=Math.pow(C.g,1.28)*j; col[i*3+2]=Math.pow(C.b,1.28)*j;
   }
@@ -39981,7 +40230,7 @@ makeSoldier=function(teamCol,accent){
    the arms held out in front with the weapon, the legs. Local x = across the shoulders, z = the way the body faces. */
 Actor.prototype.hitboxes=function(){
   const hb=this._hb; if(hb.length<4) hb.push({part:'body',cx:0,cz:0,rot:0});
-  const c=1-this.crouch*0.35, y=this.pos.y, yaw=(this.aimYaw!==undefined?this.aimYaw:(this.yaw||0))||1e-6, co=Math.cos(yaw), si=Math.sin(yaw);
+  const c=1-this.crouch*0.35, y=this.pos.y+viewDy(this), yaw=(this.aimYaw!==undefined?this.aimYaw:(this.yaw||0))||1e-6, co=Math.cos(yaw), si=Math.sin(yaw);      // v11: the boxes are where the body is drawn
   for(let i=0;i<4;i++){ const h=hb[i]; h.cx=this.pos.x; h.cz=this.pos.z; h.rot=yaw; h.cos=co; h.sin=si; }
   hb[0].minx=-0.16; hb[0].maxx=0.16; hb[0].minz=-0.17; hb[0].maxz=0.18; hb[0].miny=y+1.66*c; hb[0].maxy=y+1.99*c;
   hb[1].minx=-0.31; hb[1].maxx=0.31; hb[1].minz=-0.38; hb[1].maxz=0.23; hb[1].miny=y+0.98*c; hb[1].maxy=y+1.68*c;
@@ -40308,8 +40557,8 @@ function huAware(t,me){
     2 = crouching does (window sill, low wall), 0 = nothing close */
 function huEdge(bot,t){
   t.eyePos(_huA);
-  _huB.set(bot.pos.x,bot.pos.y+1.05,bot.pos.z);
-  if(!eyeSees(_huA,_huB)){ _huB.y=bot.pos.y+1.6; if(eyeSees(_huA,_huB)) return 2; }
+  _huB.set(bot.pos.x,bot.pos.y+viewDy(bot)+1.05,bot.pos.z);
+  if(!eyeSees(_huA,_huB)){ _huB.y=bot.pos.y+viewDy(bot)+1.6; if(eyeSees(_huA,_huB)) return 2; }
   const dx=t.pos.x-bot.pos.x, dz=t.pos.z-bot.pos.z, L=Math.hypot(dx,dz)||1, rx=dz/L, rz=-dx/L;
   const s0=bot.hu_lastSide||(Math.random()<0.5?1:-1);
   for(const off of [1.3,2.2]) for(const s of [s0,-s0]){
@@ -40977,7 +41226,7 @@ function v70Look(bot,e,eye){
   const H=1.82-(e.crouch||0)*0.55, dx=e.pos.x-eye.x, dz=e.pos.z-eye.z, L=Math.hypot(dx,dz)||1, px=-dz/L, pz=dx/L;
   let seen=-1, shotI=-1;
   for(let i=0;i<n;i++){
-    const p=V70_PTS[i]; _v70a.set(e.pos.x+px*p[0], e.pos.y+H*p[1], e.pos.z+pz*p[0]);
+    const p=V70_PTS[i]; _v70a.set(e.pos.x+px*p[0], e.pos.y+viewDy(e)+H*p[1], e.pos.z+pz*p[0]);
     if(!eyeSees(eye,_v70a)) continue;
     if(seen<0) seen=i;
     if(shotClear(eye,_v70a)){ shotI=i; break; }
@@ -40990,7 +41239,7 @@ function v70Look(bot,e,eye){
 /** aim at the part that showed (only when chest and head are hidden) */
 function v70AimPt(bot,t,out){
   const r=bot._v70&&bot._v70.get(t); if(!r||!r.alt||performance.now()-r.seen>450) return;
-  out.set(t.pos.x+r.ox, t.pos.y+r.oy, t.pos.z+r.oz);
+  out.set(t.pos.x+r.ox, t.pos.y+viewDy(t)+r.oy, t.pos.z+r.oz);
 }
 v67See=function(bot,e){ return v70Look(bot,e,bot.eyePos(_v67a))>0; };
 
@@ -42700,7 +42949,7 @@ function uraSnap(b,pt){ b.eyePos(_uY); const dx=pt.x-_uY.x, dy=pt.y-_uY.y, dz=pt
 const URA_HO=[[0,0],[0,0.05],[0.07,0],[-0.07,0],[0,-0.05]], _uHs=new THREE.Vector3(), _uO=new THREE.Vector3(), _uR=new THREE.Vector3(), _uU=new THREE.Vector3(), _uQ=new THREE.Vector3();
 function uraRayHead(b,T,d){ b.eyePos(_uO).addScaledVector(d,0.55); const r=traceShot(_uO,d,b.weapon.range,b); return r.actor===T && r.part==='head'; }
 /** the chest of T (the middle of the trunk hitbox, standing or low); can this gun, still and aimed as it is, keep its cone inside a trunk out there */
-function uraBodyPt(T,out){ const c=1-(T.crouch||0)*0.35; return out.set(T.pos.x,T.pos.y+1.22*c,T.pos.z); }
+function uraBodyPt(T,out){ const c=1-(T.crouch||0)*0.35; return out.set(T.pos.x,T.pos.y+viewDy(T)+1.22*c,T.pos.z); }
 function uraBodyOk(b,T){ const w=b.weapon; let s=w.ads; if(b.crouch>0.5) s*=0.62; return s*b.pos.distanceTo(T.pos)<0.24; }
 /** the answer with a body round: planted, crosshair on the chest, fired once the view is on it (uraLook), the cone fits inside a trunk
     out there and the centre ray meets that body first - 'shot', 'settle' (still planting) or null (no one it can answer this way) */
@@ -42756,8 +43005,8 @@ function uraSettleT(b,dist,T){
   if(!b.grounded) return (b.U && b.U.airT>0.12 && Math.abs(b.vel.y)<1.5)?99:0.3;
   let c=b.crouch>0.5, t0=c?99:uraSettleT1(b,dist,1), t1=uraSettleT1(b,dist,0.62)+(c?0:0.05);
   // a knee only where the eye, that much lower, still has the head (else the stop ends behind the wall it was beside)
-  if(T && t1<t0 && !c){ _uKe.set(b.pos.x,b.pos.y+1.08,b.pos.z); uraHeadPt(T,_uKh); if(!(shotClear(_uKe,_uKh)&&eyeSees(_uKe,_uKh))) t1=99; }
-  if(T && c && t0>=99){ _uKe.set(b.pos.x,b.pos.y+1.08,b.pos.z); uraHeadPt(T,_uKh); if(!(shotClear(_uKe,_uKh)&&eyeSees(_uKe,_uKh))){ t0=uraSettleT1(b,dist,1)+0.05; t1=99; } }
+  if(T && t1<t0 && !c){ _uKe.set(b.pos.x,b.pos.y+viewDy(b)+1.08,b.pos.z); uraHeadPt(T,_uKh); if(!(shotClear(_uKe,_uKh)&&eyeSees(_uKe,_uKh))) t1=99; }
+  if(T && c && t0>=99){ _uKe.set(b.pos.x,b.pos.y+viewDy(b)+1.08,b.pos.z); uraHeadPt(T,_uKh); if(!(shotClear(_uKe,_uKh)&&eyeSees(_uKe,_uKh))){ t0=uraSettleT1(b,dist,1)+0.05; t1=99; } }
   if(b.U) b.U.setCr=t1<t0; const ta=(b.swapT>0||b.reloading>0)?99:uraAdsT(b.weapon,dist,b.ads||0); return Math.max(Math.min(t0,t1),ta);
 }
 /** everyone who has a line onto any part of it (head, chest, either arm, legs) from where they look */
@@ -43286,7 +43535,7 @@ function uraThink(b,H){
     // shown to someone. It stays low, the crosshair where the nearest of you comes round, and heals (the one who comes walks into the
     // first round). Three or more on their way: it goes, and not across anyone's sight (to the nearest spot nobody sees first)
     if(URA.hurtV!==1 && nCh<=2 && uraHidden(b.pos,H,true)){ uraStat('hurt:hold'); U.st='recover'; U.T=20; U.waitAim=null;
-      if(ch){ const tmp=[]; if(findPath(ch.pos,b.pos,tmp) && tmp.length){ _uE.set(b.pos.x,b.pos.y+(b.crouch>0.5?1.08:1.6),b.pos.z); let q=null;
+      if(ch){ const tmp=[]; if(findPath(ch.pos,b.pos,tmp) && tmp.length){ _uE.set(b.pos.x,b.pos.y+viewDy(b)+(b.crouch>0.5?1.08:1.6),b.pos.z); let q=null;
           for(let i=tmp.length-1;i>=0;i--){ const n=tmp[i]; if(n.distanceTo(b.pos)<2.5) continue; _uG.set(n.x,n.y+1.4,n.z); if(uraVis(_uE,_uG,3)) q=n; else if(q) break; }   // where it comes round: the far end of the stretch it sees
           if(q) U.waitAim=new THREE.Vector3(q.x,q.y+1.5,q.z); } }
       return; }
@@ -43581,7 +43830,7 @@ function uraUpdate(dt){
       // a body's evasion when a crosshair is on it; a planted, exact shot the instant the spread allows
       const dist=b.pos.distanceTo(T.pos);
       // far off, a moving body cannot hold a round on a head: it plants (and drops if the line stays open crouched)
-      U.crT=(U.crT||0)-dt; if(U.crT<=0){ U.crT=0.25; _uY.set(b.pos.x,b.pos.y+1.08,b.pos.z); uraHeadPt(T,_uF); U.crOK=shotClear(_uY,_uF)&&eyeSees(_uY,_uF); }
+      U.crT=(U.crT||0)-dt; if(U.crT<=0){ U.crT=0.25; _uY.set(b.pos.x,b.pos.y+viewDy(b)+1.08,b.pos.z); uraHeadPt(T,_uF); U.crOK=shotClear(_uY,_uF)&&eyeSees(_uY,_uF); }
       const edge=U.ang && U.ang.expo!==undefined && U.ang.T===T && U.ang.P.distanceTo(b.pos)<1.2 && !U.side;
       if(edge){ // on the sniper's edge it stays put: only the sliver it shows can be answered
         const A=U.ang, ex=A.P.x-b.pos.x, ez=A.P.z-b.pos.z, ed=Math.hypot(ex,ez), sp=Math.hypot(b.vel.x,b.vel.z); if(ed>sp/MOVE.friction+0.05) wish.set(ex/ed,0,ez/ed); crouch=A.cr; }
