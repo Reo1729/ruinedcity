@@ -2,8 +2,9 @@
 
 `bgm/` フォルダの MP3 と、その出典・ライセンスです。
 ゲーム内では「設定 → BGMクレジット」に同じ内容が出ます（コードの `STAGE_BGM` 表から自動で作る）。
-取得日：2026-12-18（極地の前線基地・夢見の回廊の曲は 2026-12-19）。各曲は「ループ再生用に一部を切り出し、つなぎ目を約1秒クロスフェード、音量をそろえ（基本 -16 LUFS。ゲーム内の中域カット後に揃うよう、
+取得日：2026-12-18（極地の前線基地の曲は 2026-12-19、夢見の回廊の曲は 2026-12-20）。各曲は「ループ再生用に一部を切り出し、つなぎ目を約1秒クロスフェード、音量をそろえ（基本 -16 LUFS。ゲーム内の中域カット後に揃うよう、
 巨人の家 -15、荒野の駅町 -14.7、低音が強く頭打ちが深くなる堀割の宿場町のみ -17）、44.1kHz ステレオ 128kbps の MP3 に変換」しています（＝改変あり。CC BY の「変更した旨の表示」）。
+夢見の回廊の曲だけは、これに加えて音そのものを加工しています（下の「夢見の回廊の曲の加工」）。
 
 ## ライセンスの確認方法
 - **incompetech.com（Kevin MacLeod）**：公式のライセンスページ（https://incompetech.com/music/royalty-free/licenses/ ）の
@@ -29,7 +30,7 @@
 | CRUISE LINER 豪華客船 | cruise_liner.mp3 | Rollin at 5 | Kevin MacLeod | CC BY 4.0 | https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1400029 | 0.33–110.04 | 109.7 s |
 | POLAR OUTPOST 極地の前線基地（新） | polar_outpost.mp3 | The Complex | Kevin MacLeod | CC BY 4.0 | https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1300025 | 115.39–244.62 | 129.2 s |
 | FRONTIER JUNCTION 荒野の駅町（新） | frontier_junction.mp3 | Showdown（Battle の部分） | Eliot Corley（ChaosIsHarmony、OGA名 el-corleo） | CC BY 3.0 | https://opengameart.org/content/showdown | 2.19–60.99（Showdown - Battle.mp3）| 58.8 s |
-| LUCID HALLS 夢見の回廊（新） | lucid_halls.mp3 | Overcast | Kevin MacLeod | CC BY 4.0 | https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1200002 | 36.90–164.90 | 128.0 s |
+| LUCID HALLS 夢見の回廊（曲を変更） | dream_corridor.mp3 | Forgotten Lullaby（Loop 版。同じ曲の Music Box Loop を重ねて加工） | Mega Pixel Music Lab（megapixelmusiclab.com） | CC BY 4.0 | https://opengameart.org/content/forgotten-lullaby | 0.00–114.63（Forgotten Lullaby Loop.wav、16小節×4周）＋ Forgotten Lullaby Music Box Loop.mp3 | 117.6 s |
 
 ライセンス本文：CC BY 4.0 https://creativecommons.org/licenses/by/4.0/ ／ CC BY 3.0 https://creativecommons.org/licenses/by/3.0/ ／ CC0 https://creativecommons.org/publicdomain/zero/1.0/
 
@@ -38,11 +39,17 @@
   一般的な表記「Music by Matthew Pablo (http://www.matthewpablo.com)」＋曲名＋CC BY 3.0 で載せています。
 - Showdown の帰属表記は曲ページの指示（Attribution Instructions: "Eliot Corley from ChaosIsHarmony"）どおりです。
 - CC0（Toy Soldiers）は表記不要ですが、載せています。
+- Forgotten Lullaby は曲ページで CC-BY 3.0／CC-BY 4.0／CC-BY-SA 3.0／CC-BY-SA 4.0 の4つから選べる形で公開されています。このゲームでは **CC BY 4.0** を選んで使っています（CC-BY-SA の条件は受けません）。
+  帰属表記は曲ページの Copyright/Attribution Notice のとおり「Music by Mega Pixel Music Lab megapixelmusiclab.com」です（2026-12-20 に曲ページで確認）。
 - The Complex・Overcast も他の Kevin MacLeod の曲と同じく、公式ライセンスページのクレジット生成文（Creative Commons: By Attribution 4.0）を 2026-12-19 に再確認し、ISRC は公式カタログ（pieces.json）の値です。
 
 ### 曲の選び方（新ステージ分）
 - **極地の前線基地**：南極の雪原に建つ鉄の基地で、屋内戦が中心。前の「雪山の天文台」で使っていた Darkling（弦と木管のオーケストラ）から、機械的な電子音と打楽器で進む暗めの曲 The Complex（作者の説明は「Mechanistic, electronic and organic」）に替えました。鉄の基地の無機質さと、孤立した基地の不穏さに合わせています。廃工場（In a Heartbeat。硬いインダストリアル・ダンス）とは別の手ざわりです。曲の盛り上がった後半を使い、途中に一度だけ音数が減る区間（約15秒）があります。
-- **夢見の回廊**（ドリームコア）：パステルの部屋・プール・空に浮かぶ目玉の「懐かしいのに少し落ち着かない」空気に、作者が「夢のような、水の中のようなディスコ。キックとスネアが普通のディスコから少しずれていて、午前3時のフロアから人がいなくなりそうな曲」と説明する Overcast を選びました。ずっと同じ強さで刻むビートとベースがあり、戦闘の勢いも保てます。
+- **夢見の回廊**（ドリームコア）：「夢の中で、昔の存在しない記憶を見ているような、少し不気味で不思議な曲」に寄せて、前の Overcast（夢っぽいディスコ）から Forgotten Lullaby に替えました。
+  曲ページのタグが nostalgia / forgotten past / lo-fi / decay / lullaby / music box で、作者の説明も「懐かしい感じがしたので、それを強める音作りをした」。
+  元からこもった音（4 kHz より上がほぼない）で、ドラムとベースが一定の拍（134 BPM）で鳴り続けるので、戦闘の流れも保てます。
+  原曲は「シンセ→ハーディ・ガーディ→オルゴール」と旋律の楽器が替わり、オルゴールの部分は打楽器が抜けて静かになる（約30秒、-8〜-14 dB）ため、
+  打楽器が続くシンセの部分（16小節×4周）を使い、作者が配っている同じ曲のオルゴールだけの音源（Music Box Loop）を上に重ねました。
 - **荒野の駅町**：西部劇の町に作り直しても Showdown のままです。曲ページのタグが western / old west / showdown / Battle で、決闘の戦闘曲として作られています。ほかの西部劇の曲（下の次点）も、どれも使える長さが1分前後で Showdown と変わりません。
 
 ## 次点（取得済み・未使用。差し替え用）
@@ -61,7 +68,7 @@
 | CRUISE LINER | Hotrock / Private Eye（Kevin MacLeod）、Blue Chase（Matthew Pablo, CC BY 3.0）| | |
 | POLAR OUTPOST | Darkling（前に雪山の天文台で使用）／ Cephalopod・Club Diver（廃工場の曲と似た硬いインダストリアル系）／ Industrial Cinematic（途中に長い静かな区間）| Kevin MacLeod, CC BY 4.0 | |
 | FRONTIER JUNCTION | Western rock-metal song（ShggothSlave, CC0）、Neo Western / Smoking Gun（Kevin MacLeod）、Tequila Starter（Macro, CC BY 4.0, 65秒）、The Cowboy's Theme（Umplix, CC0, 使える部分が約55秒）| | |
-| LUCID HALLS | Unwritten Return（Kevin MacLeod。夢っぽく不穏だが 80 BPM で戦闘には勢いが弱い）、Old Mirrors（Tausdei, CC BY 4.0。逆再生の音が夢らしいが冒頭が静か）、Experimental Synth Beats（vandalorum, CC BY 4.0）、Free Surreal/Dream Music Pack（tricksntraps, CC0。低音ばかりで中高域が薄い）| | |
+| LUCID HALLS | Overcast（Kevin MacLeod, CC BY 4.0。前に使っていた曲。夢っぽいがディスコで、ドリームコアらしさが弱い）、Gone Beyond（Kevin MacLeod。オルゴール＋合唱で一番近い雰囲気だが打楽器とベースがない）、Darkest Child（Kevin MacLeod。チェレスタ。ホラー寄りで、2分目に音が減る）、Confused State（Kevin MacLeod。マリンバ。音量差が大きい LRA 8.2）、Dream Catcher（Kevin MacLeod。ローファイ・トラップ。低音が7割で足音を邪魔しやすい）、Music Box Monster（FoxSynergy, CC BY 3.0。冒頭34秒が静かで、低音が9割）、Unwritten Return（Kevin MacLeod。夢っぽく不穏だが 80 BPM で戦闘には勢いが弱い）、Old Mirrors（Tausdei, CC BY 4.0。逆再生の音が夢らしいが冒頭が静か）、Experimental Synth Beats（vandalorum, CC BY 4.0）、Free Surreal/Dream Music Pack（tricksntraps, CC0。低音ばかりで中高域が薄い）| | |
 
 ## 使わないと決めたもの
 - Modern Dojo Battle（quantumelle）：CC-BY-SA 3.0 のため不可。
@@ -72,6 +79,17 @@
 - Brain Dance（Kevin MacLeod）：曲の説明文が既存ゲームの世界観の用語で書かれているため見送り。
 - A Night on the Ice（Umplix）・Eyeless（Never Sleep）・Blueberries（Viktor Kraus）：タグや説明に既存ゲーム名があり、作風の模倣の可能性があるため見送り。
 - freepd.com はサイト閉鎖のため使えない。
+
+## 夢見の回廊の曲の加工（dream_corridor.mp3）
+CC BY の「変更した旨の表示」として、何をしたかを書きます。ループ全体を1周の輪として計算しているので、つなぎ目は加工の前後とも切れ目がありません。
+1. 切り出し：Forgotten Lullaby Loop.wav の 0.00〜114.63 秒（134 BPM・16小節×4周）。最後の1秒を頭に約1秒クロスフェード。
+2. 重ね：同じ曲の Music Box Loop.mp3（オルゴールだけ）を各周に拍をそろえて重ねる。下地と和音が合う小節だけに入れ（1・2周目は全部、3周目は前半6小節、4周目は最後の4小節）、ほかの小節では止めて残響だけ残す。下地より約7 LU 小さく。
+3. オルゴールの加工：ゆっくりの音程のゆれ（0.27 Hz・±22セント）と細かいゆれ（3.9 Hz・±5セント）、長い残響（約4.5秒）、音の前にふくらむ逆再生の残響、250 Hz〜6.5 kHz に帯域を絞る。
+4. 全体に薄い残響（約3.2秒、下地より約10.5 LU 小さく、200 Hz より下は足さない）。
+5. 古いテープの質感：音程のゆれ（0.43 Hz・±10セント、0.087 Hz・±6セント、5.7 Hz・±1.2セント）、7.5 kHz より上を少し落とし、28 Hz より下を切る。
+6. テープを少し遅く回したように、速さと音程をいっしょに 2.5% 下げる（約 -44 セント、134 → 約 130.7 BPM）。
+7. ごく薄いテープのヒス（1.2〜6 kHz、音楽より約36 dB 小さい）。
+8. 音量：ゲーム内の中域カット（1 kHz -4 dB）をかけた状態で、ほかのステージ曲の中央値（-17.0 LUFS）にそろえる（ファイル単体では -15.5 LUFS、最大 -2.7 dBFS）。44.1 kHz ステレオ 128 kbps の MP3。
 
 ## ステージを足すとき
 1. 曲をループ用に切り出し、`bgm/<名前>.mp3` に置く。

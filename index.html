@@ -2094,7 +2094,7 @@ const STAGE_BGM={
   'KARAKURI CASTLE':   {f:'karakuri_castle.mp3', lp:[0.354717,113.296576], t:'Blackmoor Ninjas (Battle Theme)', a:'Matthew Pablo (matthewpablo.com)', l:'CC BY 3.0', u:'https://opengameart.org/content/blackmoor-ninjas-battle-theme'},
   'CRUISE LINER':      {f:'cruise_liner.mp3', lp:[0.241111,109.958299], t:'Rollin at 5', a:'Kevin MacLeod (incompetech.com)', l:'CC BY 4.0', u:'https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1400029'},
   'POLAR OUTPOST':     {f:'polar_outpost.mp3', lp:[0.292245,129.523741], t:'The Complex', a:'Kevin MacLeod (incompetech.com)', l:'CC BY 4.0', u:'https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1300025'},
-  'LUCID HALLS':       {f:'lucid_halls.mp3', lp:[0.156168,128.156168], t:'Overcast', a:'Kevin MacLeod (incompetech.com)', l:'CC BY 4.0', u:'https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1200002'},
+  'LUCID HALLS':       {f:'dream_corridor.mp3', lp:[0.252562,117.818594], t:'Forgotten Lullaby', a:'Mega Pixel Music Lab (megapixelmusiclab.com)', l:'CC BY 4.0', u:'https://opengameart.org/content/forgotten-lullaby'},
   'FRONTIER JUNCTION': {f:'frontier_junction.mp3', lp:[0.476871,59.275873], t:'Showdown (Battle)', a:'Eliot Corley (ChaosIsHarmony)', l:'CC BY 3.0', u:'https://opengameart.org/content/showdown'}
 };
 /* ---------------- audio ---------------- */
@@ -22620,7 +22620,7 @@ function currentBgmTrack(){
   const d=document.createElement('details'); d.className='setrow'; d.id='bgmCred';
   d.style.cssText='font-size:11px;line-height:1.75;color:#8d979a';
   d.innerHTML='<summary style="cursor:pointer;font-size:12px;letter-spacing:.1em;color:#b9c1c3">BGMクレジット</summary>'
-    +'<div style="margin-top:8px">'+h+'<div style="margin-top:6px">各曲はループ再生用に切り出し、音量を調整しています。</div></div>';
+    +'<div style="margin-top:8px">'+h+'<div style="margin-top:6px">各曲はループ再生用に切り出し、音量を調整しています。夢見の回廊の曲は、同じ曲のオルゴール音源を重ね、残響・テープのゆれ・速さと音程の調整を加えています。</div></div>';
   row.parentNode.insertBefore(d,row); })();
 function fillTeamRows(){
   const rowHtml=(name,flag)=> (flag>=0?flagHTML(flag):'') + '<span>'+name+'</span>';
