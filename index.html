@@ -21192,11 +21192,15 @@ function buildMap(idx){
   flushBatches();
   buildNav();
   vrBuild();
+  const lateN=LATE_COL.length;
   { const g=GY; GY=0;   /* r3: see LATE_COL / SPAWN_ONLY */
     for(const a of LATE_COL){ const c=addCollider(a[0],a[1],a[2],a[3],a[4],a[5],a[6]), t=terrainH(c.cx,c.cz); if(c.miny-t<1.35&&c.maxy-t>0.5&&c.maxy-c.miny>0.5) NAVCOL.push(c); }
     if(SPAWN_ONLY.length){ const S=new Set(SPAWN_ONLY); for(let i=COL.length-1;i>=0;i--) if(S.has(COL[i])) COL.splice(i,1); NAVCOL=NAVCOL.filter(c=>!S.has(c)); buildColliderGrid(); }
     LATE_COL.length=0; SPAWN_ONLY.length=0; GY=g; }
   computeSpawnSets(MAPS[clamp(idx,0,MAPS.length-1)].spawnR||17);   // after the late colliders: the line-up is checked against the stage as it is played
+  // the walking graph was built before the late colliders went in (so that the spawn spots above stay where they were) and still ran
+  // straight through them. Now that the line-up is fixed, build it once more against the stage as it is played.
+  if(lateN){ buildNav(); if(typeof AI_MAP!=='undefined') AI_MAP.gen=-1; if(typeof AI_PERCH!=='undefined') AI_PERCH.gen=-1; }
   applyAtmo(idx);
   scnBuild(idx);
   if(typeof MINIMAP!=='undefined') MINIMAP.bake();
@@ -21643,6 +21647,11 @@ function headroomAt(x,z,y,r){
     if(colOverlapsXZ(c,x,z,r-0.02)) m=c.miny-y; }
   return m;
 }
+/* the highest step a body walks up without a hop: one value for the body itself (resolveXZ), the nav graph (walkLine) and
+   the CPU's own walkability probe (Bot.bodyClear / followPath). The probe used to say 0.45: a 0.43-0.45 m bench or half step
+   read as walkable and the CPU kept pressing into it. */
+const STEP_UP=0.42;
+let _bcEndY=0;   // the floor height Bot.bodyClear() ended on, when it returned true
 function resolveXZ(p,r,height){
   for(let iter=0;iter<3;iter++){
     let moved=false;
@@ -21650,7 +21659,7 @@ function resolveXZ(p,r,height){
     for(let i=0;i<L.length;i++){
       const c=L[i];
       if(p.y+height<=c.miny+0.001 || p.y>=c.maxy-0.02) continue;   // above / below
-      if(c.maxy<=p.y+0.42) continue;                               // low kerb: step onto it
+      if(c.maxy<=p.y+STEP_UP) continue;                            // low kerb: step onto it
       let px=p.x-c.cx, pz=p.z-c.cz;
       if(c.rot){ const co=c.cos,si=c.sin, lx=px*co-pz*si; pz=px*si+pz*co; px=lx; }
       const qx=clamp(px,c.minx,c.maxx), qz=clamp(pz,c.minz,c.maxz);
@@ -21823,7 +21832,7 @@ function walkLine(ax,az,ya,bx,bz,pad,maxDrop,maxRise){
   if(len<1e-4) return ya;
   const nx=dx/len, nz=dz/len;
   const n=Math.max(1,Math.ceil(len/0.3));
-  const rise=maxRise||0.42;
+  const rise=maxRise||STEP_UP;
   let prevH=ya, airH=0, airN=0;
   _wlUp=false;      // did any sample offer a surface a hop (JUMP_RISE) could reach but a step could not?
   for(let k=1;k<=n;k++){
@@ -23302,6 +23311,26 @@ function ai_elevAt(p){
   navNear(p,7,nd=>{ if(nd.p.y<lo && Math.abs(nd.p.x-p.x)<7 && Math.abs(nd.p.z-p.z)<7) lo=nd.p.y; });
   return p.y-lo;
 }
+/** is this nav point the top of a balustrade, a railing or a thin wall? A narrow top (under 0.8 m) with nothing to stand on at
+    either of its long sides (no floor between 0.6 m below and 0.45 m above it). The graph takes a stepped row of such tops
+    (the balustrade panels of a stair) for steps, so they turn up as high ground: not a place to send a lookout. */
+const _RG=[], _RGC=[], _RG2=[];
+function navRidge(p){
+  surfacesAt(p.x,p.z,0.3,_RG,_RGC);
+  for(let k=0;k<_RG.length;k++){
+    const c=_RGC[k]; if(!c || Math.abs(_RG[k]-p.y)>0.02) continue;
+    const w=c.maxx-c.minx, d=c.maxz-c.minz; if(Math.min(w,d)>=0.8) return false;
+    let px=p.x-c.cx, pz=p.z-c.cz; if(c.rot){ const lx=px*c.cos-pz*c.sin; pz=px*c.sin+pz*c.cos; px=lx; }
+    for(const s of [-1,1]){
+      const lx=w<d?(s>0?c.maxx:c.minx)+s*0.45:px, lz=w<d?pz:(s>0?c.maxz:c.minz)+s*0.45;
+      let wx=lx, wz=lz; if(c.rot){ wx=lx*c.cos+lz*c.sin; wz=-lx*c.sin+lz*c.cos; }
+      surfacesAt(c.cx+wx,c.cz+wz,0.3,_RG2);
+      for(let i=0;i<_RG2.length;i++) if(_RG2[i]>=p.y-0.6 && _RG2[i]<=p.y+0.45) return false;
+    }
+    return true;
+  }
+  return false;
+}
 function ai_perches(){
   if(AI_PERCH.gen===_msGen) return AI_PERCH;
   AI_PERCH.gen=_msGen; AI_PERCH.A=[]; AI_PERCH.B=[]; AI_PERCH.upper=[]; AI_PERCH.n=0;
@@ -23326,12 +23355,13 @@ function ai_perches(){
   for(let i=0;i<N.length;i++) if(ai_elevAt(N[i].p)>2.2) cand.push(N[i]);
   AI_PERCH.n=cand.length;
   const su=Math.max(1,Math.floor(cand.length/140));
-  for(let i=0;i<cand.length;i+=su) AI_PERCH.upper.push(cand[i].p);
+  for(let i=0;i<cand.length;i+=su) if(!navRidge(cand[i].p)) AI_PERCH.upper.push(cand[i].p);
   if(!traffic.length) return AI_PERCH;
   // 3) score them by the traffic they overlook
   const sc=[], eye=new V3(), tg=new V3(), st=Math.max(1,Math.floor(cand.length/200));
   for(let i=0;i<cand.length;i+=st){
     const nd=cand[i], p=nd.p;
+    if(navRidge(p)) continue;                          // (the same candidates are sampled as before; a rail top just does not score)
     eye.set(p.x,p.y+1.55,p.z);
     let s=0,lx=0,lz=0,lw=0;
     for(let k=0;k<traffic.length;k++){
@@ -23672,7 +23702,8 @@ class Bot extends Actor{
     const lim=Math.min(this.pathI+5,this.path.length-1);
     for(let k=lim;k>this.pathI;k--){
       if(navClear(this.pos.x,this.pos.z,this.path[k].x,this.path[k].z,0.55) &&
-         this.bodyClear(this.pos.x,this.pos.z,this.path[k].x,this.path[k].z,0.4)){ this.pathI=k; tgt=this.path[k]; break; }
+         this.bodyClear(this.pos.x,this.pos.z,this.path[k].x,this.path[k].z,0.4) &&
+         Math.abs(_bcEndY-this.path[k].y)<0.6){ this.pathI=k; tgt=this.path[k]; break; }   // ...and only if that straight walk ends on the node's own floor (not under a balcony it stands on)
     }
     const dx=tgt.x-this.pos.x, dz=tgt.z-this.pos.z;
     const d=Math.hypot(dx,dz);
@@ -23680,11 +23711,21 @@ class Bot extends Actor{
     // and do not count the node as reached while we are still standing below it
     let needHop=false;
     if(this.path.jump && this.path.jump[this.pathI]){
-      needHop = tgt.y>this.pos.y+0.45 || !this.bodyClear(this.pos.x,this.pos.z,tgt.x,tgt.z,0.3);
+      needHop = tgt.y>this.pos.y+STEP_UP || !this.bodyClear(this.pos.x,this.pos.z,tgt.x,tgt.z,0.3);
       if(needHop && this.grounded && d<2.6) this.wantJump=true;
     }
-    if(d<1.5 && !(needHop && tgt.y>this.pos.y+0.45)){
-      if(this.pathI<this.path.length-1){ this.pathI++; }
+    if(d<1.5 && !(needHop && tgt.y>this.pos.y+STEP_UP)){
+      if(this.pathI<this.path.length-1){
+        // rounding the corner early is fine when the next leg can be walked from here. Where a body cannot (a door jamb or the
+        // corner of a crate is in the way: the graph allows 0.30 m beside a link, a body is 0.36 m) and this node is in plain
+        // reach, walk on to the node first - the link was checked from there.
+        // Never for long: if the body is not there 0.7 s later (a step it cannot take, somebody in the way) carry on as before.
+        const nx_=this.path[this.pathI+1];
+        let go = d<0.5 || (this.bodyClear(this.pos.x,this.pos.z,nx_.x,nx_.z,0.36) && Math.abs(_bcEndY-nx_.y)<0.6) ||
+                 !this.bodyClear(this.pos.x,this.pos.z,tgt.x,tgt.z,0.36);
+        if(!go){ if(this._cutN!==tgt){ this._cutN=tgt; this._cutT=GAME.time; } else if(GAME.time-this._cutT>0.7) go=true; }
+        if(go){ this.pathI++; this._cutN=null; }
+      }
       else{
         // "arrived" at the last snapped grid node - but the grid is coarse (4m cells), so the
         // actual requested destination can still be a few metres off. Cover that last stretch
@@ -23709,6 +23750,7 @@ class Bot extends Actor{
       of the tunnel underneath it, a roof parapet or a table indoors all read as solid. */
   bodyClear(ax,az,bx,bz,pad){
     const dx=bx-ax, dz=bz-az, len=Math.hypot(dx,dz);
+    _bcEndY=this.pos.y;
     if(len<1e-4) return true;
     const nx=dx/len, nz=dz/len;
     pad=pad||0.36;
@@ -23733,11 +23775,12 @@ class Bot extends Actor{
         let px=x-c.cx, pz=z-c.cz;
         if(c.rot){ const co=c.cos,si=c.sin, lx=px*co-pz*si; pz=px*si+pz*co; px=lx; }
         if(px<=c.minx-pad||px>=c.maxx+pad||pz<=c.minz-pad||pz>=c.maxz+pad) continue;
-        if(c.maxy<=prevH+0.45){ if(c.maxy>gh) gh=c.maxy; }   // floor / a step we can climb
+        if(c.maxy<=prevH+STEP_UP){ if(c.maxy>gh) gh=c.maxy; }   // floor / a step we can climb (the same limit as the body)
         else if(c.miny<prevH+1.7) return false;              // a face we cannot step up, or a low ceiling
       }
       prevH=gh;
     }
+    _bcEndY=prevH;
     return true;
   }
   /** whisker-based local avoidance (10 Hz): if the way ahead is physically blocked,
@@ -24215,7 +24258,7 @@ class Bot extends Actor{
       // feint) is not "stuck" - give those a long leash, everything else a short one
       const holding = this.huntHoldT>0 || this.scanT>0 || (this.state==='cover' && (this.reloading>0 || this.regenHold || this.holdT>0 || this.feinting)) ||
                       GAME.time-(this.ai_waitT||-9)<0.4;      // holding an angle for a squadmate / on footsteps
-      if(this.noProgressT>(holding?8:1.8)){
+      if(this.noProgressT>(holding?(this.ai_perched?30:8):1.8)){   // (a lookout stays at its post for up to 28 s: longer than the 8 s leash, which used to fire during every wait)
         this.noProgressT=0; this.hardResets=(this.hardResets||0)+1;
         this.hasInfo=false; this.target=null; this.regenHold=false;
         this.pushArrivals=0; this.assistCd=rand(3,5); this.fallingBack=false;
