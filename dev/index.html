@@ -8898,6 +8898,139 @@ function ocean_stencil(key,txt,col){
    A site          - the specimen hall: a raised deck (heaven) under the panoramic window, tall jellyfish tanks
    B site          - the moon-pool dock: the glass silo in the middle, the submersible, a control platform */
 /** fb6 phase 2: what moves by itself in the lab (aquarium bubbles and fish, kelp, airlock beacons, the status ticker, dust in the light) - all through ENVFX */
+/** fb6 phase 3 (relief): a unit wedge, x -0.5..0.5, z 0..1, its top rising from y 0 (z 0) to y 1 (z 1) */
+function ocean_r3wedge(){ if(ocean_r3wedge.g) return ocean_r3wedge.g;
+  const A=[-0.5,0,0],B=[0.5,0,0],C=[0.5,0,1],D=[-0.5,0,1],E=[-0.5,1,1],F=[0.5,1,1], v=[];
+  const q=(a,b,c,d)=>v.push(...a,...b,...c,...a,...c,...d), t=(a,b,c)=>v.push(...a,...b,...c);
+  q(A,E,F,B); q(D,C,F,E); q(A,B,C,D); t(A,D,E); t(B,F,C);
+  const g=new THREE.BufferGeometry(); g.setAttribute('position',new THREE.Float32BufferAttribute(v,3)); g.computeVertexNormals(); return ocean_r3wedge.g=g; }
+/** a slope: (x,z) is the middle of its low edge at height y0, it rises `rise` over `run` toward local +z (rot 0: +z).
+    It looks like one wedge; underfoot it is a flight of shallow steps (9 cm or less, 0.45 m deep or less).
+    o.hollow: from that height up the slope is a slab `o.th` thick with room to walk under. o.rail: [-1|1,...] solid parapets `o.rh` high. o.vis: false = collision only */
+function ocean_r3slope(mat,x,z,rot,rise,run,w,y0,o){ y0=y0||0; o=o||{}; const fk=footKindOf(mat), th=o.th||0.3, a=Math.atan2(rise,run), L=Math.hypot(rise,run);
+  const hz=o.hollow!=null?Math.max(0,Math.min(1,o.hollow/rise)):1;                         // the solid part ends at this fraction of the run
+  const P=(ox,oz)=>[x+lx_(ox,oz,rot),z+lz_(ox,oz,rot)];
+  if(o.vis!==false){
+    if(hz>0) pushShape(mat,ocean_r3wedge(),x,y0,z,w,rise*hz,run*hz,rot,0);
+    if(hz<1){ const f=(1+hz)/2, l=L*(1-hz), [px,pz]=P(0,run*f+Math.sin(a)*th/2); pushBox(o.slab||mat,px,y0+rise*f-Math.cos(a)*th/2,pz,w,th,l,rot,-a,0); } }
+  const n=Math.max(2,Math.round(rise/0.09),Math.ceil(run/0.45));
+  for(let i=0;i<n;i++){ const f=(i+0.5)/n, top=rise*f, [px,pz]=P(0,run*f), lo=f>hz?Math.max(0,top-th-0.05):0;
+    addCollider(px,y0+lo,pz,w,top-lo,run/n+0.02,rot).fk=fk; }
+  /* the parapet's colliders: a few long pieces, each topping out 0.85 m over the slope at its high end and at least 0.7 m
+     over the piece below it. (The nav takes a narrow top for a floor when it is 0.6 m or less above the next surface
+     down, so a parapet stepped as finely as the slope would read as a second walkway.) */
+  for(const s of (o.rail||[])){ const m=Math.max(1,Math.floor(rise/0.7));
+    for(let j=0;j<m;j++){ const f0=j/m, f1=(j+1)/m, [rx,rz]=P(s*(w/2-0.06),run*(f0+f1)/2), lo=f0>hz?Math.max(0,rise*f0-th-0.05):0;
+      addCollider(rx,y0+lo,rz,0.12,rise*f1+0.85-lo,run/m+0.02,rot); } }
+  if(o.vis!==false) for(const s of (o.rail||[])){ const [rx,rz]=P(s*(w/2-0.06),run/2), h=o.rh||1.1; pushBox(o.railMat||mat,rx,y0+rise/2+h/2,rz,0.16,h,L,rot,-a,0); } }   /* 2 cm proud of the flank: no shared plane */
+/** a flight of real steps from (x,z) at y0 up toward local +z: n steps of `rise` (0.42 or less) and `run`, solid to y0 */
+function ocean_r3stair(mat,x,z,rot,n,rise,run,w,y0){ y0=y0||0;
+  for(let i=0;i<n;i++){ const o=(i+0.5)*run; box(x+lx_(0,o,rot),y0,z+lz_(0,o,rot),w,(i+1)*rise,run+(i<n-1?0.02:0),mat,true,rot); } }
+/** fb6 r4: a glass handrail up a slope, the same parts as ocean_rail but raked: a dark foot rail (the kerb), glass, posts,
+    a light cap. Underfoot it is a row of thin glass colliders that rise with the slope (.water: never a floor for the nav). */
+function ocean_r4srail(x,z,rot,rise,run,w,y0,sides){ const a=Math.atan2(rise,run), L=Math.hypot(rise,run), P=(u,v)=>[x+lx_(u,v,rot),z+lz_(u,v,rot)];
+  for(const s of sides){ const u=s*(w/2-0.05), m=P(u,run/2), ym=y0+rise/2;
+    pushBox(MAT.ocean_glass,m[0],ym+0.54,m[1],0.03,0.9,L,rot,-a,0,false);
+    pushBox(MAT.ocean_trim,m[0],ym+1.05,m[1],0.09,0.06,L+0.04,rot,-a,0,false);
+    pushBox(MAT.ocean_hull2,m[0],ym+0.06,m[1],0.07,0.12,L,rot,-a,0,false);
+    for(let i=0;i<=2;i++){ const f=i/2, p=P(u,run*f); pushBox(MAT.ocean_trim,p[0],y0+rise*f+0.54,p[1],0.06,1.04,0.06,rot,0,0,false); }
+    for(let i=0;i<4;i++){ const p=P(u,run*(i+0.5)/4), c=addCollider(p[0],y0+rise*i/4,p[1],0.05,rise/4+1.0,run/4+0.02,rot); c.glass=1; c.water=true; } } }
+/** a slope in the lab's own deck plate: the tiled top (ocean_poly, world-space tiles like every floor here), dark flanks with a
+    light line along the rake, hazard dashes at the foot. o.rail: [-1|1,..] glass handrails; an open side gets a toe kerb.
+    Underfoot the shallow steps of ocean_r3slope. */
+function ocean_r3ts(top,x,z,rot,rise,run,w,y0,o){ y0=y0||0; o=o||{}; const h=w/2, a=Math.atan2(rise,run), L=Math.hypot(rise,run), rl=o.rail||[];
+  const P=(u,y,v)=>[x+lx_(u,v,rot),y0+y,z+lz_(u,v,rot)], A=P(-h,0,0), B=P(h,0,0), C=P(h,rise,run), D=P(-h,rise,run), E=P(h,0,run), G=P(-h,0,run);
+  ocean_poly(top,[A,B,C,D],[0,1,0]);
+  if(!o.noFlank){ ocean_poly(MAT.ocean_hull2,[B,E,C],[Math.cos(rot),0,-Math.sin(rot)]); ocean_poly(MAT.ocean_hull2,[A,D,G],[-Math.cos(rot),0,Math.sin(rot)]);
+    for(const s of [-1,1]){ const m=P(s*(h+0.012),rise*0.66-0.15,run*0.66); pushBox(MAT.ocean_glowC,m[0],m[1],m[2],0.02,0.04,L*0.62,rot,-a,0,false); } }
+  for(const s of [-1,1]){ if(rl.indexOf(s)>=0) continue;
+    if(o.noFlank){ const m=P(s*(h-0.05),rise/2,run/2); pushBox(MAT.ocean_trim,m[0],m[1]+0.012,m[2],0.08,0.016,L,rot,-a,0,false); }
+    else { const m=P(s*(h-0.04),rise/2,run/2); pushBox(MAT.ocean_trim,m[0],m[1]+0.04,m[2],0.08,0.09,L,rot,-a,0,false); } }
+  { const n=Math.max(3,Math.round((w-0.3)/0.9)), seg=(w-0.3)/n;
+    for(let i=0;i<n;i++){ const m=P(-h+0.15+(i+0.5)*seg,rise*0.14/run,0.14); pushBox(MAT.ocean_yel,m[0],m[1]+0.012,m[2],seg*0.62,0.016,0.12,rot,-a,0,false); } }
+  if(rl.length) ocean_r4srail(x,z,rot,rise,run,w,y0,rl);
+  ocean_r3slope(top,x,z,rot,rise,run,w,y0,{vis:false}); }
+/** fb6 r4: a console screen (unlit): a trace, bars, a line of read-outs */
+function ocean_r4scr(k){ return signMat('ocean:r4scr'+k,c=>{ c.width=256; c.height=192; const g=c.getContext('2d'); g.fillStyle='#04141c'; g.fillRect(0,0,256,192);
+    g.strokeStyle='rgba(90,220,255,.22)'; g.lineWidth=1; for(let i=1;i<8;i++){ g.beginPath(); g.moveTo(i*32,8); g.lineTo(i*32,120); g.stroke(); } for(let i=1;i<4;i++){ g.beginPath(); g.moveTo(8,i*30); g.lineTo(248,i*30); g.stroke(); }
+    g.strokeStyle=k?'#ffb84a':'#62f0ff'; g.lineWidth=3; g.beginPath(); for(let i=0;i<=60;i++){ const x=8+i*4, y=64+Math.sin(i*(k?0.55:0.33)+k)*26*Math.cos(i*0.09+k*2)+Math.sin(i*1.7)*6; if(i) g.lineTo(x,y); else g.moveTo(x,y); } g.stroke();
+    for(let i=0;i<5;i++){ const hh=14+((i*37+k*53)%38); g.fillStyle=i%3===k%3?'#ffb84a':'#3fd0e6'; g.fillRect(12+i*18,182-hh,12,hh-8); }
+    g.textAlign='left'; g.textBaseline='middle'; g.fillStyle='#bff4ff'; g.font='700 17px monospace'; g.fillText(k?'DEPTH 6012m':'SAMPLE 07-B',112,142); g.fillStyle='#62f0ff'; g.font='700 15px monospace'; g.fillText(k?'PRESS 61.3MPa':'pH 7.9  2.1\u00b0C',112,166); }); }
+/** fb6 phase 3 / r4: relief inside the deep-sea lab. West and east are built from the same plan (qx = 1 / -1), the three
+    halls on the centre line are symmetric in x, so neither team gets a height the other lacks. No random numbers.
+    Every raised floor is the lab's own tiled deck (ocean_flat / ocean_poly) on a dark hull body, edged in light trim;
+    every rail is the lab's glass rail (ocean_rail / ocean_r4srail). */
+function ocean_relief3(){ const g0=GY; GY=0; const PI=Math.PI, S=Math.SQRT1_2, DK=MAT.ocean_deck, TR=MAT.ocean_trim, YL=MAT.ocean_yel, HU=MAT.ocean_hull2;
+  /* (1) the mid corridors: a flood sill the deck has buckled into - up 0.54 m, a flat crest, down again, wall to wall */
+  for(const qx of [1,-1]){ const X=v=>qx*v, R=a=>qx*a, w=7.2, h=0.54;
+    ocean_r3ts(DK,X(-17.0),0,R(PI/2),h,1.8,w,0,{noFlank:1}); ocean_r3ts(DK,X(-10.4),0,R(-PI/2),h,2.2,w,0,{noFlank:1});
+    addCollider(X(-13.9),0,0,2.6,h,w,0).fk=footKindOf(DK); ocean_flat(DK,[[X(-15.2),-w/2],[X(-12.6),-w/2],[X(-12.6),w/2],[X(-15.2),w/2]],h,true);
+    for(const x of [-15.2,-12.6]){ pushBox(YL,X(x),h+0.008,0,0.12,0.016,w-0.2,0,0,0,false); pushBox(HU,X(x+(x<-14?0.1:-0.1)),h+0.006,0,0.05,0.012,w-0.2,0,0,0,false); }
+    for(const z of [-3.52,3.52]) pushBox(TR,X(-13.9),h+0.008,z,2.48,0.016,0.1,0,0,0,false);
+    for(const z of [-1.8,1.8]) ocean_deckMark(ocean_stencil('r4w','!','#f2c230'),X(-13.9),h+0.012,z,1.0,R(PI/2)); }
+  /* (2) the north hall: a work deck set at 45 degrees (0.9 m), railed slopes on its two south faces, steps on its two north
+         faces, the sample-analysis console in the middle */
+  { const cx=0, cz=-19.3, h=0.9, hw=2.3, DA=MAT.ocean_deckA, r=(hw-0.12)/S;
+    box(cx,0,cz,hw*2,h,hw*2,HU,true,PI/4); pushBox(TR,cx,h+0.005,cz,hw*2,0.01,hw*2,PI/4,0,0,false);
+    ocean_flat(DA,[[cx,cz-r],[cx+r,cz],[cx,cz+r],[cx-r,cz]],h+0.022,true);
+    for(let k=0;k<4;k++){ const ry=PI/4+k*PI/2, dx=Math.sin(ry), dz=Math.cos(ry);
+      pushBox(MAT.ocean_glowA,cx+dx*(hw+0.012),h-0.2,cz+dz*(hw+0.012),hw*2-0.4,0.05,0.02,ry,0,0,false); pushBox(TR,cx+dx*(hw+0.016),0.07,cz+dz*(hw+0.016),hw*2,0.14,0.03,ry,0,0,false); }
+    for(const e of [-1,1]){ const run=2.2, d=hw+run;
+      ocean_r3ts(DA,cx+e*d*S,cz+d*S,e>0?PI+PI/4:PI-PI/4,h,run,3.0,0,{rail:[-1,1]});
+      const d2=hw+1.2; ocean_stair(cx+e*d2*S,cz-d2*S,e>0?-PI/4:PI/4,3,h/3,0.4,2.2,false,false); }
+    /* the console: a cabinet (solid), a worktop with key panels, a screen mast (solid) with a screen on each face */
+    box(cx,h,cz,1.0,1.1,1.0,HU,true,PI/4); addCollider(cx,h+1.1,cz,0.5,0.66,0.5,PI/4);
+    pushBox(TR,cx,h+0.06,cz,1.08,0.12,1.08,PI/4,0,0,false); pushBox(TR,cx,h+1.115,cz,1.12,0.03,1.12,PI/4,0,0,false); pushBox(MAT.ocean_glowC,cx,h+1.08,cz,1.03,0.03,1.03,PI/4,0,0,false);
+    pushBox(HU,cx,h+1.42,cz,0.46,0.58,0.46,PI/4,0,0,false); pushBox(TR,cx,h+1.73,cz,0.56,0.04,0.56,PI/4,0,0,false); pushBox(MAT.ocean_glowW,cx,h+1.76,cz,0.3,0.03,0.3,PI/4,0,0,false);
+    for(let k=0;k<4;k++){ const ry=PI/4+k*PI/2, dx=Math.sin(ry), dz=Math.cos(ry), tx=Math.cos(ry), tz=-Math.sin(ry);
+      pushSign(ocean_r4scr(k%2),cx+dx*0.232,h+1.43,cz+dz*0.232,0.4,0.3,0.02,ry,[4]);
+      pushBox(MAT.ocean_glowA,cx+dx*0.39,h+1.136,cz+dz*0.39,0.5,0.012,0.14,ry,0,0,false);
+      for(const yy of [0.34,0.42,0.5]) pushBox(TR,cx+dx*0.506,h+yy,cz+dz*0.506,0.56,0.025,0.012,ry,0,0,false);
+      pushBox(MAT.ocean_glowP,cx+dx*0.506+tx*0.34,h+0.82,cz+dz*0.506+tz*0.34,0.1,0.1,0.012,ry,0,0,false); pushBox(YL,cx+dx*0.506-tx*0.3,h+0.82,cz+dz*0.506-tz*0.3,0.22,0.1,0.012,ry,0,0,false); } }
+  /* (3) the south hall: a catwalk 2.6 m up across the north side with room to walk under. Four ways up: a flight of steps at
+         each end, and two flights beside the north doors that rise toward the middle and meet the catwalk over the window wall.
+         (Whoever comes in through a north door finds the foot of a flight on the inner side of the doorway.) */
+  { const y=2.6, z=17.0, hw=13.0, xs=11.6, zs=18.6, DB=MAT.ocean_deckB, zm=(z+0.8+zs)/2;   /* between the end flights the deck is 2.4 m wide (z 16.2 .. 18.6): room to turn without brushing a rail */
+    box(0,y-0.16,z,hw*2,0.16,1.6,HU,true,0); box(0,y-0.16,zm,xs*2,0.16,zs-z-0.8,HU,true,0);
+    /* the edge: a light fascia. Under the deck: joists, strip lights, a pipe run */
+    for(const [a,b] of [[-hw-0.03,-3.43],[-1.34,1.34],[3.43,hw+0.03]]) pushBox(TR,(a+b)/2,y-0.09,z-0.815,b-a,0.2,0.03,0,0,0,false);
+    pushBox(TR,0,y-0.09,zs+0.015,xs*2+0.06,0.2,0.03,0,0,0,false);
+    for(const e of [-1,1]){ pushBox(TR,e*(hw+0.015),y-0.09,z,0.03,0.2,1.63,0,0,0,false); pushBox(TR,e*(xs+0.015),y-0.09,zm+0.4,0.03,0.2,zs-z-0.8-0.8,0,0,0,false); }
+    for(let i=-4;i<=4;i++){ pushBox(HU,i*2.6,y-0.23,(z-0.8+zs)/2,0.14,0.14,zs-z+0.7,0,0,0,false); if(i<4) pushBox(MAT.ocean_glowW,i*2.6+1.3,y-0.175,17.4,1.1,0.03,0.16,0,0,0,false); }
+    pushBox(MAT.ocean_pipe,0,y-0.36,zs-0.3,xs*2-0.4,0.1,0.1,0,0,0,false); pushBox(MAT.ocean_pipe,0,y-0.36,zs-0.52,xs*2-0.4,0.07,0.07,0,0,0,false);
+    ocean_flat(DB,[[-hw,z-0.72],[hw,z-0.72],[hw,z+0.72],[-hw,z+0.72]],y+0.012,true);
+    ocean_flat(DB,[[-xs+0.04,z+0.72],[xs-0.04,z+0.72],[xs-0.04,zs-0.08],[-xs+0.04,zs-0.08]],y+0.012,true);
+    for(const [a,b] of [[-hw,-2.9],[-1.35,1.35],[2.9,hw]]) ocean_rail(a,z-0.76,b,z-0.76,y);   /* the north rail opens at the two landings */
+    ocean_rail(-xs,zs-0.04,xs,zs-0.04,y);
+    for(const e of [-1,1]){ ocean_rail(e*(hw-0.04),z-0.72,e*(hw-0.04),z+0.8,y); ocean_rail(e*(xs-0.04),z+0.84,e*(xs-0.04),zs-0.08,y);
+      ocean_stair(e*(hw-0.7),z+0.8+8*0.5,PI,8,y/8,0.5,1.3,false,false,DB);
+      for(const [x,pz] of [[hw-0.3,z-0.7],[hw-0.3,z+0.7],[4.4,z-0.7],[4.4,zs-0.1]]){ box(e*x,0,pz,0.16,y-0.16,0.16,HU,true,0);
+        pushBox(TR,e*x,0.03,pz,0.36,0.06,0.36,0,0,0,false); pushBox(YL,e*x,1.05,pz,0.18,0.3,0.18,0,0,0,false); pushBox(HU,e*x,y-0.32,pz,0.4,0.06,0.4,0,0,0,false); }
+      /* the flight beside the north door: foot at the door's inner jamb, eight steps up toward the middle, then a landing level with the catwalk */
+      { const sz=15.45, sw=1.5, xa=Math.min(e*1.35,e*2.9), xb=Math.max(e*1.35,e*2.9);
+        ocean_stair(e*6.9,sz,e>0?-PI/2:PI/2,8,y/8,0.5,sw,e<0,e>0,DB);   /* a glass rail on the open (south) side only: the wall is on the other */
+        box(e*2.125,0,15.43,1.55,y,1.54,HU,true,0); ocean_flat(DB,[[xa+0.05,14.72],[xb-0.05,14.72],[xb-0.05,16.2],[xa+0.05,16.2]],y+0.012,true);
+        ocean_rail(e*1.35,14.70,e*2.9,14.70,y); ocean_rail(e*1.39,14.74,e*1.39,16.2,y);
+        pushBox(YL,e*2.125,y+0.02,14.9,1.35,0.016,0.1,0,0,0,false);
+        /* the landing stands on the switch cabinet: kick band, door seams, vents, a warning plate, a light line */
+        pushBox(TR,e*2.125,0.07,16.206,1.55,0.14,0.02,0,0,0,false); pushBox(TR,e*1.344,0.07,15.43,0.02,0.14,1.54,0,0,0,false);
+        pushBox(TR,e*2.125,y-0.27,16.206,1.55,0.03,0.02,0,0,0,false); pushBox(TR,e*1.344,y-0.27,15.43,0.02,0.03,1.54,0,0,0,false);
+        for(const dx of [-0.38,0.38]){ pushBox(TR,e*2.125+dx,1.1,16.206,0.02,1.76,0.012,0,0,0,false); }
+        pushBox(TR,e*2.125,1.98,16.206,0.78,0.02,0.012,0,0,0,false); pushBox(TR,e*2.125,0.22,16.206,0.78,0.02,0.012,0,0,0,false);
+        for(const yy of [0.42,0.5,0.58,0.66]) pushBox(TR,e*2.125,yy,16.207,0.5,0.03,0.012,0,0,0,false);
+        pushSign(ocean_plate('r4hv','\u9ad8\u96fb\u5727','HIGH VOLTAGE','#e8c21a','#14181c'),e*2.125,1.55,16.215,0.52,0.26,0.02,0,[4]);
+        pushBox(MAT.ocean_glowA,e*2.125,2.12,16.207,0.5,0.05,0.012,0,0,0,false);
+        pushBox(MAT.ocean_glowC,e*1.34,1.3,15.43,0.02,0.05,1.2,0,0,0,false);
+        for(const yy of [0.5,0.9,1.7,2.1]) pushBox(TR,e*1.344,yy,15.43,0.012,0.02,1.2,0,0,0,false); } } }
+  /* (4) the dome: a terrace 0.9 m up against the north wall and one against the south wall, a railed slope up the middle of each */
+  for(const sz of [-1,1]){ const h=0.9, z0=sz*8.1-1.45, z1=sz*8.1+1.45, zf=sz*(8.1-1.45-0.012);
+    box(0,0,sz*8.1,6.8,h,2.9,HU,true,0); pushBox(TR,0,h+0.005,sz*8.1,6.8,0.01,2.9,0,0,0,false);
+    ocean_flat(DK,[[-3.3,z0+0.1],[3.3,z0+0.1],[3.3,z1-0.1],[-3.3,z1-0.1]],h+0.022,true);
+    ocean_r3ts(DK,0,sz*4.15,sz>0?0:PI,h,2.5,2.6,0,{rail:[-1,1]});
+    for(const e of [-1,1]){ ocean_rail(e*1.3,sz*6.72,e*3.36,sz*6.72,h);
+      pushBox(MAT.ocean_glowP,e*2.35,h-0.24,zf,1.9,0.06,0.02,0,0,0,false); pushBox(TR,e*2.35,0.07,zf,2.1,0.14,0.02,0,0,0,false);
+      pushBox(MAT.ocean_glowP,e*3.412,h-0.24,sz*8.1,0.02,0.06,2.5,0,0,0,false); pushBox(TR,e*3.412,0.07,sz*8.1,0.02,0.14,2.9,0,0,0,false); } }
+  GY=g0; }
 function ocean_envfx(){ if(typeof ENVFX==='undefined') return; const E=ENVFX;
   E.wind(0,0.6);
   E.particles('bubble',{area:[-2.6,2.6,-2.6,2.6],y:[0.9,6.1],cover:false,density:1.3});
@@ -9040,7 +9173,7 @@ function mapOcean(){
 
   { const ctl=new THREE.Mesh(T.ctlGeo,T.ctl); ctl.frustumCulled=false; ctl.position.set(0,-20,0);
     ctl.onBeforeRender=()=>{ const t=performance.now()/1000; for(const f of anim) f(t); }; world.add(ctl); }
-  ocean_envfx();
+  ocean_relief3(); ocean_envfx();
   ocean_flushQ();
   flushSigns();
 }
@@ -9201,7 +9334,7 @@ function ocean_mid(C){
     for(const sz of [-1,1]){ q.vis(MAT.ocean_paintM,-19.6,1.6,sz*1.02,2.62,0.4,0.04); q.sh(MAT.ocean_yel,G_CYL,-19.6,2.6,sz*1.08,0.36,0.08,0.36,0,PI/2); q.sh(MAT.ocean_glowC,G_CYL,-20.6,1.0,sz*1.03,0.12,0.04,0.12,0,PI/2); }
     q.vis(MAT.ocean_glowP,-19.6,4.2,0,2.64,0.08,2.04);
     for(const sz of [-1,1]) q.sh(MAT.ocean_pipe,G_CYL,-19.6,4.25,sz*2.6,0.14,19.4,0.14,PI/2,PI/2);
-    ocean_crate(q,-25.4,-2.9,1.8,0.9,1.0,MAT.ocean_paintM); ocean_crate(q,-14.2,2.9,1.8,0.9,1.0,MAT.ocean_paintM);
+    ocean_crate(q,-25.4,-2.9,1.8,0.9,1.0,MAT.ocean_paintM); { GY=0.54; ocean_crate(q,-14.2,2.9,1.8,0.9,1.0,MAT.ocean_paintM); GY=0; }   /* fb6 r3: it stands on the buckled deck */
     ocean_lamps(q,[[-24.5,0],[-14.5,0]],4.6,1.0,2.4,0);
     const md=ocean_board('md'+qx,qx>0?'西ポンプ室':'東ポンプ室',qx>0?'PUMP RM W':'PUMP RM E','ポンプ室 → 大水槽ドーム','#d090ff');
     ocean_wsign(md,m(-28.34,4),m(-10,4),12.6,4.0,2.4,0.6,qx*-20,0);
@@ -9724,6 +9857,7 @@ function oldtown_H(x,z){
     if(z<bs-1) h=K.LBED;
     else if(z<bs+1.5) h=K.LBED+(-0.5-K.LBED)*ss((z-(bs-1))/2.5);
     else h=-0.5+(z-(bs+1.5))*0.06;
+    { const dx=(ax-24)/7.5, dz=(z-34.7)/3.0, q=dx*dx+dz*dz; if(q<1) h+=1.0*ss(1-Math.sqrt(q)); }   /* fb6 r3: a mound on the south bank, the same on both sides */
     if(z>37.5) h=Math.max(h,4.0+(z-37.5)*0.3);
     if(z>38) h+=Math.pow(Math.min(z-38,34),1.15)*0.3+Math.max(0,z-72)*0.08;
     return h;
@@ -10749,6 +10883,95 @@ function oldtown_outskirts(){
     const m=new THREE.Mesh(g,new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide,flatShading:true})); m.name='farHills'; m.position.z=1; world.add(m); }
 }
 /** fb6 phase 2: what moves by itself in the old town (river, fountain, tower clock, flags, birds, fish, grass) - all through ENVFX */
+/** fb6 phase 3 (relief): a unit wedge, x -0.5..0.5, z 0..1, its top rising from y 0 (z 0) to y 1 (z 1) */
+function oldtown_r3wedge(){ if(oldtown_r3wedge.g) return oldtown_r3wedge.g;
+  const A=[-0.5,0,0],B=[0.5,0,0],C=[0.5,0,1],D=[-0.5,0,1],E=[-0.5,1,1],F=[0.5,1,1], v=[];
+  const q=(a,b,c,d)=>v.push(...a,...b,...c,...a,...c,...d), t=(a,b,c)=>v.push(...a,...b,...c);
+  q(A,E,F,B); q(D,C,F,E); q(A,B,C,D); t(A,D,E); t(B,F,C);
+  const g=new THREE.BufferGeometry(); g.setAttribute('position',new THREE.Float32BufferAttribute(v,3)); g.computeVertexNormals(); return oldtown_r3wedge.g=g; }
+/** a slope: (x,z) is the middle of its low edge at height y0, it rises `rise` over `run` toward local +z (rot 0: +z).
+    It looks like one wedge; underfoot it is a flight of shallow steps (9 cm or less, 0.45 m deep or less).
+    o.hollow: from that height up the slope is a slab `o.th` thick with room to walk under. o.rail: [-1|1,...] solid parapets `o.rh` high. o.vis: false = collision only */
+function oldtown_r3slope(mat,x,z,rot,rise,run,w,y0,o){ y0=y0||0; o=o||{}; const fk=footKindOf(mat), th=o.th||0.3, a=Math.atan2(rise,run), L=Math.hypot(rise,run);
+  const hz=o.hollow!=null?Math.max(0,Math.min(1,o.hollow/rise)):1;                         // the solid part ends at this fraction of the run
+  const P=(ox,oz)=>[x+lx_(ox,oz,rot),z+lz_(ox,oz,rot)];
+  if(o.vis!==false){
+    if(hz>0) pushShape(mat,oldtown_r3wedge(),x,y0,z,w,rise*hz,run*hz,rot,0);
+    if(hz<1){ const f=(1+hz)/2, l=L*(1-hz), [px,pz]=P(0,run*f+Math.sin(a)*th/2); pushBox(o.slab||mat,px,y0+rise*f-Math.cos(a)*th/2,pz,w,th,l,rot,-a,0); } }
+  const n=Math.max(2,Math.round(rise/0.09),Math.ceil(run/0.45));
+  for(let i=0;i<n;i++){ const f=(i+0.5)/n, top=rise*f, [px,pz]=P(0,run*f), lo=f>hz?Math.max(0,top-th-0.05):0;
+    addCollider(px,y0+lo,pz,w,top-lo,run/n+0.02,rot).fk=fk; }
+  /* the parapet's colliders: a few long pieces, each topping out 0.85 m over the slope at its high end and at least 0.7 m
+     over the piece below it. (The nav takes a narrow top for a floor when it is 0.6 m or less above the next surface
+     down, so a parapet stepped as finely as the slope would read as a second walkway.) */
+  for(const s of (o.rail||[])){ const m=Math.max(1,Math.floor(rise/0.7));
+    for(let j=0;j<m;j++){ const f0=j/m, f1=(j+1)/m, [rx,rz]=P(s*(w/2-0.06),run*(f0+f1)/2), lo=f0>hz?Math.max(0,rise*f0-th-0.05):0;
+      addCollider(rx,y0+lo,rz,0.12,rise*f1+0.85-lo,run/m+0.02,rot); } }
+  if(o.vis!==false) for(const s of (o.rail||[])){ const [rx,rz]=P(s*(w/2-0.06),run/2), h=o.rh||1.1; pushBox(o.railMat||mat,rx,y0+rise/2+h/2,rz,0.16,h,L,rot,-a,0); } }   /* 2 cm proud of the flank: no shared plane */
+/** a flight of real steps from (x,z) at y0 up toward local +z: n steps of `rise` (0.42 or less) and `run`, solid to y0 */
+function oldtown_r3stair(mat,x,z,rot,n,rise,run,w,y0){ y0=y0||0;
+  for(let i=0;i<n;i++){ const o=(i+0.5)*run; box(x+lx_(0,o,rot),y0,z+lz_(0,o,rot),w,(i+1)*rise,run+(i<n-1?0.02:0),mat,true,rot); } }
+/** a slope drawn with the town's own textured stone: top face `top`, the two flanks `side`. (x,z) is the middle of the low
+    edge at y0, it rises `rise` over `run` toward local +z of rot. Shallow steps underfoot (oldtown_r3slope without a look). */
+function oldtown_r3tslope(top,side,x,z,rot,rise,run,w,y0,S){ S=S||1.8; const c=Math.cos(rot), n=Math.sin(rot), h=w/2, L=Math.hypot(rise,run);
+  const P=(u,y,v)=>[x+u*c+v*n,y,z-u*n+v*c], A=P(-h,y0,0), B=P(h,y0,0), C=P(h,y0+rise,run), D=P(-h,y0+rise,run), E=P(h,y0,run), G=P(-h,y0,run);
+  oldtown_tri(top,A,C,B,[0,0],[w/S,L/S],[w/S,0]); oldtown_tri(top,A,D,C,[0,0],[0,L/S],[w/S,L/S]);
+  oldtown_tri(side,B,C,E,[0,0],[run/S,rise/S],[run/S,0]); oldtown_tri(side,A,G,D,[0,0],[run/S,0],[run/S,rise/S]);
+  oldtown_r3slope(MAT.stoneLt,x,z,rot,rise,run,w,y0,{vis:false}); }
+/** fb6 r4: a carved marble plate (unlit sign) */
+function oldtown_r4plate(key,txt,sub){ return signMat('oldtown:r4'+key,c=>{ c.width=512; c.height=160; const g=c.getContext('2d'), W=512, H=160;
+    g.fillStyle='#e6e0d2'; g.fillRect(0,0,W,H); g.strokeStyle='rgba(120,110,100,0.25)'; for(let i=0;i<8;i++){ g.beginPath(); g.moveTo(0,i*22); g.bezierCurveTo(150,i*22+30,300,i*22-20,512,i*22+12); g.stroke(); }
+    g.strokeStyle='#4a443c'; g.lineWidth=5; g.strokeRect(10,10,W-20,H-20); g.fillStyle='#24201c'; g.textAlign='center'; g.textBaseline='middle';
+    oldtown_fit(g,txt,W-70,58,'700'); g.fillText(txt,W/2,64); oldtown_fit(g,sub,W-90,28,'italic 400'); g.fillText(sub,W/2,118); }); }
+/** fb6 phase 3 / r4: relief in the fighting space of the old town (the hill itself gains two mounds on the south bank in
+    oldtown_H). Every piece is built on both sides of x = 0. No random numbers are drawn here.
+    r4: each piece is a thing a town like this has - a flower urn on a stepped plinth, a boat landing with its hoist,
+    a raised flower bed with a stone seat. */
+function oldtown_relief3(){ const g0=GY; GY=0; const PI=Math.PI, K=OLDTOWN_K, M=OLDTOWN.m, A=M.ashlar, FL=M.flag, ALL=1|2|4|16|32, SL=MAT.stoneLt;
+  for(const s of [-1,1]){
+    /* (1) the cathedral terrace: a stepped dais set at 45 degrees - two tiers of 0.38 m with worn stone nosings, a marble
+           plinth with a carved plate on each side, a flower urn on top (solid: nobody stands in the flowers) */
+    { const F=oldtown_F(s*5.3,-10.2,PI/4), y=K.LTER;
+      F.tsolid(0,y-0.1,0,3.6,0.48,3.6,A,ALL,1.8); F.tsolid(0,y-0.1,0,2.2,0.86,2.2,A,ALL,1.8);
+      for(const [w,yy] of [[3.6,0.38],[2.2,0.76]]) for(const e of [-1,1]){ F.vis(0,y+yy+0.012,e*(w/2-0.1),w+0.06,0.024,0.26,SL); F.vis(e*(w/2-0.1),y+yy+0.012,0,0.26,0.024,w-0.46,SL); }
+      F.tsolid(0,y+0.76,0,0.7,1.0,0.7,M.marble,ALL,1.4); F.col(0,y+1.76,0,0.7,0.95,0.7);
+      F.vis(0,y+0.84,0,0.86,0.12,0.86,SL); F.vis(0,y+0.93,0,0.78,0.06,0.78,M.marble); F.vis(0,y+1.72,0,0.78,0.06,0.78,M.marble); F.vis(0,y+1.8,0,0.88,0.08,0.88,SL);
+      for(let k=0;k<4;k++){ const r=k*PI/2; F.sign(oldtown_r4plate('urn','FLOR DA VELMORA','ann 1342'),Math.sin(r)*0.356,y+1.34,Math.cos(r)*0.356,0.52,0.16,0.012,[4],r); }
+      F.shape(G_CYL,M.marble,0,y+1.89,0,0.2,0.1,0.2,0); F.shape(G_CYL,M.marble,0,y+2.0,0,0.09,0.14,0.09,0); F.shape(G_CONE,M.marble,0,y+2.27,0,0.36,0.42,0.36,0,PI); F.shape(G_CYL,M.marble,0,y+2.5,0,0.38,0.05,0.38,0);
+      F.shape(G_ICO,M.leaf,0,y+2.64,0,0.36,0.22,0.36,0.4);
+      for(let k=0;k<7;k++){ const a=k*0.9+0.3; F.shape(G_ICO,[M.flowerR,M.flowerW,M.flowerP][k%3],Math.cos(a)*0.24,y+2.72+(k%3)*0.05,Math.sin(a)*0.24,0.085,0.07,0.085,k); } }
+    /* (2) the quay: a stone boat landing askew to the water (0.8 m): a kerbed cart slope at one end, two steps at the other,
+           a parapet with a hoist on the water side, bollards, a rope coil */
+    { const F=oldtown_F(s*-11.2,23.0,s*0.26), y=K.LQ, h=0.8, w=3.2, d=2.4, zp=d/2-0.2;   /* 0.80 = two steps of 0.40 */
+      F.tsolid(0,y-0.1,0,w,h+0.1,d,A,ALL,1.8);
+      oldtown_r3tslope(FL,A,F.X(s*(w/2+2.2),0),F.Z(s*(w/2+2.2),0),F.rot-s*PI/2,h,2.2,d,y,1.8);
+      { const G=oldtown_F(F.X(s*(w/2+2.2),0),F.Z(s*(w/2+2.2),0),F.rot-s*PI/2), a=Math.atan2(h,2.2), L=Math.hypot(h,2.2);
+        for(const e of [-1,1]) G.vis(e*(d/2-0.084),y+h/2+0.03,1.1,0.18,0.1,L,SL,0,-a);
+        for(let i=1;i<=5;i++){ const f=i/6; G.vis(0,y+h*f+0.006,2.2*f,d-0.44,0.012,0.035,M.iron,0,-a); } }
+      F.tsolid(-s*(w/2+0.6),y-0.1,0,0.4,h/2+0.1,d,A,ALL,1.8); F.tsolid(-s*(w/2+0.2),y-0.1,0,0.4,h+0.1,d,A,ALL,1.8);
+      F.vis(-s*(w/2+0.6),y+h/2+0.012,0,0.44,0.024,d+0.04,SL);
+      for(const e of [-1,1]) F.vis(-s*0.2,y+h+0.012,e*(d/2-0.12),w+0.44,0.024,0.26,SL);
+      F.tsolid(0,y+h,zp,1.8,0.75,0.4,A,ALL,1.4); F.vis(0,y+h+0.78,zp,1.92,0.06,0.52,SL);
+      for(const e of [-1,1]){ F.shape(G_CYL,M.iron,e*0.5,y+h+0.42,d/2+0.018,0.1,0.03,0.1,0,PI/2); F.shape(G_CYL,M.iron,e*0.5,y+h+0.42,zp-0.218,0.1,0.03,0.1,0,PI/2);
+        F.shape(G_CYL,M.iron,e*1.32,y+h+0.23,zp,0.12,0.46,0.12,0); F.shape(G_ICO,M.iron,e*1.32,y+h+0.48,zp,0.15,0.07,0.15,0); F.col(e*1.32,y+h,zp,0.26,0.52,0.26); }
+      /* the hoist: a post stepped on the parapet, a jib out over the water, a brace, a rope with a sack on the hook */
+      { const ox=-s*0.62, yb=y+h+0.81;
+        F.vis(ox,yb+1.0,zp,0.14,2.0,0.14,M.wood); F.vis(ox,yb+0.04,zp,0.3,0.08,0.3,M.iron);
+        F.vis(ox,yb+2.12,zp+0.62,0.11,0.11,1.7,M.wood,0,-0.3); F.vis(ox,yb+1.55,zp+0.34,0.07,0.07,0.95,M.wood,0,-0.85);
+        F.vis(ox,yb+1.72,zp+1.36,0.03,1.3,0.03,MAT.sandbag); F.shape(G_CYL,M.iron,ox,yb+2.38,zp+1.36,0.07,0.05,0.07,0,PI/2);
+        F.shape(G_ICO,MAT.sandbag,ox,yb+0.86,zp+1.36,0.3,0.36,0.3,0.6); F.vis(ox,yb+1.1,zp+1.36,0.14,0.05,0.14,M.iron); }
+      F.shape(G_CYL,MAT.sandbag,s*1.05,y+h+0.07,-0.55,0.27,0.12,0.27,0); F.shape(G_CYL,MAT.woodDark,s*1.05,y+h+0.075,-0.55,0.12,0.125,0.12,0); }
+    /* (3) the main street: a raised flower bed lying askew on the slope - a stone seat all round (0.4 m), the bed above it (0.8 m).
+           Cover, and a step up */
+    { const F=oldtown_F(s*-17.6,0.2,s*0.5), t=terrainH(s*-17.6,0.2), lo=oldtown_tr(F,3.8,1.8)[0];
+      F.tsolid(0,lo-0.2,0,3.6,t+0.4-lo+0.2,1.6,A,ALL,1.8); F.tsolid(0,t+0.4,0,2.0,0.4,1.0,A,ALL,1.8);
+      for(const e of [-1,1]){ F.vis(0,t+0.413,e*0.72,3.7,0.026,0.26,SL); F.vis(e*1.72,t+0.413,0,0.26,0.026,1.18,SL); }
+      for(const e of [-1,1]){ F.vis(0,t+0.83,e*0.44,2.06,0.07,0.16,SL); F.vis(e*0.95,t+0.83,0,0.16,0.07,0.72,SL); }
+      F.vis(0,t+0.812,0,1.76,0.024,0.74,MAT.dirt);
+      for(let i=0;i<6;i++){ const ox=-0.74+i*0.296, oz=((i*7)%3-1)*0.17; F.shape(G_ICO,M.leaf,ox,t+0.9,oz,0.2,0.13,0.2,i);
+        F.shape(G_ICO,[M.flowerR,M.flowerP,M.flowerW][i%3],ox+0.07,t+1.0,oz-0.05,0.075,0.06,0.075,i); F.shape(G_ICO,[M.flowerW,M.flowerR,M.flowerP][i%3],ox-0.08,t+0.98,oz+0.07,0.065,0.055,0.065,i+2); } }
+  }
+  GY=g0; }
 function oldtown_envfx(){ if(typeof ENVFX==='undefined') return; const E=ENVFX, K=OLDTOWN_K, M=OLDTOWN.m, T2=Math.PI*2;
   E.wind(0.7,1);
   E.water(0,K.WATER-0.005,28.2,200,8.5,0,{dir:Math.PI/2,speed:0.45,color:0x2c5f6c,wave:0.012});
@@ -10827,7 +11050,7 @@ function mapOldTown(){
     [[28,6.2,-16.5],[21,3.5,-25]],[[0,7.5,-17.5],[0,6,-32]]];
   oldtown_plants();
   oldtown_outskirts();
-  oldtown_envfx();
+  oldtown_relief3(); oldtown_envfx();
   oldtown_flush(); flushSigns();
 }
 
@@ -12299,6 +12522,127 @@ function ruin_tree(x,z,h,y,solid){
 }
 
 /** fb6 phase 2: what moves by itself in the ruins (the stream, fire, leaves, birds and insects, fireflies, ferns) - all through ENVFX */
+/** fb6 phase 3 (relief): a unit wedge, x -0.5..0.5, z 0..1, its top rising from y 0 (z 0) to y 1 (z 1) */
+function ruin_r3wedge(){ if(ruin_r3wedge.g) return ruin_r3wedge.g;
+  const A=[-0.5,0,0],B=[0.5,0,0],C=[0.5,0,1],D=[-0.5,0,1],E=[-0.5,1,1],F=[0.5,1,1], v=[];
+  const q=(a,b,c,d)=>v.push(...a,...b,...c,...a,...c,...d), t=(a,b,c)=>v.push(...a,...b,...c);
+  q(A,E,F,B); q(D,C,F,E); q(A,B,C,D); t(A,D,E); t(B,F,C);
+  const g=new THREE.BufferGeometry(); g.setAttribute('position',new THREE.Float32BufferAttribute(v,3)); g.computeVertexNormals(); return ruin_r3wedge.g=g; }
+/** a slope: (x,z) is the middle of its low edge at height y0, it rises `rise` over `run` toward local +z (rot 0: +z).
+    It looks like one wedge; underfoot it is a flight of shallow steps (9 cm or less, 0.45 m deep or less).
+    o.hollow: from that height up the slope is a slab `o.th` thick with room to walk under. o.rail: [-1|1,...] solid parapets `o.rh` high. o.vis: false = collision only */
+function ruin_r3slope(mat,x,z,rot,rise,run,w,y0,o){ y0=y0||0; o=o||{}; const fk=footKindOf(mat), th=o.th||0.3, a=Math.atan2(rise,run), L=Math.hypot(rise,run);
+  const hz=o.hollow!=null?Math.max(0,Math.min(1,o.hollow/rise)):1;                         // the solid part ends at this fraction of the run
+  const P=(ox,oz)=>[x+lx_(ox,oz,rot),z+lz_(ox,oz,rot)];
+  if(o.vis!==false){
+    if(hz>0) pushShape(mat,ruin_r3wedge(),x,y0,z,w,rise*hz,run*hz,rot,0);
+    if(hz<1){ const f=(1+hz)/2, l=L*(1-hz), [px,pz]=P(0,run*f+Math.sin(a)*th/2); pushBox(o.slab||mat,px,y0+rise*f-Math.cos(a)*th/2,pz,w,th,l,rot,-a,0); } }
+  const n=Math.max(2,Math.round(rise/0.09),Math.ceil(run/0.45));
+  for(let i=0;i<n;i++){ const f=(i+0.5)/n, top=rise*f, [px,pz]=P(0,run*f), lo=f>hz?Math.max(0,top-th-0.05):0;
+    addCollider(px,y0+lo,pz,w,top-lo,run/n+0.02,rot).fk=fk; }
+  /* the parapet's colliders: a few long pieces, each topping out 0.85 m over the slope at its high end and at least 0.7 m
+     over the piece below it. (The nav takes a narrow top for a floor when it is 0.6 m or less above the next surface
+     down, so a parapet stepped as finely as the slope would read as a second walkway.) */
+  for(const s of (o.rail||[])){ const m=Math.max(1,Math.floor(rise/0.7));
+    for(let j=0;j<m;j++){ const f0=j/m, f1=(j+1)/m, [rx,rz]=P(s*(w/2-0.06),run*(f0+f1)/2), lo=f0>hz?Math.max(0,rise*f0-th-0.05):0;
+      addCollider(rx,y0+lo,rz,0.12,rise*f1+0.85-lo,run/m+0.02,rot); } }
+  if(o.vis!==false) for(const s of (o.rail||[])){ const [rx,rz]=P(s*(w/2-0.06),run/2), h=o.rh||1.1; pushBox(o.railMat||mat,rx,y0+rise/2+h/2,rz,0.16,h,L,rot,-a,0); } }   /* 2 cm proud of the flank: no shared plane */
+/** a flight of real steps from (x,z) at y0 up toward local +z: n steps of `rise` (0.42 or less) and `run`, solid to y0 */
+function ruin_r3stair(mat,x,z,rot,n,rise,run,w,y0){ y0=y0||0;
+  for(let i=0;i<n;i++){ const o=(i+0.5)*run; box(x+lx_(0,o,rot),y0,z+lz_(0,o,rot),w,(i+1)*rise,run+(i<n-1?0.02:0),mat,true,rot); } }
+/** fb6 phase 3 / r4: relief in the fighting space of the jungle ruins, mirrored across x = 0 like the rest of the course
+    (the dais and the gate sill stand on the centre line). No random numbers are drawn here.
+    r4: the root ridge is heaved paving with the roots showing; the watch deck is planked, lashed and screened with canvas,
+    on the old stone plinth and its own stone steps; the stele carries jade panels. */
+function ruin_relief3(){ const g0=GY; GY=0; const PI=Math.PI, ST=MAT.ruin_stone, SL=MAT.ruin_stoneLt, SD=MAT.ruin_stoneDk, WD=MAT.wood, WK=MAT.woodDark, RT=MAT.ruin_root;
+  /* (1) mid, south of the stone head: a stepped dais set at 45 degrees - three tiers of 0.4 m, a stele on top with a jade
+         panel on each face, offering bowls on the corners, roots over the lowest tier */
+  { const cx=0, cz=6.9; [[5.6,0.4,SD],[4.2,0.8,ST],[2.8,1.2,SL]].forEach(([w,h,m])=>box(cx,0,cz,w,h,w,m,true,PI/4));
+    pushBox(MAT.ruin_moss,cx,1.206,cz,2.0,0.012,2.0,PI/4,0,0,false); box(cx,1.2,cz,0.7,1.5,0.7,SD,true,PI/4); pushBox(MAT.ruin_gold,cx,2.72,cz,0.8,0.06,0.8,PI/4,0,0,false);
+    pushBox(SL,cx,1.28,cz,0.9,0.16,0.9,PI/4,0,0,false); pushBox(SL,cx,2.62,cz,0.82,0.1,0.82,PI/4,0,0,false);
+    for(let k=0;k<4;k++){ const ry=PI/4+k*PI/2, dx=Math.sin(ry), dz=Math.cos(ry);
+      pushBox(MAT.ruin_glyph,cx+dx*0.356,1.97,cz+dz*0.356,0.4,0.9,0.02,ry,0,0,false);
+      for(const yy of [1.48,2.46]) pushBox(MAT.ruin_gold,cx+dx*0.362,yy,cz+dz*0.362,0.48,0.05,0.03,ry,0,0,false);
+      for(const [gy,gw] of [[2.22,0.2],[1.97,0.26],[1.72,0.2]]) pushBox(MAT.ruin_gold,cx+dx*0.37,gy,cz+dz*0.37,gw,gw,0.014,ry,0,PI/4,false);
+      const a=k*PI/2; ruin_shape(MAT.ruin_gold,RUIN_G.cyl8,cx+Math.cos(a)*1.62,1.27,cz+Math.sin(a)*1.62,0.17,0.14,0.17,0,0,0); ruin_shape(MAT.ruin_fire,RUIN_G.cone,cx+Math.cos(a)*1.62,1.42,cz+Math.sin(a)*1.62,0.09,0.2,0.09,0,0,0,false); }
+    for(const e of [-1,1]){ ruin_shape(RT,RUIN_G.root,cx+e*3.55,0.0,cz+e*0.5,0.62,0.62,1.5,e*0.5,0,0); ruin_shape(RT,RUIN_G.root,cx+e*3.2,0.35,cz-e*0.7,0.5,0.32,1.2,-e*0.4,0,0);
+      ruin_fern(cx+e*4.3,cz+e*0.9,0.9,0); ruin_fern(cx-e*0.6,cz+e*4.2,0.8,0); } }
+  /* (2) the serpent gate (A link): the paving of the passage has risen into a sill - up 0.5 m, 4 m flat, down again.
+         Dark threshold courses at the breaks of slope, jade diamonds along the middle */
+  { const w=4.04, h=0.5; ruin_r3slope(ST,0,-9.2,PI,h,1.8,w,0,{}); box(0,0,-13,w,h,4.0,ST,true,0); ruin_r3slope(ST,0,-16.8,0,h,1.8,w,0,{});
+    pushBox(SL,0,h+0.006,-13,2.4,0.012,3.6,0,0,0,false);
+    for(const z of [-11.0,-15.0]) pushBox(SD,0,h+0.008,z,w-0.08,0.016,0.3,0,0,0,false);
+    for(const z of [-9.25,-16.75]) pushBox(SD,0,0.016,z,w-0.08,0.032,0.26,0,0,0,false);
+    for(let i=-1;i<=1;i++){ pushBox(MAT.ruin_gold,0,h+0.014,-13+i*1.15,0.62,0.012,0.62,PI/4,0,0,false); pushBox(MAT.ruin_glyph,0,h+0.02,-13+i*1.15,0.48,0.012,0.48,PI/4,0,0,false); } }
+  for(const s of [-1,1]){ const X=v=>s*v, R=a=>s*a;
+    /* (3) the mid corridors: the ground lifted by roots into a ridge lying askew across the lane (0.7 m). The paving has
+           broken into slabs that ride up both slopes, earth shows between them, the roots that did it lie across the crest */
+    { const r=0.46, cx=-25.8, cz=0, L=4.8, run=2.0, top=0.8, h=0.7, P=(ox,oz)=>[X(cx+lx_(ox,oz,r)),cz+lz_(ox,oz,r)], ang=Math.atan2(h,run),
+            yS=oz=>h*Math.max(0,Math.min(1,(top/2+run-Math.abs(oz))/run));
+      { const [x,z]=P(0,0); box(x,0,z,L,h,top,MAT.ruin_dirt,true,R(r)); }
+      { const [x,z]=P(0,-(top/2+run)); ruin_r3slope(MAT.ruin_dirt,x,z,R(r),h,run,L,0,{}); }
+      { const [x,z]=P(0,top/2+run); ruin_r3slope(MAT.ruin_dirt,x,z,R(r)+PI,h,run,L,0,{}); }
+      /* the slabs: [along, across, width, depth, yaw, extra tilt, roll, stone] */
+      [[-1.75,-1.92,1.2,0.86,0.07,0.03,0,ST],[-0.35,-1.9,1.3,0.9,-0.09,-0.02,0.02,SL],[1.2,-1.93,1.4,0.84,0.05,0.04,-0.02,SD],
+       [-1.3,-0.92,1.5,0.9,-0.06,-0.03,0.02,SL],[0.32,-0.94,1.2,0.9,0.1,0.03,0,SD],[1.72,-0.9,1.25,0.92,-0.05,0,-0.03,ST],
+       [-1.62,0,1.3,0.7,0.06,0.05,0.04,SD],[-0.12,0.02,1.3,0.72,-0.05,-0.05,-0.03,ST],[1.5,-0.01,1.4,0.7,0.04,0.03,0.05,SL],
+       [-1.62,0.93,1.3,0.9,0.08,0.02,-0.02,ST],[-0.1,0.9,1.35,0.92,-0.07,-0.03,0,SL],[1.42,0.95,1.3,0.88,0.05,0.03,0.03,SD],
+       [-1.2,1.92,1.5,0.86,-0.05,-0.03,0,SD],[0.4,1.9,1.25,0.9,0.09,0.02,0.02,ST],[1.75,1.94,1.1,0.84,-0.08,0.04,0,SL]
+      ].forEach(([ox,oz,w,d,a,tl,rl,m])=>{ const [x,z]=P(ox,oz), sl=Math.abs(oz)<0.4?0:(oz<0?-1:1)*ang;
+        pushBox(m,x,yS(oz)-0.035,z,w,0.14,d,R(r+a),sl+tl,rl,true); });
+      /* the roots: three runs of short beams, [along, across, lift] */
+      const root=(pts,w0,w1)=>{ for(let i=0;i+1<pts.length;i++){ const a=pts[i], b=pts[i+1], [ax,az]=P(a[0],a[1]), [bx,bz]=P(b[0],b[1]), w=w0+(w1-w0)*i/(pts.length-1);
+          ruin_beam(RT,ax,yS(a[1])+a[2],az,bx,yS(b[1])+b[2],bz,w,w*0.9,true); ruin_shape(RT,RUIN_G.dode,bx,yS(b[1])+b[2],bz,w*0.62,w*0.55,w*0.62,i,0,0); } };
+      root([[-3.0,-0.55,-0.12],[-2.0,-0.2,0.03],[-0.95,0.1,0.06],[0.2,-0.06,0.05],[1.3,0.2,0.05],[2.2,0.5,0.02],[3.0,0.95,-0.12]],0.24,0.15);
+      root([[-0.95,0.1,0.05],[-0.62,-0.9,0.04],[-0.8,-1.8,0.03],[-0.5,-2.75,-0.1]],0.17,0.1);
+      root([[1.3,0.2,0.05],[1.58,1.1,0.04],[1.32,2.0,0.03],[1.65,2.9,-0.1]],0.17,0.1);
+      root([[0.2,-0.06,0.05],[0.55,-0.75,0.03],[1.0,-1.45,0.02],[0.9,-2.6,-0.1]],0.13,0.08);
+      for(const [ox,oz,ry] of [[-2.7,0.95,0.3],[2.75,-0.9,-0.4]]){ const [x,z]=P(ox,oz); ruin_shape(RT,RUIN_G.root,x,-0.02,z,0.55,0.5,1.5,R(r+ry),0,0); }
+      /* the open ends: boulders the earth has pushed out, moss on the crest, ferns in the gaps */
+      for(const [ox,oz,q,y] of [[-2.28,-0.9,0.4,0.2],[-2.22,0.3,0.46,0.3],[-2.3,1.3,0.34,0.14],[2.26,0.9,0.42,0.22],[2.2,-0.3,0.46,0.3],[2.3,-1.35,0.34,0.14]]){ const [x,z]=P(ox,oz);
+        ruin_shape(q>0.41?MAT.ruin_rock:SD,RUIN_G.dode,x,y,z,q,q*0.8,q,ox+oz,0.3,0); }
+      for(const [ox,oz,w,d] of [[-1.5,0.1,0.6,0.4],[0.9,-0.12,0.7,0.34],[-0.4,0.92,0.5,0.4],[1.6,-0.95,0.5,0.36]]){ const [x,z]=P(ox,oz); pushBox(MAT.ruin_moss,x,yS(oz)+0.045,z,w,0.012,d,R(r+0.3),Math.abs(oz)<0.4?0:(oz<0?-1:1)*ang,0,false); }
+      for(const [ox,oz,q] of [[-2.1,-1.42,0.8],[2.05,1.44,0.8],[0.52,-1.42,0.6],[-0.85,1.42,0.6],[-2.7,-1.7,1],[2.7,1.8,1],[-0.9,-2.7,0.8],[1.1,2.7,0.8]]){ const [x,z]=P(ox,oz); ruin_fern(x,z,q,Math.abs(ox)>2.4?0:Math.max(0,yS(oz)-0.03)); } }
+    /* (4) the mid room: the expedition's watch deck on an old stone plinth in the corner (2.6 m): planks on joists, canvas
+           screens lashed to the rails, a lantern. Two ways up - a cleated plank ramp along the north wall, and the plinth's
+           own stone steps along the side wall */
+    { const y=2.6, x0=-13.8, x1=-10.6, z0=-9.8, z1=-6.6, cx=(x0+x1)/2, cz=(z0+z1)/2;
+      addCollider(X(cx),y-0.15,cz,x1-x0,0.15,z1-z0,0).fk=footKindOf(WD);
+      for(let k=0;k<3;k++) pushBox(WK,X(cx),y-0.1,z0+0.3+k*1.3,x1-x0,0.1,0.12,0,0,0);
+      for(let i=0;i<12;i++) pushBox(i%4===2?WK:WD,X(x0+0.1333+i*0.2667),y-0.025,cz+(i%3-1)*0.012,0.25,0.05,z1-z0+(i%2?0.05:0),0,0,0);
+      box(X(cx),0,cz,2.6,y-0.16,2.6,SD,false,0); addCollider(X(cx),0,cz,2.6,y,2.6,0).fk=footKindOf(WD); pushBox(SL,X(cx),1.96,cz,2.66,0.2,2.66,0,0,0,false); pushBox(ST,X(cx),0.2,cz,2.7,0.4,2.7,0,0,0,false);   /* the deck stands on an old stone plinth: nothing walks under it, the only ways up are the ramp and the steps */
+      ruin_roots(X(cx),2.3,cz+1.3,0,2.0,3,91); ruin_roots(X(cx+1.3),2.3,cz,R(PI/2),2.0,3,93);
+      for(const [px,pz] of [[x0+0.12,z0+0.12],[x1-0.12,z0+0.12],[x0+0.12,z1-0.12],[x1-0.12,z1-0.12]]){ box(X(px),0,pz,0.18,y-0.15,0.18,WD,true,0); pushBox(MAT.ruin_canvas,X(px),y-0.32,pz,0.23,0.09,0.23,0,0,0,false); pushBox(SD,X(px),0.06,pz,0.4,0.12,0.4,0,0,0,false); }
+      ruin_beam(WK,X(x1-0.12),1.25,z1-0.12,X(x1-1.2),y-0.2,z1-0.12,0.08,0.08,true);
+      /* the rails: solid screens (as before), now posts, a top rail and a canvas sheet tied to them */
+      { const za=-7.8, zb=z1, zm=(za+zb)/2, xr=x1-0.05; addCollider(X(xr),y,zm,0.1,1.1,zb-za,0);
+        for(const pz of [za+0.05,zm,zb-0.05]) pushBox(WD,X(xr),y+0.56,pz,0.09,1.12,0.09,0,0,0);
+        pushBox(WD,X(xr),y+1.1,zm,0.11,0.07,zb-za,0,0,0); pushBox(WD,X(xr),y+0.12,zm,0.07,0.06,zb-za,0,0,0);
+        pushBox(MAT.ruin_canvasG,X(xr),y+0.6,zm,0.03,0.84,zb-za-0.16,0,0,0);
+        for(const pz of [za+0.14,zm-0.1,zm+0.1,zb-0.14]) for(const yy of [0.98,0.22]) pushBox(MAT.ruin_canvas,X(xr),y+yy,pz,0.05,0.05,0.05,0,0,0,false); }
+      { const xa=-12.85, xb=x1, xm=(xa+xb)/2, zr=z1-0.05; addCollider(X(xm),y,zr,xb-xa,1.1,0.1,0);
+        for(const px of [xa+0.05,xm,xb-0.05]) pushBox(WD,X(px),y+0.56,zr,0.09,1.12,0.09,0,0,0);
+        pushBox(WD,X(xm),y+1.1,zr,xb-xa,0.07,0.11,0,0,0); pushBox(WD,X(xm),y+0.12,zr,xb-xa,0.06,0.07,0,0,0);
+        pushBox(MAT.ruin_canvas,X(xm),y+0.6,zr,xb-xa-0.16,0.84,0.03,0,0,0);
+        for(const px of [xa+0.14,xm-0.1,xm+0.1,xb-0.14]) for(const yy of [0.98,0.22]) pushBox(MAT.ruin_canvasG,X(px),y+yy,zr,0.05,0.05,0.05,0,0,0,false);
+        /* a spotting scope on the rail, a lantern on a pole at the corner */
+        pushBox(MAT.dark,X(xm+0.3),y+1.2,zr,0.09,0.09,0.46,0,0.12,0,false); pushBox(MAT.ruin_gold,X(xm+0.3),y+1.228,zr+0.235,0.1,0.1,0.03,0,0.12,0,false); pushBox(MAT.dark,X(xm+0.3),y+1.14,zr,0.05,0.08,0.05,0,0,0,false); }
+      { const px=x1-0.05, pz=z1-0.05; pushBox(WD,X(px),y+1.65,pz,0.08,1.1,0.08,0,0,0); pushBox(WD,X(px-0.24),y+2.14,pz,0.6,0.06,0.06,0,0,0,false);
+        pushBox(MAT.dark,X(px-0.48),y+2.06,pz,0.02,0.12,0.02,0,0,0,false); pushBox(MAT.dark,X(px-0.48),y+1.99,pz,0.2,0.03,0.2,0,0,0,false); pushBox(MAT.ruin_lamp,X(px-0.48),y+1.9,pz,0.11,0.15,0.11,0,0,0,false); pushBox(MAT.dark,X(px-0.48),y+1.81,pz,0.16,0.03,0.16,0,0,0,false); for(const [dx,dz] of [[-1,-1],[1,-1],[-1,1],[1,1]]) pushBox(MAT.dark,X(px-0.48)+dx*0.065,y+1.9,pz+dz*0.065,0.015,0.16,0.015,0,0,0,false); }
+      /* the ramp: two stringers, cross planks, a cleat every third plank, a kerb on the open side, a trestle under each third */
+      { const rx=X(-4.2), rz=-8.8, rot=R(-PI/2), run=6.4, a=Math.atan2(y,run), L=Math.hypot(y,run), n=24, Q=(u,v)=>[rx+lx_(u,v,rot),rz+lz_(u,v,rot)];
+        ruin_r3slope(WD,rx,rz,rot,y,run,2.0,0,{hollow:0,th:0.14,vis:false});   /* 2 m wide: the nav's points stay well inside its open edge */
+        for(const u of [-0.84,0.84]){ const [px,pz]=Q(u,run/2); pushBox(WK,px,y/2-0.115,pz,0.12,0.15,L,rot,-a,0); }
+        for(let i=0;i<n;i++){ const f=(i+0.5)/n, [px,pz]=Q((i%3-1)*0.012,run*f); pushBox(i%5===3?WK:WD,px,y*f-0.022,pz,i%2?1.96:2.0,0.045,L/n-0.016,rot,-a,0);
+          if(i%3===1) pushBox(WK,px,y*f+0.014,pz,1.72,0.028,0.05,rot,-a,0,false); }
+        { const [px,pz]=Q(s*0.955,run/2); pushBox(WK,px,y/2+0.05,pz,0.08,0.1,L,rot,-a,0); }
+        { const [px,pz]=Q(0,0.12); pushBox(WK,px,0.03,pz,2.0,0.06,0.3,rot,0,0,false); } }
+      for(const px of [-6.6,-8.6]){ const hh=y*(-4.2-px)/6.4-0.16; for(const pz of [-9.7,-7.9]){ box(X(px),0,pz,0.14,hh,0.14,WD,true,0); pushBox(SD,X(px),0.05,pz,0.34,0.1,0.34,0,0,0,false); }
+        pushBox(WK,X(px),hh-0.07,-8.8,0.12,0.12,2.0,0,0,0); ruin_beam(WK,X(px),0.25,-7.9,X(px),hh-0.2,-9.7,0.06,0.06,true); }
+      ruin_r3stair(SD,X(-13.37),-3.1,PI,7,y/7,0.5,0.95,0);
+      for(let i=0;i<7;i++) pushBox(SL,X(-13.37),(i+1)*y/7+0.012,-3.1-(i+0.5)*0.5,0.99,0.024,0.53,0,0,0,false); }
+  }
+  GY=g0; }
 function ruin_envfx(){ if(typeof ENVFX==='undefined') return; const E=ENVFX;
   E.wind(2.2,0.9);
   E.river([[0,36.9],[0,31],[0.05,24],[0,17.2]],0.74,0.05,{speed:0.9,color:0x3d7f86,opacity:0.7});
@@ -12372,7 +12716,7 @@ function mapRuins(){
   ruin_placeButtresses();
   // stage preview / intro shots: the whole course from above the south-west jungle, then the landmarks
   MAPVIEWS=[[[-58,52,52],[2,0,-4]],[[0,3.2,-12.5],[0,4.2,-30]],[[10,3.4,8.5],[0,2.6,0]],[[-13,6.4,17],[0,3,33]],[[47.5,2.8,-1],[57,1.6,-9]],[[-6.2,1.8,-30.5],[0,1.4,-30.95]]];
-  ruin_envfx();
+  ruin_relief3(); ruin_envfx();
   ruin_tiltCols();
   flushSigns();
   } finally { RNG=RNG0; }
@@ -13157,6 +13501,64 @@ function edo_fitTea(F,w,D,east){ const hw=w/2;
   F.shape(MAT.metal,G_DODE,hw-0.7,1.05,D-1.1,0.16,0.14,0.16,0,0,false); for(let i=0;i<4;i++) F.shape(MAT.edo_wood,G_CYL,hw-0.7,0.98,D-2.4+i*0.25,0.06,0.08,0.06,0,0,false);
   edo_kame(F,-hw+0.6,D-0.7,0.8); if(east) edo_lamp(F,-hw+0.6,D-1.8,0); }
 /** fb6 phase 2: what moves by itself in the post town (the canal, koi, dragonflies, birds, lantern light, lily pads) - all through ENVFX */
+/** fb6 phase 3 (relief): a slope drawn with the town's own textured faces. In the frame F: (ox,oz) is the middle of the
+    low edge at y0, it rises `rise` over `run` toward local +z of ry. One smooth face to look at, shallow steps underfoot. */
+function edo_r3slope(F,mat,ox,oz,ry,rise,run,w,y0,tile){ y0=y0||0; tile=tile||2.0; const G=F.sub(ox,oz,ry), h=w/2, L=Math.hypot(rise,run), t=tile;
+  G.poly(mat,[[-h,y0,0],[-h,y0+rise,run],[h,y0+rise,run],[h,y0,0]],[[-h/t,0],[-h/t,L/t],[h/t,L/t],[h/t,0]]);
+  G.poly(mat,[[-h,y0,0],[-h,y0,run],[-h,y0+rise,run]],[[0,0],[run/t,0],[run/t,rise/t]]);
+  G.poly(mat,[[h,y0,0],[h,y0+rise,run],[h,y0,run]],[[0,0],[run/t,rise/t],[run/t,0]]);
+  const n=Math.max(2,Math.round(rise/0.09),Math.ceil(run/0.45)); for(let i=0;i<n;i++){ const f=(i+0.5)/n; G.col(0,y0,run*f,w,rise*f,run/n+0.02,0); } }
+/** stone steps from (ox,oz) up toward local +z of ry: n steps of `rise` (0.42 or less), solid */
+function edo_r3steps(F,ox,oz,ry,w,n,rise,run){ const G=F.sub(ox,oz,ry);
+  for(let i=0;i<n;i++) G.box(MAT.edo_pave,0,0,(i+0.5)*run,w,(i+1)*rise,run,1.0,true,[0,1,2,5]); }
+/** fb6 r4: a wooden notice board (unlit sign): a header and three lines, brushed top to bottom, right to left */
+function edo_r4board(k){ const T=[['\u5b9a','\u4e00 \u706b\u306e\u7528\u5fc3','\u4e00 \u55a7\u5629\u53e3\u8ad6 \u5805\u304f\u7981\u305a','\u4e00 \u591c\u5206\u306e\u8377\u904b\u3073 \u7121\u7528'],['\u899a','\u4e00 \u4eba\u99ac\u306e\u7d99\u7acb\u306f\u554f\u5c4b\u5834\u3078','\u4e00 \u5ddd\u821f\u306e\u8377\u306f\u6cb3\u5cb8\u306b\u3066\u6539\u3080','\u4e00 \u65c5\u7c60\u306e\u5ba2\u5f15\u304d \u7121\u7528'],['\u89e6','\u4e00 \u6a4b\u306e\u4e0a\u306b\u8377\u3092\u7f6e\u304f\u306a','\u4e00 \u6368\u3066\u706b \u53b3\u3057\u304f\u6212\u3080','\u4e00 \u8ff7\u3044\u5b50\u306f\u756a\u5c4b\u3078'],['\u8377\u63da\u5834']][k];
+  return signMat('edo:r4b'+k,c=>{ const W=k===3?128:384, H=448; c.width=W; c.height=H; const g=c.getContext('2d'); g.fillStyle=k===3?'#d8c9a4':'#c9ad7c'; g.fillRect(0,0,W,H);
+    for(let i=0;i<40;i++){ g.fillStyle='rgba(90,60,30,'+(0.04+(i%5)*0.012)+')'; g.fillRect(0,(i*53)%H,W,2+(i%3)); }
+    g.strokeStyle='#3a2a1a'; g.lineWidth=8; g.strokeRect(4,4,W-8,H-8); g.fillStyle='#1c1410'; g.textAlign='center'; g.textBaseline='middle';
+    const col=(txt,x,y0,size)=>{ g.font='900 '+size+'px '+JPFONT; let y=y0; for(const ch of txt){ if(ch===' '){ y+=size*0.5; continue; } g.fillText(ch,x,y); y+=size*1.04; } };
+    if(k===3) col(T[0],64,96,92); else { col(T[0],330,70,64); col(T[1],250,44,30); col(T[2],170,44,30); col(T[3],90,44,30); } }); }
+/** fb6 phase 3: relief in the post town. Each piece is built through the two mirror frames, west and east alike. No random numbers. */
+function edo_relief3(){ const g0=GY; GY=0; const PI=Math.PI;
+  for(const F of [edo_F(0,0,0,-1),edo_F(0,0,0,1)]){
+    /* (1) the canal street: an earth levee along the water (0.7 m), a long slope down to the street, a slope at each end */
+    { const x0=26.2, x1=35.8, zt0=15.7, zt1=17.72, h=0.7, cx=(x0+x1)/2, cz=(zt0+zt1)/2, EA=MAT.edo_earth;
+      F.box(EA,cx,0,cz,x1-x0,h,zt1-zt0,2.4,true,[2,5]);
+      edo_r3slope(F,EA,cx,zt0-1.2,0,h,1.2,x1-x0,0,2.4);
+      edo_r3slope(F,EA,x0-1.8,cz,PI/2,h,1.8,zt1-zt0,0,2.4); edo_r3slope(F,EA,x1+1.8,cz,-PI/2,h,1.8,zt1-zt0,0,2.4);
+      for(let i=0;i<5;i++) F.box(MAT.edo_pave,x0+1.0+i*1.9,h,cz-0.25,0.9,0.03,0.6,1.0,false,[2,0,1,4,5]);
+      /* a hand rail on the water side: the canal fence alone would stand only knee-high above the levee */
+      for(let i=0;i<=5;i++) F.vis(x0+0.1+i*(x1-x0-0.2)/5,h+0.5,zt1-0.1,0.1,1.0,0.1,MAT.edo_beam);
+      F.vis(cx,h+0.95,zt1-0.1,x1-x0,0.08,0.07,MAT.edo_beam); F.vis(cx,h+0.5,zt1-0.1,x1-x0,0.06,0.05,MAT.edo_beam); }
+    /* (2) the back street: the notice-board stand - a stone-walled terrace (0.8 m, two steps of 0.40) against the north side, two stone steps at one end, a slope at the other */
+    { const x0=25.4, x1=30.4, z0=-25.98, z1=-23.35, h=0.8, cx=(x0+x1)/2, cz=(z0+z1)/2, w=x1-x0, d=z1-z0;
+      F.box(MAT.edo_wall,cx,0,cz,w,h,d,1.6,true,[0,4,5]); F.uv(MAT.edo_pave,cx,h/2,cz,w,h,d,[2],1.6);
+      edo_r3steps(F,x0-0.8,cz,PI/2,d,2,h/2,0.4);
+      edo_r3slope(F,MAT.edo_pave,x1+2.2,z0+0.9,-PI/2,h,2.2,1.8,0,1.6);
+      /* r4: this is the town's notice-board stand (kosatsu-ba): a wooden fence along the street edge, and against the wall
+             behind a roofed rack with three notice boards (solid) */
+      { const ax=cx-1.8, bx=cx+1.0, fz=z1-0.14; for(let i=0;i<=3;i++){ const px=ax+(bx-ax)*i/3; F.vis(px,h+0.5,fz,0.14,1.0,0.14,MAT.edo_beam); F.vis(px,h+1.02,fz,0.2,0.05,0.2,MAT.edo_beam); }
+        for(const yy of [0.82,0.5,0.18]) F.vis((ax+bx)/2,h+yy,fz,bx-ax,0.07,0.06,MAT.edo_wood); F.col((ax+bx)/2,h,fz,bx-ax,0.92,0.2); }
+      { const rx=cx-0.5, rz=z0+0.22; F.col(rx,h,rz,3.3,2.35,0.4);
+        for(const e of [-1,1]){ F.vis(rx+e*1.5,h+1.2,rz,0.16,2.4,0.16,MAT.edo_beam); F.vis(rx+e*1.5,h+0.06,rz,0.32,0.12,0.32,MAT.stoneLt); }
+        F.vis(rx,h+2.3,rz,3.4,0.12,0.14,MAT.edo_beam); F.vis(rx,h+0.8,rz,3.0,0.1,0.1,MAT.edo_beam);
+        F.vis(rx,h+2.52,rz+0.12,3.7,0.07,0.75,MAT.edo_tile,0,0.3); F.vis(rx,h+2.66,rz-0.2,3.74,0.08,0.1,MAT.edo_beam); F.vis(rx,h+2.41,rz+0.47,3.7,0.05,0.06,MAT.edo_beam);
+        for(let i=0;i<3;i++){ const bx=rx-1.0+i*1.0; F.vis(bx,h+1.55,rz+0.1,0.84,0.98,0.05,MAT.edo_wood); F.vis(bx,h+2.07,rz+0.12,0.94,0.06,0.14,MAT.edo_beam);
+          pushSign(edo_r4board(i),F.X(bx,rz+0.136),h+1.55,F.Z(bx,rz+0.136),0.76,0.887,0.02,F.R(0),[4]); } } }
+    /* (3) the south bank: the stone cargo landing (0.8 m), steps at its outer end, bales on a pallet at the inner end */
+    { const x0=6.7, x1=10.7, z0=25.4, z1=27.2, h=0.8, cx=(x0+x1)/2, cz=(z0+z1)/2;
+      F.box(MAT.edo_wall,cx,0,cz,x1-x0,h,z1-z0,1.6,true,[1,4,5]); F.uv(MAT.edo_pave,cx,h/2,cz,x1-x0,h,z1-z0,[2],1.6);
+      edo_r3steps(F,x1+0.8,cz,-PI/2,z1-z0,2,h/2,0.4);
+      /* r4: this is the canal landing where cargo waits for the boats: rice bales roped on a pallet (solid), a name post */
+      F.vis(cx-0.9,h+0.03,cz,1.9,0.06,1.1,MAT.edo_beam); for(const e of [-1,0,1]) F.vis(cx-0.9+e*0.62,h+0.075,cz,0.4,0.03,1.0,MAT.edo_wood);
+      { GY=h+0.09; edo_bales(F,cx-0.9,cz,0,false); GY=0; }
+      { const px=x0+0.22, pz=z0+0.2; F.vis(px,h+1.0,pz,0.1,2.0,0.1,MAT.edo_beam); F.vis(px,h+0.05,pz,0.24,0.1,0.24,MAT.stoneLt); F.vis(px,h+2.03,pz,0.4,0.05,0.16,MAT.edo_beam);
+        pushSign(edo_r4board(3),F.X(px,pz+0.062),h+1.45,F.Z(px,pz+0.062),0.28,0.98,0.02,F.R(0),[4]); pushSign(edo_r4board(3),F.X(px,pz-0.062),h+1.45,F.Z(px,pz-0.062),0.28,0.98,0.02,F.R(Math.PI),[4]);
+        F.col(px,h,pz,0.3,2.05,0.2); } }
+    /* (4) the main street: rice bales stacked askew across the road - cover that breaks the straight line of sight */
+    edo_bales(F,22.2,1.1,0.5,false); edo_bales(F,24.3,-0.8,0.5,true);
+  }
+  GY=g0; }
 function edo_envfx(){ if(typeof ENVFX==='undefined') return; const E=ENVFX, WL=EDO_WL;
   E.wind(1.57,1);
   E.water(0,WL+0.025,21,124,6,0,{dir:Math.PI/2,speed:0.28,color:0x35606a,wave:0});
@@ -13342,7 +13744,7 @@ function mapFrontline(){
     puddle(F.X(29.0,0),-0.6,0.9); puddle(F.X(44.0,0),13.6,1.1); puddle(F.X(24.4,0),-22.4,0.8); trash(F.X(40.0,0),-21.0,1.2,5); trash(F.X(18.0,0),15.8,1.0,4);
   }
 
-  edo_envfx();
+  edo_relief3(); edo_envfx();
   edo_skyline();
 
   MAPZONES=[
@@ -19096,9 +19498,10 @@ function dt_stair(x,z,rot,steps,rise,run,width,base,o){
     const len=(L-0.8)/Math.cos(a), hp=(1.3+rise)*Math.cos(a);
     F.vis(sx*(width/2+0.07),0.35+rise/2+H/2,L/2,0.14,hp,len,o.wall||MAT.concrete,0,-a,0);
     F.vis(sx*(width/2+0.07),0.35+rise/2+H/2+hp/2/Math.cos(a)+0.03,L/2,0.2,0.06,len,MAT.metal,0,-a,0);
-    // its collider: stepped slabs, one per three treads, from the floor to 1 m over the first tread of the group
+    // its collider: stepped slabs, one per three treads, each 0.62 m over the first tread of the next group (fb6 r3: a top
+    // only 0.4 m over a tread read as a floor to the nav - nodes on the cheek, bots standing still beside it)
     for(let i=0;i<steps;i+=3){ const n=Math.min(3,steps-i), oz=i*run+n*run/2;
-      addCollider(F.X(sx*(width/2+0.07),oz),0,F.Z(sx*(width/2+0.07),oz),0.14,(i+1)*rise+1.0,n*run,rot); }
+      addCollider(F.X(sx*(width/2+0.07),oz),0,F.Z(sx*(width/2+0.07),oz),0.14,(i+4)*rise+0.62,n*run,rot); }
   }
   GY=g0;
   return {top:H+(base||0), end:L};
@@ -19406,6 +19809,254 @@ function dt_koban(x,z,ry,name){ const F=dt_F(x,z,ry);
   F.v(-1.9,1.3,2.13,1.0,1.4,0.03,MAT.dt_white); }
 /** the whole stage */
 /** fb6 phase 2: what moves by itself downtown (warning beacons, neon, the bus-terminal departure board, puddles, bats, the noren) - all through ENVFX */
+/** fb6 phase 3 (relief): a unit wedge, x -0.5..0.5, z 0..1, its top rising from y 0 (z 0) to y 1 (z 1) */
+function dt_r3wedge(){ if(dt_r3wedge.g) return dt_r3wedge.g;
+  const A=[-0.5,0,0],B=[0.5,0,0],C=[0.5,0,1],D=[-0.5,0,1],E=[-0.5,1,1],F=[0.5,1,1], v=[];
+  const q=(a,b,c,d)=>v.push(...a,...b,...c,...a,...c,...d), t=(a,b,c)=>v.push(...a,...b,...c);
+  q(A,E,F,B); q(D,C,F,E); q(A,B,C,D); t(A,D,E); t(B,F,C);
+  const g=new THREE.BufferGeometry(); g.setAttribute('position',new THREE.Float32BufferAttribute(v,3)); g.computeVertexNormals(); return dt_r3wedge.g=g; }
+/** a slope: (x,z) is the middle of its low edge at height y0, it rises `rise` over `run` toward local +z (rot 0: +z).
+    It looks like one wedge; underfoot it is a flight of shallow steps (9 cm or less, 0.45 m deep or less).
+    o.hollow: from that height up the slope is a slab `o.th` thick with room to walk under. o.rail: [-1|1,...] solid parapets `o.rh` high. o.vis: false = collision only */
+function dt_r3slope(mat,x,z,rot,rise,run,w,y0,o){ y0=y0||0; o=o||{}; const fk=footKindOf(mat), th=o.th||0.3, a=Math.atan2(rise,run), L=Math.hypot(rise,run);
+  const hz=o.hollow!=null?Math.max(0,Math.min(1,o.hollow/rise)):1;                         // the solid part ends at this fraction of the run
+  const P=(ox,oz)=>[x+lx_(ox,oz,rot),z+lz_(ox,oz,rot)];
+  if(o.vis!==false){
+    if(hz>0) pushShape(mat,dt_r3wedge(),x,y0,z,w,rise*hz,run*hz,rot,0);
+    if(hz<1){ const f=(1+hz)/2, l=L*(1-hz), [px,pz]=P(0,run*f+Math.sin(a)*th/2); pushBox(o.slab||mat,px,y0+rise*f-Math.cos(a)*th/2,pz,w,th,l,rot,-a,0); } }
+  const n=Math.max(2,Math.round(rise/0.09),Math.ceil(run/0.45));
+  for(let i=0;i<n;i++){ const f=(i+0.5)/n, top=rise*f, [px,pz]=P(0,run*f), lo=f>hz?Math.max(0,top-th-0.05):0;
+    addCollider(px,y0+lo,pz,w,top-lo,run/n+0.02,rot).fk=fk; }
+  /* the parapet's colliders: a few long pieces, each topping out 0.85 m over the slope at its high end and at least 0.7 m
+     over the piece below it. (The nav takes a narrow top for a floor when it is 0.6 m or less above the next surface
+     down, so a parapet stepped as finely as the slope would read as a second walkway.) */
+  for(const s of (o.rail||[])){ const m=Math.max(1,Math.floor(rise/0.7));
+    for(let j=0;j<m;j++){ const f0=j/m, f1=(j+1)/m, [rx,rz]=P(s*(w/2-0.06),run*(f0+f1)/2), lo=f0>hz?Math.max(0,rise*f0-th-0.05):0;
+      addCollider(rx,y0+lo,rz,0.12,rise*f1+0.85-lo,run/m+0.02,rot); } }
+  if(o.vis!==false) for(const s of (o.rail||[])){ const [rx,rz]=P(s*(w/2-0.06),run/2), h=o.rh||1.1; pushBox(o.railMat||mat,rx,y0+rise/2+h/2,rz,0.16,h,L,rot,-a,0); } }   /* 2 cm proud of the flank: no shared plane */
+/** a flight of real steps from (x,z) at y0 up toward local +z: n steps of `rise` (0.42 or less) and `run`, solid to y0 */
+function dt_r3stair(mat,x,z,rot,n,rise,run,w,y0){ y0=y0||0;
+  for(let i=0;i<n;i++){ const o=(i+0.5)*run; box(x+lx_(0,o,rot),y0,z+lz_(0,o,rot),w,(i+1)*rise,run+(i<n-1?0.02:0),mat,true,rot); } }
+/* ---------- fb6 phase 4: the relief of phase 3 rebuilt as things a city really has ---------- */
+function dt_r4m(key,col,o){ return dt_mat('r4c_'+key,()=>new THREE.MeshStandardMaterial(Object.assign({color:col,roughness:.8},o||{}))); }
+function dt_r4t(key,W,H,seed,draw,o){ return dt_mat('r4t_'+key,()=>new THREE.MeshStandardMaterial(Object.assign({map:dt_tex(dt_cv(W,H,draw,seed),true),roughness:.9},o||{}))); }
+/** red-brown non-slip paving with grooves across the way (one tile = 1.28 m) */
+function dt_r4anti(){ return dt_r4t('anti',256,256,41,(g,W,H,r)=>{ g.fillStyle='#6e4234'; g.fillRect(0,0,W,H);
+  for(let i=0;i<5200;i++){ g.fillStyle=r()<0.5?'rgba(40,22,18,0.35)':'rgba(156,104,86,0.3)'; g.fillRect(r()*W,r()*H,1+r()*2,1+r()*2); }
+  for(let y=0;y<H;y+=32){ g.fillStyle='rgba(28,15,12,0.6)'; g.fillRect(0,y,W,5); g.fillStyle='rgba(196,146,124,0.28)'; g.fillRect(0,y+5,W,2); } }); }
+/** yellow tactile paving, the dotted kind (one tile = 0.3 m) */
+function dt_r4tact(){ return dt_r4t('tact',128,128,42,(g,W,H,r)=>{ g.fillStyle='#d4ac2e'; g.fillRect(0,0,W,H); g.strokeStyle='rgba(90,70,10,0.55)'; g.lineWidth=2; g.strokeRect(1,1,W-2,H-2);
+  for(let i=0;i<4;i++) for(let j=0;j<4;j++){ const x=16+i*32, y=16+j*32; g.fillStyle='#9c7c18'; g.beginPath(); g.arc(x+1.5,y+2,9.5,0,TAU); g.fill(); g.fillStyle='#f0cc58'; g.beginPath(); g.arc(x,y,8.5,0,TAU); g.fill(); }
+  for(let i=0;i<500;i++){ g.fillStyle='rgba(60,45,10,'+(r()*0.18)+')'; g.fillRect(r()*W,r()*H,2,2); } },{roughness:.75}); }
+/** yellow and black warning stripes (one tile = the height of the face) */
+function dt_r4haz(){ return dt_r4t('haz',128,128,43,(g,W,H,r)=>{ g.fillStyle='#17181a'; g.fillRect(0,0,W,H); g.fillStyle='#e0b422';
+  for(let k=-4;k<8;k++){ g.beginPath(); g.moveTo(k*64,0); g.lineTo(k*64+32,0); g.lineTo(k*64+32-128,128); g.lineTo(k*64-128,128); g.fill(); }
+  for(let i=0;i<700;i++){ g.fillStyle='rgba(20,18,14,'+(r()*0.22)+')'; g.fillRect(r()*W,r()*H,2+r()*3,1+r()*2); } },{roughness:.7}); }
+/** cast concrete: form joints, tie holes, rain streaks (one tile = 2.4 m) */
+function dt_r4conc(){ return dt_r4t('conc',256,256,44,(g,W,H,r)=>{ g.fillStyle='#8b8a84'; g.fillRect(0,0,W,H);
+  for(let i=0;i<4200;i++){ const v=110+r()*50|0; g.fillStyle='rgba('+v+','+v+','+(v-4)+',0.22)'; g.fillRect(r()*W,r()*H,1+r()*3,1+r()*3); }
+  g.fillStyle='rgba(40,40,38,0.5)'; for(const x of [0,128]) g.fillRect(x,0,2,H); for(const y of [0,128]) g.fillRect(0,y,W,2);
+  g.fillStyle='rgba(30,30,28,0.55)'; for(const x of [32,96,160,224]) for(const y of [40,104,168,232]){ g.beginPath(); g.arc(x,y,2.6,0,TAU); g.fill(); }
+  for(let i=0;i<16;i++){ const x=r()*W, y0=(r()<0.5?0:128)+2, l=30+r()*80, gr=g.createLinearGradient(0,y0,0,y0+l); gr.addColorStop(0,'rgba(34,32,28,0.34)'); gr.addColorStop(1,'rgba(34,32,28,0)'); g.fillStyle=gr; g.fillRect(x,y0,3+r()*5,l); } }); }
+/** dug earth with stones (one tile = 2 m) */
+function dt_r4soil(){ return dt_r4t('soil',256,256,45,(g,W,H,r)=>{ g.fillStyle='#57432f'; g.fillRect(0,0,W,H);
+  for(let i=0;i<7000;i++){ const v=r(); g.fillStyle=v<0.45?'rgba(36,26,18,0.4)':v<0.85?'rgba(120,94,66,0.32)':'rgba(150,140,124,0.4)'; g.fillRect(r()*W,r()*H,1+r()*3,1+r()*3); }
+  for(let i=0;i<70;i++){ const x=r()*W, y=r()*H, a=3+r()*6; g.fillStyle='rgba(30,22,16,0.5)'; g.beginPath(); g.ellipse(x+1.5,y+2,a,a*0.7,r()*3,0,TAU); g.fill(); g.fillStyle=r()<0.5?'#8c877c':'#6f6a60'; g.beginPath(); g.ellipse(x,y,a,a*0.7,r()*3,0,TAU); g.fill(); } },{roughness:1}); }
+/** a road cut through: asphalt on top, crushed stone, then earth (v 1 = the road surface, the whole height = 1.2 m) */
+function dt_r4cut(){ return dt_r4t('cut',256,128,46,(g,W,H,r)=>{ g.fillStyle='#55412e'; g.fillRect(0,0,W,H); g.fillStyle='#6d6860'; g.fillRect(0,0,W,50); g.fillStyle='#1b1c1f'; g.fillRect(0,0,W,15);
+  for(let i=0;i<1500;i++){ const y=15+r()*35; g.fillStyle=r()<0.5?'rgba(150,146,138,0.6)':'rgba(52,50,46,0.55)'; g.fillRect(r()*W,y,2+r()*3,2+r()*3); }
+  for(let i=0;i<1500;i++){ const y=50+r()*78; g.fillStyle=r()<0.6?'rgba(34,24,16,0.45)':'rgba(128,102,72,0.4)'; g.fillRect(r()*W,y,1+r()*4,1+r()*3); }
+  for(let i=0;i<24;i++){ const x=r()*W, y=58+r()*64, a=3+r()*5; g.fillStyle='#7d786e'; g.beginPath(); g.ellipse(x,y,a,a*0.7,r()*3,0,TAU); g.fill(); }
+  g.fillStyle='rgba(8,8,9,0.7)'; g.fillRect(0,14,W,2); g.fillStyle='rgba(40,36,30,0.5)'; g.fillRect(0,49,W,2); },{roughness:1}); }
+/** steel road plate with a raised pattern (one tile = 1 m); _pst: the edge of a stack of plates (one tile = 0.3 m high) */
+function dt_r4plate(){ return dt_r4t('plate',128,128,47,(g,W,H,r)=>{ g.fillStyle='#474b4e'; g.fillRect(0,0,W,H);
+  for(let j=0;j<8;j++) for(let i=0;i<8;i++){ g.save(); g.translate(i*16+8,j*16+8); g.rotate((i+j)%2?0.785:-0.785); g.fillStyle='rgba(150,156,160,0.5)'; g.fillRect(-5,-1.3,10,2.6); g.restore(); }
+  for(let i=0;i<26;i++){ g.fillStyle='rgba(112,66,36,'+(0.15+r()*0.25)+')'; g.beginPath(); g.ellipse(r()*W,r()*H,4+r()*14,3+r()*8,r()*3,0,TAU); g.fill(); } },{roughness:.6,metalness:.5}); }
+function dt_r4pst(){ return dt_r4t('pst',64,64,48,(g,W,H,r)=>{ g.fillStyle='#3f4346'; g.fillRect(0,0,W,H); for(let y=0;y<H;y+=13){ g.fillStyle='#17181a'; g.fillRect(0,y+10,W,3); g.fillStyle='rgba(120,70,38,0.45)'; g.fillRect(0,y,W,2); }
+  for(let i=0;i<120;i++){ g.fillStyle='rgba(110,64,34,'+(r()*0.4)+')'; g.fillRect(r()*W,r()*H,3,2); } },{roughness:.7,metalness:.4}); }
+/** one flat face with a texture: P = 3 or 4 points [x,y,z], UV to match, `hint` = a direction the face must look toward */
+function dt_r4q(mat,P,UV,hint,cast){ const b=dt_q(mat,cast), g=GY, a=P[0], c=P[1], d=P[2];
+  let nx=(c[1]-a[1])*(d[2]-a[2])-(c[2]-a[2])*(d[1]-a[1]), ny=(c[2]-a[2])*(d[0]-a[0])-(c[0]-a[0])*(d[2]-a[2]), nz=(c[0]-a[0])*(d[1]-a[1])-(c[1]-a[1])*(d[0]-a[0]);
+  const l=Math.hypot(nx,ny,nz)||1; nx/=l; ny/=l; nz/=l; let I=P.length===4?[0,1,2,0,2,3]:[0,1,2];
+  if(hint && nx*hint[0]+ny*hint[1]+nz*hint[2]<0){ nx=-nx; ny=-ny; nz=-nz; I=P.length===4?[0,2,1,0,3,2]:[0,2,1]; }
+  for(const i of I){ b.pos.push(P[i][0],P[i][1]+g,P[i][2]); b.nrm.push(nx,ny,nz); b.uv.push(UV[i][0],UV[i][1]); } }
+/** clip a polygon of [x,z] points to the box x0..x1, z0..z1 */
+function dt_r4clip(poly,x0,x1,z0,z1){ const cut=(P,ax,k,sg)=>{ const O=[]; for(let i=0;i<P.length;i++){ const a=P[i], b=P[(i+1)%P.length], da=(a[ax]-k)*sg, db=(b[ax]-k)*sg; if(da>=0) O.push(a);
+      if((da>=0)!==(db>=0)){ const t=da/(da-db); O.push([a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t]); } } return O; };
+  let P=cut(poly,0,x0,1); if(P.length) P=cut(P,0,x1,-1); if(P.length) P=cut(P,1,z0,1); if(P.length) P=cut(P,1,z1,-1); return P; }
+/** a traffic cone (0.7 m): rubber foot, cone, a white band. Not solid. */
+function dt_r4cone(x,z){ const OR=dt_r4m('cone',0xd4521f,{roughness:.6}); pushBox(MAT.dark,x,0.02,z,0.38,0.04,0.38,whash(x,z,61)*1.5,0,0,false);
+  pushShape(OR,G_CONE,x,0.39,z,0.15,0.7,0.15,0,0,false); pushShape(MAT.dt_white,G_CYL,x,0.43,z,0.078,0.1,0.078,0,0,false); }
+/** the bar that joins two cones */
+function dt_r4bar(ax,az,bx,bz){ const L=Math.hypot(bx-ax,bz-az), ry=Math.atan2(bx-ax,bz-az); pushBox(MAT.dt_paintY,(ax+bx)/2,0.6,(az+bz)/2,0.04,0.04,L,ry,0,0,false);
+  for(let k=1;k<L/0.5;k+=2){ const t=(k+0.5)*0.5/L; if(t<1) pushBox(MAT.dark,ax+(bx-ax)*t,0.6,az+(bz-az)*t,0.046,0.046,0.25,ry,0,0,false); } }
+/** an A-frame works barricade (1.3 m long, 0.8 m high): two yellow A frames, a striped board. Solid. */
+function dt_r4barr(x,z,ry){ const c=Math.cos(ry), s=Math.sin(ry), P=(ox,oz)=>[x+ox*c+oz*s,z-ox*s+oz*c], HAZ=dt_r4haz(), Y=MAT.dt_paintY;
+  for(const e of [-1,1]){ for(const k of [-1,1]){ const q=P(e*0.52,k*0.17); pushBox(Y,q[0],0.42,q[1],0.045,0.9,0.045,ry,-k*0.38,0,false); }
+    const q=P(e*0.52,0); pushBox(Y,q[0],0.3,q[1],0.04,0.04,0.3,ry,0,0,false); }
+  pushBox(Y,x,0.62,z,1.24,0.24,0.03,ry,0,0,false);
+  for(const k of [-1,1]){ const a=P(-0.62,k*0.02), b=P(0.62,k*0.02); dt_r4q(HAZ,[[a[0],0.5,a[1]],[b[0],0.5,b[1]],[b[0],0.74,b[1]],[a[0],0.74,a[1]]],[[0,0],[5,0],[5,1],[0,1]],[k*s,0,k*c],false); }
+  addCollider(x,0,z,1.3,0.8,0.42,ry); }
+/** a works sign on a stand: a board 1.2 x 0.6 (and a second, lower one) facing local +z of ry. Solid. */
+function dt_r4sign(x,z,ry,mat,mat2){ const c=Math.cos(ry), s=Math.sin(ry), P=(ox,oz)=>[x+ox*c+oz*s,z-ox*s+oz*c];
+  for(const e of [-1,1]){ const q=P(e*0.56,0); pushBox(MAT.dt_guard,q[0],0.83,q[1],0.04,1.66,0.04,ry,0,0,false); const b=P(e*0.56,-0.3); pushBox(MAT.dt_guard,b[0],0.42,b[1],0.035,0.95,0.035,ry,0.62,0,false); }
+  const f=P(0,0.021); pushBox(MAT.dark,x,1.3,z,1.24,0.64,0.03,ry,0,0,false); pushSign(mat,f[0],1.3,f[1],1.2,0.6,0.01,ry,[4]);
+  if(mat2){ pushBox(MAT.dark,x,0.72,z,1.24,0.4,0.03,ry,0,0,false); pushSign(mat2,f[0],0.72,f[1],1.2,0.36,0.01,ry,[4]); }
+  const q=P(0,-0.15); addCollider(q[0],0,q[1],1.3,1.62,0.5,ry); }
+/** a balloon work light on a tripod, its generator at the foot. Solid. */
+function dt_r4balloon(x,z){ for(let k=0;k<3;k++){ const a=k*2.094+0.4; pushBox(MAT.dt_iron,x+Math.sin(a)*0.33,0.5,z+Math.cos(a)*0.33,0.04,1.2,0.04,a,-0.6,0,false); }
+  pushShape(MAT.dt_iron,G_CYL,x,1.9,z,0.035,2.4,0.035,0,0,false); pushBox(MAT.dt_paintY,x+0.42,0.22,z-0.2,0.5,0.36,0.36,0.4,0,0,false); pushBox(MAT.dark,x+0.42,0.42,z-0.2,0.2,0.05,0.2,0.4,0,0,false);
+  pushShape(MAT.dt_lamp,G_ICO,x,3.4,z,0.55,0.48,0.55,0.3,0,false); pushShape(MAT.dt_iron,G_CYL,x,2.95,z,0.16,0.08,0.16,0,0,false); addCollider(x,0,z,0.5,3.0,0.5,0); }
+/** fb6 phase 3 + 4: relief in the fighting space of the night city, each piece a thing with a reason to be there:
+    (1) the centre-strip island and the pedestrian slope up to the ring footbridge, (2) night road works left as they stood -
+    a heap of dug earth, road plates, barricades, a balloon light, (3) the roadway burst upward, fenced off,
+    (4) a pocket garden terrace on the wide pavement. Everything is built once per half through the point mirror M, so both
+    teams get the same shapes. No random numbers are drawn here. */
+function dt_relief3(PV,HB,M){ const g0=GY; GY=0; const PI=Math.PI, asph=dt_asphalt(), pave=dt_paver();
+  const ANTI=dt_r4anti(), TACT=dt_r4tact(), HAZ=dt_r4haz(), CONC=dt_r4conc(), SOIL=dt_r4soil(), CUT=dt_r4cut(), PLATE=dt_r4plate(), PST=dt_r4pst();
+  const RUST=dt_r4m('rust',0x6a4632,{roughness:.9}), EARTH=dt_r4m('earth',0x5a4632,{roughness:1}), SLAT=dt_r4m('slat',0x7a5a3a,{roughness:.9}), FLR=dt_r4m('flr',0xc8443a,{roughness:.8});
+  const SG1=dt_board('工事中','ご迷惑をおかけします','#f1efe4','#b3261e',512,256), SG2=dt_board('≫ ≫ ≫ ≫','','#15161a','#e6b820',512,154),
+    SG3=dt_board('通行止','ROAD CLOSED','#b3261e','#ffffff',512,256), SG4=dt_board('路面陥没 危険','立入禁止 KEEP OUT','#e6b820','#15161a',512,154),
+    SG5=dt_board('歩道橋スロープ','PEDESTRIAN DECK ↑','#1d4f9e','#ffffff',512,160), SG6=dt_board('新都心歩道橋','SHINTOSHIN FOOTBRIDGE','#3b3d40','#e6dfc4',512,128),
+    SG7=dt_board('夜間工事 21時-5時','水道管布設替工事','#f1efe4','#1d4f9e',512,154);
+  M(m=>{ const {X,Z,R,s}=m;
+    /* a frame: local (ox,oz) about (cx,cz) turned by a, mapped through the mirror of this half */
+    const fr=(cx,cz,a)=>{ const F={ry:R(a)}; F.xz=(ox,oz)=>[X(cx+lx_(ox,oz,a)),Z(cz+lz_(ox,oz,a))]; F.p=(ox,y,oz)=>{ const q=F.xz(ox,oz); return [q[0],y,q[1]]; };
+      F.d=(ox,oy,oz)=>[s*lx_(ox,oz,a),oy,s*lz_(ox,oz,a)]; F.loc=(wx,wz)=>{ const dx=wx-cx, dz=wz-cz; return [dx*Math.cos(a)-dz*Math.sin(a),dx*Math.sin(a)+dz*Math.cos(a)]; }; return F; };
+    /* a textured box in a frame (no collider): faces t(op) n(-z) s(+z) e(+x) w(-x), one tile = S metres */
+    const tb=(F,mat,ox,y0,oz,w,h,d,S,fc,cast)=>{ S=S||2; fc=fc||'tnsew'; const hw=w/2, hd=d/2, y1=y0+h;
+      if(fc.includes('t')) dt_r4q(mat,[F.p(ox-hw,y1,oz-hd),F.p(ox-hw,y1,oz+hd),F.p(ox+hw,y1,oz+hd),F.p(ox+hw,y1,oz-hd)],[[0,0],[0,d/S],[w/S,d/S],[w/S,0]],[0,1,0],cast);
+      const sd=(ax,az,bx,bz,L,hx,hz)=>dt_r4q(mat,[F.p(ax,y0,az),F.p(bx,y0,bz),F.p(bx,y1,bz),F.p(ax,y1,az)],[[0,0],[L/S,0],[L/S,h/S],[0,h/S]],F.d(hx,0,hz),cast);
+      if(fc.includes('s')) sd(ox-hw,oz+hd,ox+hw,oz+hd,w,0,1); if(fc.includes('n')) sd(ox+hw,oz-hd,ox-hw,oz-hd,w,0,-1);
+      if(fc.includes('e')) sd(ox+hw,oz+hd,ox+hw,oz-hd,d,1,0); if(fc.includes('w')) sd(ox-hw,oz-hd,ox-hw,oz+hd,d,-1,0); };
+    const sol=(F,ox,y0,oz,w,h,d,mat)=>{ const q=F.xz(ox,oz), c=addCollider(q[0],y0,q[1],w,h,d,F.ry); if(mat) c.fk=footKindOf(mat); return c; };
+    const bx=(F,mat,ox,yc,oz,w,h,d,rx,cast)=>{ const q=F.xz(ox,oz); pushBox(mat,q[0],yc,q[1],w,h,d,F.ry,rx||0,0,cast); };
+    const top=(F,mat,x0,x1,z0,z1,y)=>dt_hface(mat,[F.xz(x0,z0),F.xz(x0,z1),F.xz(x1,z1),F.xz(x1,z0)],y,false);
+    const sign=(F,ox,oz,a,m1,m2)=>{ const q=F.xz(ox,oz); dt_r4sign(q[0],q[1],F.ry+a,m1,m2); };
+
+    /* ===== (1) the centre strip: a raised island and the pedestrian slope from it up to the ring footbridge (5.2 m).
+       It lies along the lanes, inside the painted centre strip, so no lane is cut. Solid at the foot, a slab on two piers
+       above 2.5 m; the deck's own rail look on both sides; the deck rail is opened where it lands. ===== */
+    { const run=13.5, w=2.6, hw=w/2, y0=PV, rise=HB-PV, a=Math.atan2(rise,run), L=Math.hypot(rise,run), th=0.32, hol=2.5, hz=hol/rise, zs=run*hz, ca=Math.cos(a), sa=Math.sin(a);
+      const F=fr(-29.6,0,PI/2), Y=oz=>y0+rise*oz/run, f0=F.xz(0,0), i0=-5.4;
+      dt_r3slope(MAT.dt_conc,f0[0],f0[1],F.ry,rise,run,w,y0,{hollow:hol,th:th,rail:[-1,1],vis:false});
+      /* the island: kerb all round, paving inside */
+      sol(F,0,0,(i0+zs)/2,2.8,PV,zs-i0,MAT.kerb); top(F,pave,-1.3,1.3,i0+0.1,0,PV);
+      for(const e of [-1,1]) bx(F,MAT.kerb,e*1.35,PV/2,(i0+zs)/2,0.1,PV,zs-i0,0,false); bx(F,MAT.kerb,0,PV/2,i0+0.05,2.6,PV,0.1,0,false);
+      /* its head: a striped end wall, the slope's sign over it */
+      sol(F,0,PV,i0+0.5,2.0,0.75,0.3); tb(F,HAZ,0,PV,i0+0.5,2.0,0.75,0.3,0.75,'nsew'); bx(F,MAT.kerb,0,PV+0.77,i0+0.5,2.06,0.04,0.36,0,false);
+      for(const e of [-1,1]) bx(F,MAT.dt_guard,e*0.6,PV+1.45,i0+0.5,0.05,1.4,0.05,0,false);
+      { const q=F.xz(0,i0+0.5), f=F.xz(0,i0+0.47); pushBox(MAT.dark,q[0],PV+2.3,q[1],1.5,0.5,0.04,F.ry,0,0,false); pushSign(SG5,f[0],PV+2.3,f[1],1.44,0.45,0.01,F.ry+PI,[4]); }
+      /* guard fences along the island, an opening on each side before the foot of the slope */
+      for(const e of [-1,1]){ const p=F.xz(e*1.22,i0+0.9), q=F.xz(e*1.22,-2.5); GY=PV; dt_guard(p[0],p[1],q[0],q[1]); GY=0; }
+      /* tactile paving at the foot and where the slope meets the deck */
+      dt_r4q(TACT,[F.p(-1.05,PV+0.006,-0.78),F.p(1.05,PV+0.006,-0.78),F.p(1.05,PV+0.006,-0.18),F.p(-1.05,PV+0.006,-0.18)],[[0,0],[7,0],[7,2],[0,2]],[0,1,0],false);
+      dt_r4q(TACT,[F.p(-1.05,HB+0.006,run+0.2),F.p(1.05,HB+0.006,run+0.2),F.p(1.05,HB+0.006,run+0.8),F.p(-1.05,HB+0.006,run+0.8)],[[0,0],[7,0],[7,2],[0,2]],[0,1,0],false);
+      /* the solid foot: concrete flanks and the wall under the slab; its top */
+      for(const e of [-1,1]) dt_r4q(CONC,[F.p(e*hw,y0,0),F.p(e*hw,y0,zs),F.p(e*hw,Y(zs),zs)],[[0,0],[zs/2.4,0],[zs/2.4,(Y(zs)-y0)/2.4]],F.d(e,0,0));
+      dt_r4q(CONC,[F.p(-hw,y0,zs),F.p(hw,y0,zs),F.p(hw,Y(zs)-0.03,zs),F.p(-hw,Y(zs)-0.03,zs)],[[0,0],[w/2.4,0],[w/2.4,1.02],[0,1.02]],F.d(0,0,1));
+      dt_r4q(CONC,[F.p(-hw,y0,0),F.p(hw,y0,0),F.p(hw,Y(zs),zs),F.p(-hw,Y(zs),zs)],[[0,0],[w/2.4,0],[w/2.4,zs/2.4],[0,zs/2.4]],[0,1,0]);
+      /* the slab over the open part (the deck's concrete), a metal band under it, strip lights like the deck's */
+      { const f=(1+hz)/2, l=L*(1-hz); bx(F,MAT.concrete2,0,y0+rise*f-ca*th/2,run*f+sa*th/2,w,th,l,-a);
+        bx(F,MAT.metal,0,y0+rise*f-ca*(th+0.06),run*f+sa*(th+0.06),w+0.1,0.12,l-0.3,-a,false);
+        for(const oz of [9.6,11.2]) bx(F,MAT.winCool,0,Y(oz)-ca*(th+0.13),oz+sa*(th+0.13),1.4,0.04,0.4,-a,false); }
+      /* the walking surface: non-slip paving between the rails */
+      { const ws=hw-0.13, up=0.007; dt_r4q(ANTI,[F.p(-ws,y0+up,0),F.p(ws,y0+up,0),F.p(ws,y0+rise+up,run),F.p(-ws,y0+rise+up,run)],[[0,0],[2*ws/1.28,0],[2*ws/1.28,L/1.28],[0,L/1.28]],[0,1,0]); }
+      /* both rails: a metal panel and a lit cap (the deck's rail), a hand rail inside, foot lights, an end post at the foot */
+      for(const e of [-1,1]){ const ox=e*(hw-0.06);
+        bx(F,MAT.metal,ox,y0+rise/2+0.55*ca,run/2-0.55*sa,0.1,1.1,L,-a); bx(F,MAT.winCool,ox,y0+rise/2+1.13*ca,run/2-1.13*sa,0.16,0.06,L,-a,false);
+        bx(F,MAT.dt_guard,e*(hw-0.2),y0+rise/2+0.86*ca,run/2-0.86*sa,0.045,0.045,L-0.5,-a,false);
+        for(let k=0;k<6;k++){ const oz=1.6+k*2.3; bx(F,MAT.dt_lamp,e*(hw-0.125),Y(oz)+0.3,oz,0.03,0.07,0.3,-a,false); }
+        { const q=F.xz(ox,-0.2); box(q[0],PV,q[1],0.3,1.3,0.4,MAT.concrete2,true,F.ry); pushBox(MAT.kerb,q[0],PV+1.33,q[1],0.36,0.06,0.46,F.ry,0,0,false);
+          const f=F.xz(e*(hw+0.012),3.4), dd=F.d(e,0,0); pushBox(MAT.dt_iron,F.xz(e*(hw+0.004),3.4)[0],PV+0.52,F.xz(e*(hw+0.004),3.4)[1],0.96,0.28,0.012,Math.atan2(dd[0],dd[2]),0,0,false); pushSign(SG6,f[0],PV+0.52,f[1],0.9,0.225,0.01,Math.atan2(dd[0],dd[2]),[4]); } }
+      /* two piers under the slab, warning stripes round their feet */
+      for(const oz of [8.6,12.0]){ const h=Y(oz)-th/ca-0.04, q=F.xz(0,oz); box(q[0],0,q[1],0.7,h,0.7,MAT.concrete2,true,F.ry); tb(F,HAZ,0,0.02,oz,0.72,0.9,0.72,0.9,'nsew',false);
+        pushBox(MAT.concrete2,q[0],h-0.14,q[1],1.7,0.28,0.9,F.ry,0,0); }
+    }
+
+    /* ===== (2) night road works in the two centre lanes, left as they stood: a heap of dug earth (1.9 m, walkable on every
+       side), two stacks of road plates (0.3 and 0.6 m), barricades, signs, cones, a balloon light. Set askew to the lanes. ===== */
+    { const F=fr(-42.3,-1.5,0.3), mx=-0.7, bw=6.4, bd=7.6, tw=1.2, td=2.4, H=1.9, n=13;
+      for(let i=0;i<n;i++){ const f=(i+0.5)/n, w=bw-(bw-tw)*f, d=bd-(bd-td)*f; sol(F,mx,0,0,w,H*(i+1)/n,d).fk='d'; }
+      { const B=[[-bw/2,-bd/2],[bw/2,-bd/2],[bw/2,bd/2],[-bw/2,bd/2]], T=[[-tw/2,-td/2],[tw/2,-td/2],[tw/2,td/2],[-tw/2,td/2]], S=2.0;
+        for(let k=0;k<4;k++){ const b0=B[k], b1=B[(k+1)%4], t0=T[k], t1=T[(k+1)%4], Lb=Math.hypot(b1[0]-b0[0],b1[1]-b0[1]), Lt=Math.hypot(t1[0]-t0[0],t1[1]-t0[1]), sl=Math.hypot(H,(bw-tw)/2);
+          dt_r4q(SOIL,[F.p(mx+b0[0],0,b0[1]),F.p(mx+b1[0],0,b1[1]),F.p(mx+t1[0],H,t1[1]),F.p(mx+t0[0],H,t0[1])],[[0,0],[Lb/S,0],[(Lb+Lt)/2/S,sl/S],[(Lb-Lt)/2/S,sl/S]],[0,1,0]); }
+        dt_r4q(SOIL,[F.p(mx-tw/2,H,-td/2),F.p(mx-tw/2,H,td/2),F.p(mx+tw/2,H,td/2),F.p(mx+tw/2,H,-td/2)],[[0,0],[0,td/S],[tw/S,td/S],[tw/S,0]],[0,1,0]);
+        /* clods and stones on the heap and spilled round its foot (they sit on the faces: no floating bits) */
+        for(let k=0;k<22;k++){ const u=whash(k,3,71), v=whash(k,5,72), side=k%4, f=0.08+v*0.7, hx=bw/2-(bw-tw)/2*f, hd=bd/2-(bd-td)/2*f, t=u*2-1;
+          const ox=side===0?t*hx:side===1?hx:side===2?t*hx:-hx, oz=side===0?-hd:side===1?t*hd:side===2?hd:t*hd, q=F.xz(mx+ox,oz), sc=0.1+whash(k,7,73)*0.16;
+          pushShape(k%3?EARTH:MAT.rubble,G_DODE,q[0],H*f+sc*0.25,q[1],sc,sc*0.7,sc*0.9,u*6,v,false); }
+        for(const [ox,oz] of [[-3.6,-2.2],[3.5,1.6],[-1.2,4.1],[1.9,-4.0],[-3.4,3.0]]){ const q=F.xz(mx+ox,oz); rubble(q[0],q[1],0.7,6,EARTH); } }
+      /* road plates: a stack of five and a stack of ten */
+      for(const [oz,h] of [[-2.3,0.3],[1.1,0.6]]){ sol(F,3.95,0,oz,1.5,h,3.0,MAT.dt_iron); tb(F,PLATE,3.95,0,oz,1.5,h,3.0,1,'t'); tb(F,PST,3.95,0,oz,1.5,h,3.0,0.3,'nsew'); }
+      { const q=F.xz(3.95,1.1); pushBox(MAT.dt_iron,q[0],0.63,q[1],0.1,0.06,2.2,F.ry+0.5,0,0,false); pushBox(MAT.dt_iron,q[0],0.63,q[1],0.1,0.06,2.2,F.ry-0.6,0,0,false); }   /* two lifting slings lying on the high stack */
+      /* barricades, signs, the light */
+      for(const [ox,oz,a] of [[-4.7,-2.2,1.45],[-4.75,1.1,1.7],[0.0,-4.8,0.1],[3.0,3.75,-0.2],[-2.0,4.75,0.15]]){ const q=F.xz(ox,oz); dt_r4barr(q[0],q[1],F.ry+a); }
+      sign(F,-5.9,-0.6,-PI/2,SG1,SG2); sign(F,5.35,-0.4,PI/2,SG7,SG2);
+      { const q=F.xz(2.9,-4.45); dt_r4balloon(q[0],q[1]); }
+      /* cones and their bars */
+      { const C=[[-5.5,-3.9],[-3.0,-4.9],[2.0,-5.2],[5.0,-3.6],[5.2,2.6],[1.0,4.9],[-4.3,3.9],[-5.6,2.6]].map(p=>F.xz(p[0],p[1])); for(const q of C) dt_r4cone(q[0],q[1]);
+        for(const [i,j] of [[0,1],[3,4],[6,7]]) dt_r4bar(C[i][0],C[i][1],C[j][0],C[j][1]); }
+    }
+
+    /* ===== (3) the roadway burst upward (a main under the crossing gave way): two slabs of the road itself leaning against
+       each other - the asphalt and its paint carry on over them, the broken edge shows the road's layers and its
+       reinforcing bars - fenced off with barricades, signs and cones. A 0.95 m drop on the broken edge. ===== */
+    { const A0=0.7, F=fr(-6.6,-13.2,A0);
+      /* the paint of the crossing, as the stage laid it (north zebra and the diagonals of the scramble) */
+      const PA=[]; for(let k=0;k<9;k++) PA.push([-9.6+k*2.4,-18.5,1.0,3.6,0]);
+      { const da=Math.atan2(24,32); for(const dg of [1,-1]) for(let k=-7;k<=7;k++){ const t=k*1.9; if(Math.abs(t)<4.6) continue; PA.push([Math.sin(da)*dg*t,Math.cos(da)*t,3.4,0.9,dg>0?da:-da]); } }
+      /* one slab: local box xa..xb, from oz=zf (ground) to oz=0 (its high edge, `rise` up) */
+      const slab=(xa,xb,zf,rise)=>{ const run=Math.abs(zf), sg=zf<0?1:-1, Y=oz=>rise*(1-Math.abs(oz)/run), w=xb-xa, f0=F.xz((xa+xb)/2,zf);
+        dt_r3slope(MAT.dark,f0[0],f0[1],F.ry+(sg>0?0:PI),rise,run,w,0,{vis:false});
+        const P4=[F.p(xa,0.004,zf),F.p(xb,0.004,zf),F.p(xb,rise,0),F.p(xa,rise,0)];
+        dt_r4q(asph,P4,P4.map(p=>[p[0]/8,p[2]/8]),[0,1,0]);                                          /* the road surface, tilted */
+        for(const e of [xa,xb]) dt_r4q(CUT,[F.p(e,0,zf),F.p(e,0,0),F.p(e,rise,0)],[[zf/1.5,1],[0,1-rise/1.2],[0,1]],F.d(e===xa?-1:1,0,0));   /* its two flanks */
+        dt_r4q(CUT,[F.p(xa,0,0),F.p(xb,0,0),F.p(xb,rise,0),F.p(xa,rise,0)],[[xa/1.5,1-rise/1.2],[xb/1.5,1-rise/1.2],[xb/1.5,1],[xa/1.5,1]],F.d(0,0,sg));   /* the broken edge */
+        for(const [px,pz,pw,pd,pr] of PA){ const poly=[[-pw/2,-pd/2],[pw/2,-pd/2],[pw/2,pd/2],[-pw/2,pd/2]].map(c=>F.loc(px+lx_(c[0],c[1],pr),pz+lz_(c[0],c[1],pr)));
+          const Q=dt_r4clip(poly,xa+0.02,xb-0.02,Math.min(zf,0)+0.02,Math.max(zf,0)-0.05); if(Q.length<3) continue;
+          const V=Q.map(q=>F.p(q[0],Y(q[1])+0.012,q[1])); for(let i=1;i<V.length-1;i++) dt_r4q(MAT.dt_paint,[V[0],V[i],V[i+1]],[[0,0],[0,0],[0,0]],[0,1,0],false); }
+        /* reinforcing bars sticking out of the broken edge */
+        for(let k=0;k<Math.floor(w/0.7);k++){ const ox=xa+0.4+k*0.7, l=0.28+whash(k,xa,81)*0.3; bx(F,RUST,ox,rise-0.16-whash(k,xa,82)*0.08,sg*l/2,0.03,0.03,l,sg*(0.15+whash(k,xa,83)*0.5),false); } };
+      slab(-3.1,1.3,-3.4,0.95); slab(-0.4,3.0,2.9,0.62);
+      /* broken lumps of the road (the same three as before, now lumps rather than boxes) and loose rubble */
+      for(const [ox,oz,w,h,d,r] of [[-3.3,0.5,0.9,0.5,0.7,0.4],[3.2,-0.4,0.8,0.5,0.6,1.1],[2.4,3.3,0.7,0.34,0.5,0.2]]){ const q=F.xz(ox,oz); addCollider(q[0],0,q[1],w,h,d,F.ry+r);
+        pushShape(MAT.dark,G_DODE,q[0],h*0.5,q[1],w*0.62,h*0.62,d*0.66,F.ry+r,0.25); pushShape(MAT.rubble,G_DODE,q[0]+0.1,h*0.3,q[1]+0.25,w*0.3,h*0.3,d*0.3,r*2,0.6,false); }
+      for(const [ox,oz] of [[-2.0,0.9],[-0.9,1.6],[2.2,-1.0],[1.6,-1.7],[-3.6,-1.4]]){ const q=F.xz(ox,oz); rubble(q[0],q[1],0.8,7,(ox+oz)>0?MAT.dark:MAT.rubble); }
+      /* fenced off */
+      for(const [ox,oz,a] of [[-4.5,-1.4,1.3],[4.4,1.0,1.5],[-0.6,4.5,0.1]]){ const q=F.xz(ox,oz); dt_r4barr(q[0],q[1],F.ry+a); }
+      sign(F,-1.0,-4.9,PI,SG3,SG4); sign(F,3.4,4.4,0.2,SG3,SG4);
+      { const C=[[-3.9,-4.0],[2.4,-4.5],[4.6,-1.6],[-4.6,1.6],[-2.8,3.9],[1.4,4.9]].map(p=>F.xz(p[0],p[1])); for(const q of C) dt_r4cone(q[0],q[1]); dt_r4bar(C[1][0],C[1][1],C[2][0],C[2][1]); dt_r4bar(C[3][0],C[3][1],C[4][0],C[4][1]); }
+    }
+
+    /* ===== (4) a pocket garden on the wide pavement: a paved terrace 0.75 m up, two steps at one end, a slope at the other,
+       a planted box along the road side, a bench, two bollards ===== */
+    { const x0=-43.6, x1=-37.0, zc=-21.3, d=3.6, y=PV, h=0.75, cx=(x0+x1)/2, w=x1-x0, F=fr(cx,zc,0), yt=y+h;
+      sol(F,0,y,0,w,h,d,MAT.dt_tile); tb(F,pave,0,y,0,w-0.34,h,d-0.34,8,'t'); tb(F,CONC,0,y,0,w,h-0.07,d,2.4,'nsew');
+      for(const e of [-1,1]){ bx(F,MAT.kerb,0.015,yt-0.035,e*(d/2-0.07),w+0.03,0.07,0.2,0); bx(F,MAT.kerb,e<0?-(w/2-0.085):(w/2-0.07),yt-0.035,0,e<0?0.17:0.2,0.07,d-0.28,0); }   /* the west end stops flush with the top step */   /* a stone coping round the edge */
+      /* two steps at the west end: paving on the treads, a yellow nosing */
+      for(let i=0;i<2;i++){ const ox=-w/2-0.9+(i+0.5)*0.45, sh=(i+1)*h/2; sol(F,ox,y,0,0.45+(i<1?0.02:0),sh,d,MAT.dt_tile); tb(F,pave,ox,y,0,0.45,sh,d,8,'t'); tb(F,CONC,ox,y,0,0.45,sh,d,2.4,'nsw');
+        bx(F,MAT.dt_paintY,ox-0.19,y+sh+0.006,0,0.07,0.012,d-0.1,0,false); }
+      bx(F,MAT.dt_paintY,-w/2+0.035,yt+0.006,0,0.07,0.012,d-0.3,0,false);
+      /* the slope at the east end: paving, concrete flanks, a kerb along each edge, tactile paving at its foot */
+      { const sr=3.0, f0=F.xz(w/2+sr,0); dt_r3slope(MAT.dt_conc,f0[0],f0[1],F.ry-PI/2,h,sr,d,y,{vis:false});
+        const P4=[F.p(w/2+sr,y+0.004,-d/2),F.p(w/2+sr,y+0.004,d/2),F.p(w/2,yt,d/2),F.p(w/2,yt,-d/2)]; dt_r4q(pave,P4,P4.map(p=>[p[0]/8,p[2]/8]),[0,1,0]);
+        for(const e of [-1,1]){ dt_r4q(CONC,[F.p(w/2+sr,y,e*d/2),F.p(w/2,y,e*d/2),F.p(w/2,yt,e*d/2)],[[0,0],[sr/2.4,0],[sr/2.4,h/2.4]],F.d(0,0,e));
+          const q=F.xz(w/2+sr/2,e*(d/2-0.054)); pushBox(MAT.kerb,q[0],y+h/2+0.05,q[1],Math.hypot(sr,h),0.1,0.12,F.ry,0,Math.atan2(h,sr),false); }
+        dt_r4q(TACT,[F.p(w/2+sr+0.1,y+0.006,-1.2),F.p(w/2+sr+0.1,y+0.006,1.2),F.p(w/2+sr+0.7,y+0.006,1.2),F.p(w/2+sr+0.7,y+0.006,-1.2)],[[0,0],[8,0],[8,2],[0,2]],[0,1,0],false); }
+      /* the planted box on the road side: concrete, a coping, earth, a clipped hedge and flowers */
+      { const pw=w-1.6, pz=d/2-0.25; sol(F,0,yt,pz,pw,0.75,0.5); tb(F,CONC,0,yt,pz,pw,0.68,0.5,2.4,'nsew'); bx(F,MAT.kerb,0,yt+0.715,pz,pw+0.06,0.07,0.56,0); bx(F,EARTH,0,yt+0.755,pz,pw-0.1,0.012,0.4,0,false);
+        for(let k=0;k<8;k++){ const ox=-pw/2+0.35+k*(pw-0.7)/7, q=F.xz(ox,pz); pushShape(MAT.leaf,G_ICO,q[0],yt+0.98,q[1],0.36,0.3,0.24,whash(k,2,91)*3,0,false);
+          if(k%2){ const fq=F.xz(ox+0.3,pz-0.14); pushShape(k%4===1?FLR:MAT.dt_paintY,G_ICO,fq[0],yt+0.83,fq[1],0.07,0.06,0.07,0,0,false); } } }
+      /* a bench against the back edge, two bollards at the top of the steps */
+      { const bz=-d/2+0.42, q=F.xz(0.4,bz); addCollider(q[0],yt,q[1],1.7,0.4,0.42,F.ry).fk='w';   /* 0.40: a height both a body and a CPU can step onto */
+        for(const k of [-1,0,1]) bx(F,SLAT,0.4,yt+0.38,bz+k*0.14,1.7,0.04,0.11,0,false); for(const e of [-1,1]){ bx(F,MAT.dt_iron,0.4+e*0.7,yt+0.18,bz,0.06,0.36,0.4,0,false); }
+        for(const k of [0,1]) bx(F,SLAT,0.4,yt+0.62+k*0.16,bz-0.2,1.7,0.11,0.035,0,false); for(const e of [-1,1]) bx(F,MAT.dt_iron,0.4+e*0.7,yt+0.6,bz-0.215,0.05,0.44,0.03,0,false); }
+      for(const e of [-1,1]){ const q=F.xz(-w/2+0.35,e*(d/2-0.45)); GY=yt; dt_bollard(q[0],q[1]); GY=0; }
+    }
+  });
+  dt_flushQ(); flushSigns();
+  GY=g0; }
 function dt_envfx(PV){ if(typeof ENVFX==='undefined') return; const E=ENVFX, g0=GY; GY=0;
   E.wind(1.2,0.8);
   E.flicker(MAT.dt_sigR,{mode:'beacon'}); E.flicker(MAT.dt_sigG,{mode:'pulse',min:0.3}); E.flicker(MAT.neonP,{mode:'neon',min:0.5});
@@ -19462,7 +20113,7 @@ function mapDowntown(){
   // ===== the ring footbridge round the big crossing, the stairs standing ON the pavement =====
   bridgeDeck(0,-18.5,0,32.2,HB,[{sz:1,a:-16.2,b:-12.9},{sz:1,a:12.9,b:16.2},{sz:-1,a:13.1,b:15.9}]);
   bridgeDeck(0,18.5,0,32.2,HB,[{sz:-1,a:-16.2,b:-12.9},{sz:-1,a:12.9,b:16.2},{sz:1,a:-15.9,b:-13.1}]);
-  for(const sx of [-1,1]) bridgeDeck(sx*14.5,0,H2,34,HB);
+  for(const sx of [-1,1]) bridgeDeck(sx*14.5,0,H2,34,HB,[{sz:sx,a:-1.3,b:1.3}]);   /* fb6 r4: the rail opens where the centre-strip slope lands */
   for(const [x,z] of [[-14.5,-18.5],[14.5,-18.5],[-14.5,18.5],[14.5,18.5],[-14.5,0],[14.5,0],[0,-18.5],[0,18.5]]){
     const onPave=Math.abs(z)>16.5&&Math.abs(x)>12.5; dt_solid(MAT.concrete2,x,onPave?PV:0,z,0.8,HB-0.35-(onPave?PV:0),0.8,0); }
   for(const [sz,a,b,bg,fg] of [[-1,'新都心駅前','SHINTOSHIN STATION','#101830','#6ff6ff'],[1,'スクランブル交差点','SCRAMBLE CROSSING','#2a0a24','#ff9ae8']]){
@@ -19491,7 +20142,7 @@ function mapDowntown(){
     for(const z of [-8,0,8]){ dt_box(MAT.hazard||MAT.neonY,X(-66.4),0.8,Z(z),0.1,0.25,1.6,0,false); }   /* hazard boards on the barriers' faces */
   });
   dt_rail();
-  const dtR=dt_mapB(HB,PV,M); dt_envfx(PV); return dtR;
+  const dtR=dt_mapB(HB,PV,M); dt_relief3(PV,HB,M); dt_envfx(PV); return dtR;
 }
 /** per-side names: the two halves are built from the same plan but dressed as different streets */
 const DT_NAMES={
