@@ -49985,6 +49985,1060 @@ function storyVox(key,opt){
   storyRadio([L],false,!rnd);
 }
 
+/* =====================================================================
+   STORY3D — the backdrop of a dialogue is the stage itself, filmed live by the game's own camera.
+   A dialogue used to play over a dimmed clip of the stage with flat pictures (CSS shapes, canvas paintings) laid on top
+   for the things the script points at. Now the chapter's stage is built first and a composed shot of it is drawn every
+   frame under the dialogue; the things a scene needs (a departure board, a ticket on a bench, a bell, a photograph...)
+   are real objects put where they would be (hung from the ceiling, lying on a seat, fixed to a wall).
+   - STORY3D.D[key]: a shot. Keys: 'p'+stage (before the match), 'w'+stage (after it), and the fx name of a staged
+     direction (STORY_DIR[..].fx). {c,l: camera and look-at; c2,l2: where they drift to over dur seconds; fov;
+     m:{...}: other values on a wide (phone) screen; veil: how far the picture is dimmed (0..1); tint: the dimming colour;
+     props(K,X): builds the scene's own things with the kit K; tick(g,u,dt,X): moves them; env:{...}: light for a set
+     that is not on the stage}. A string is another shot's key.
+   - Nothing here is part of the match: the things are drawn only (no colliders, no nav, no sight lines), live in their
+     own group, and are removed when the dialogue ends. The stage built for the opening dialogue is the one the match
+     then plays on (buildMap is not run twice for it).
+   - Without WebGL (context lost, a stage that fails to build) the dialogue goes on over a dark screen.
+   ===================================================================== */
+const STORY3D={ok:true,on:false,stage:-1,kind:'',key:'',shot:null,t:0,ts:0,last:0,n:0,G:null,sets:{},hid:[],sv:null,defer:0,res:[],fresh:-1,freshGen:-1,D:{},
+  /* the fx names whose flat picture is gone for good (with or without 3D): their shot is in D */
+  FX:{}};
+(()=>{ const s=document.createElement('style'); s.textContent=
+  'canvas.s3top{z-index:47!important}'+
+  'body.st3d:not(.touch) canvas.s3top{filter:blur(.6px)}'+
+  '#stDlg.s3d,#stDlg.s3d.blk,#stDlg.s3d.scene{background:transparent}'+
+  '#stDlg.s3d .bg{display:none}'+
+  '#stDlg .s3v,#stDlg .s3g{position:absolute;inset:0;pointer-events:none;display:none}'+
+  '#stDlg.s3d .s3v,#stDlg.s3d .s3g{display:block}'+
+  '#stDlg .s3v{background:var(--s3c,#04060a);opacity:var(--s3o,.3);transition:opacity 1.4s ease}'+
+  '#stDlg.s3d.blk .s3v{opacity:1;background:#000;transition:opacity .9s ease}'+
+  '#stDlg.s3d.s3w .s3v{opacity:1;background:#000;transition:none}'+
+  '#stDlg.s3d.s3slow .s3v{transition:opacity 2.6s ease}'+
+  '#stDlg .s3g{background:linear-gradient(180deg,rgba(0,0,0,.5) 0,rgba(0,0,0,.12) 16%,transparent 30%,transparent 52%,rgba(0,0,0,.42) 78%,rgba(0,0,0,.7) 100%)}'+
+  '#stDlg.s3d .vig{background:radial-gradient(ellipse at 50% 42%,transparent 42%,rgba(0,0,0,.62) 100%)}'+
+  '#stDlg.s3d.blk .s3g{opacity:0}'+
+  'canvas.s3top.s3blur{filter:blur(14px) brightness(1.25)!important;transition:none}'+
+  'canvas.s3top.s3clear{transition:filter 3s ease-out}'+
+  '#stDlg.s3d .stwake{background:transparent}#stDlg.s3d .stwake .ceil,#stDlg.s3d .stwake .warm{display:none}'+
+  '#stDlg.s3d.wk .s3g{opacity:.35}';
+  document.head.appendChild(s); })();
+function s3Veil(D){ if(D.querySelector('.s3v')) return; const g=document.createElement('div'); g.className='s3g'; D.insertBefore(g,D.firstChild); const v=document.createElement('div'); v.className='s3v'; D.insertBefore(v,D.firstChild); }
+function s3Wide(){ return (innerWidth||1280)/(innerHeight||720)>1.95; }
+function s3Def(key){ let d=STORY3D.D[key], n=0; while(typeof d==='string' && n++<4) d=STORY3D.D[d]; return d&&typeof d==='object'?d:null; }
+function s3Key(key){ let k=key, n=0; while(typeof STORY3D.D[k]==='string' && n++<4) k=STORY3D.D[k]; return k; }
+/** the stage stands (built now if it is not), the game's people are out of the picture, the canvas shows under the dialogue */
+function s3Begin(st,kind){
+  const X=STORY3D; if(!X.ok || st===undefined || st===null || !(st>=0) || !MAPS[st]) return false;
+  try{ const gl=renderer.getContext(); if(!gl || gl.isContextLost()) return false; }catch(e){ return false; }
+  if(X.on) s3End();
+  let built=false;
+  if(BUILT_STAGE!==st){ _msGen++; buildMap(st); built=true; }
+  X.on=true; X.stage=st; X.kind=kind; X.half=document.body.classList.contains('touch'); X.sleep=0; X.seq=''; X.seqT=0; X.crossT=0; X.t=0; X.ts=0; X.last=0; X.n=0; X.sets={}; X.key=''; X.shot=null; X.built=built; X.gen=_msGen;
+  X.sv={p:camera.position.clone(),q:camera.quaternion.clone(),fov:camera.fov,bg:scene.background.getHex(),fc:scene.fog.color.getHex(),fn:scene.fog.near,ff:scene.fog.far,
+    sc:sun.color.getHex(),si:sun.intensity,hc:hemi.color.getHex(),hg:hemi.groundColor.getHex(),hi:hemi.intensity,ex:renderer.toneMappingExposure,env:false};
+  X.hid.length=0;
+  for(const a of actors){ const r=a&&a.model&&a.model.root; if(r&&r.visible){ r.visible=false; X.hid.push(r); } }
+  X.G=new THREE.Group(); X.G.name='story3d'; X.G.userData.nvr=1; scene.add(X.G);
+  renderer.domElement.classList.add('s3top'); document.body.classList.add('st3d');
+  const D=storyDlgEl(); s3Veil(D); D.classList.add('s3d');
+  if(!s3Shot(kind+st) && !s3Shot('p'+st)) s3Shot('*');
+  try{ s3Draw(0.016); }catch(e){ console.error(e); }                   // the first picture (and its shaders) before the black lifts
+  return true;
+}
+function s3EnvSet(e){
+  const X=STORY3D, v=X.sv; if(!v) return;
+  if(v.env||e){ scene.background.setHex(v.bg); scene.fog.color.setHex(v.fc); scene.fog.near=v.fn; scene.fog.far=v.ff; sun.color.setHex(v.sc); sun.intensity=v.si;
+    hemi.color.setHex(v.hc); hemi.groundColor.setHex(v.hg); hemi.intensity=v.hi; renderer.toneMappingExposure=v.ex; v.env=false; }
+  if(!e) return;
+  v.env=true;
+  if(e.sky!==undefined) scene.background.setHex(e.sky);
+  if(e.fog){ scene.fog.color.setHex(e.fog[0]); scene.fog.near=e.fog[1]; scene.fog.far=e.fog[2]; }
+  if(e.sun){ sun.color.setHex(e.sun[0]); sun.intensity=e.sun[1]; }
+  if(e.hemi){ hemi.color.setHex(e.hemi[0]); hemi.groundColor.setHex(e.hemi[1]); hemi.intensity=e.hemi[2]; }
+  if(e.exp!==undefined) renderer.toneMappingExposure=v.ex*e.exp;
+}
+/** cut to a shot: its things are built the first time it is shown */
+function s3Shot(key){
+  const X=STORY3D, d=s3Def(key); if(!X.on || !d) return false;
+  if(d.st!==undefined && d.st!==X.stage) return false;                 // a direction's shot belongs to its own stage
+  key=s3Key(key);
+  if(X.key===key) return true;
+  X.key=key; X.shot=d; X.ts=X.t; X.cv=null; X.shNew=1;
+  for(const k of [key].concat(d.also||[])){ const q=s3Def(k);                                   // its own things, and those of the shots it shares a place with
+    if(q && q.props && !X.sets[k]){ const g=new THREE.Group(); X.G.add(g); X.sets[k]=g; try{ q.props(s3Kit(g),X); }catch(e){ console.error('story3d props',k,e); } } }
+  for(const k in X.sets) X.sets[k].visible=(k===key)||!!(d.also&&d.also.indexOf(k)>=0);
+  s3EnvSet(d.env||null); s3Solo(!!d.solo);
+  const D=storyDlgEl(), w=s3Wide()&&d.m||{};
+  D.style.setProperty('--s3o',String(w.veil!==undefined?w.veil:d.veil!==undefined?d.veil:0.3)); D.style.setProperty('--s3c',d.tint||'#04060a');
+  renderer.shadowMap.needsUpdate=true;
+  return true;
+}
+/** a set that is not on the stage is drawn alone: the stage, its sky and its weather are put out of the picture while it is shown */
+function s3Solo(on){
+  const X=STORY3D; if(!X.solo) X.solo=[];
+  if(!on){ for(const o of X.solo) o.visible=true; X.solo.length=0; return; }
+  if(X.solo.length) return;
+  for(const o of scene.children){ if(o===X.G || o.isLight || o===sun.target || o===camera || !o.visible) continue; o.visible=false; X.solo.push(o); }
+}
+function s3Ease(k){ return 1-(1-k)*(1-k); }
+const _s3a=new THREE.Vector3(), _s3b=new THREE.Vector3();
+function s3Draw(dt){
+  const X=STORY3D, d=X.shot; if(!d) return;
+  X.t+=dt;
+  const u=X.t-X.ts, w=s3Wide()&&d.m||null, c=w&&w.c||d.c, l=w&&w.l||d.l, c2=w&&w.c2||(w&&w.c?null:d.c2), l2=w&&w.l2||(w&&w.l?null:d.l2);
+  const k=s3Ease(clamp(u/(d.dur||36),0,1));
+  _s3a.set(c[0],c[1],c[2]); _s3b.set(l[0],l[1],l[2]);
+  if(c2) _s3a.lerp(new THREE.Vector3(c2[0],c2[1],c2[2]),k); else if(d.dur!==0) _s3a.lerp(_s3b,0.05*k);        // no path given: a slow push in
+  if(l2) _s3b.lerp(new THREE.Vector3(l2[0],l2[1],l2[2]),k);
+  _s3a.y+=Math.sin(X.t*0.5)*0.006; _s3a.x+=Math.sin(X.t*0.31+1)*0.005;                                             // a held camera breathes
+  camera.rotation.order='YXZ'; camera.position.copy(_s3a); camera.lookAt(_s3b);
+  const fov=w&&w.fov||d.fov||46; if(camera.fov!==fov){ camera.fov=fov; camera.updateProjectionMatrix(); }
+  s3Lens(d,dt);
+  if(d.next && u>d.next[1] && s3Shot(d.next[0])) return s3Draw(0);                                              // an opening view that cuts to the place itself
+  if(d.tick){ try{ d.tick(X.sets[X.key],u,dt,X); }catch(e){ if(!X.terr){ X.terr=1; console.error('story3d tick',e); } } }
+  sun.position.set(_s3b.x-70,92,_s3b.z+44); sun.target.position.set(_s3b.x,0,_s3b.z); sun.target.updateMatrixWorld();
+  if(u<0.3 || (X.n++&7)===0) renderer.shadowMap.needsUpdate=true;
+  FX.update(dt);
+  renderer.render(scene,camera);
+}
+/** the thing a shot is about (its `key`, a point of the world) stays clear of the people who stand in front of the picture:
+    the picture is slid sideways with a lens shift, so the perspective stays true (no turn of the camera, no second vanishing point) */
+const _s3m=new THREE.Matrix4(), _s3k=new THREE.Vector3();
+function s3Lens(d,dt){
+  const X=STORY3D, P=camera.projectionMatrix.elements; let t=0;
+  if(d.key){ try{
+    camera.updateMatrixWorld(); _s3k.set(d.key[0],d.key[1],d.key[2]).applyMatrix4(_s3m.copy(camera.matrixWorld).invert());
+    if(_s3k.z<-0.05){
+      const x0=0.5+0.5*P[0]*_s3k.x/(-_s3k.z), kw=d.kw||0.08, R=standRoot(), W=R&&R.clientWidth||innerWidth, occ=[];
+      for(const q of STAND.list){ const el=q.el; if(!el || el.classList.contains('out')) continue;
+        const c=parseFloat(el.style.left)/W, hw=(el.offsetWidth||0)/W*0.5; if(isNaN(c)||!hw) continue; occ.push([c-hw,c+hw]); }
+      occ.sort((a,b)=>a[0]-b[0]);
+      if(occ.some(o=>x0+kw>o[0]&&x0-kw<o[1])){                          // someone stands in front of it: to the nearest free place it fits in, or else to the middle of the widest one
+        const gap=[]; let e=0.03; for(const o of occ){ if(o[0]>e+0.06) gap.push([e,o[0]]); e=Math.max(e,o[1]); } if(0.97>e+0.06) gap.push([e,0.97]);
+        let best=null, wide=null;
+        for(const g of gap){ if(!wide||g[1]-g[0]>wide[1]-wide[0]) wide=g; if(g[1]-g[0]<2*kw) continue; const p=clamp(x0,g[0]+kw,g[1]-kw), sc=q=>Math.abs(q-x0)-((d.kside||0)*(q-x0)>0?0.05:0);      // kside: the side it rather goes to when both are as near
+          if(best===null||sc(p)<sc(best)) best=p; }
+        if(best===null && wide) best=(wide[0]+wide[1])/2;
+        if(best!==null) t=clamp(2*(best-x0),-0.6,0.6);
+      }
+    } }catch(e){ t=0; } }
+  if(X.shNew){ X.sh=t; X.shNew=0; } else X.sh=(X.sh||0)+(t-(X.sh||0))*(1-Math.exp(-Math.max(dt,X.rdt||0)*3.2));      // by the clock, so a slow machine does not leave it half way
+  if(Math.abs(X.sh)<0.0005 && !t) X.sh=0;
+  if(X.sh || P[8]){ P[8]=-X.sh; camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert(); }
+}
+function s3Frame(now){
+  const X=STORY3D; let dt=X.last?(now-X.last)/1000:0.016; X.last=now; X.rdt=clamp(dt,0,0.5); dt=clamp(dt,0,0.06);
+  let lost=false; try{ lost=renderer.getContext().isContextLost(); }catch(e){ lost=true; }
+  if(lost){ s3End(); return; }                                         // the dialogue goes on over the dark screen
+  if(X.sleep>0){ X.sleep-=dt; if(X.sleep<=0){ X.sleep=-1; } return; } if(X.sleep<0) return;      // a card covers the whole picture: nothing is drawn under it
+  if(X.half && dt<0.027 && X.t-X.ts>0.5){ X.last-=dt*1000; return; }      // a phone: half the pictures are enough under a dialogue (the camera hardly moves)
+  try{ s3Draw(dt); }catch(e){ console.error('story3d',e); s3End(); }
+}
+/** the dialogue is over: its things go, the game's people and camera come back */
+function s3End(){
+  const X=STORY3D; if(!X.on) return; X.on=false;
+  try{ if(X.G){ scene.remove(X.G); } for(const r of X.res){ try{ r.dispose(); }catch(e){} } }catch(e){}
+  s3Solo(false);
+  X.res.length=0; X.G=null; X.sets={}; X.shot=null; X.key='';
+  for(const r of X.hid) r.visible=true; X.hid.length=0;
+  const v=X.sv; if(v){ s3EnvSet(null); camera.position.copy(v.p); camera.quaternion.copy(v.q); camera.fov=v.fov; camera.updateProjectionMatrix(); }
+  X.sh=0;
+  X.sv=null;
+  const cv=renderer.domElement; cv.classList.remove('s3top','s3blur','s3clear'); document.body.classList.remove('st3d');
+  const D=$('stDlg'); if(D){ D.classList.remove('s3d','s3w','s3slow'); }
+  renderer.shadowMap.needsUpdate=true;
+  // the stage built for this dialogue is untouched (nothing of the match has run on it): the match that follows plays on it as it stands
+  if(X.built && X.kind==='p' && X.gen===_msGen && BUILT_STAGE===X.stage){ X.fresh=X.stage; X.freshGen=_msGen; }
+  X.built=false;
+}
+{ const f=buildMap; buildMap=function(idx){ const X=STORY3D, keep=(X.fresh===idx && X.freshGen===_msGen && BUILT_STAGE===idx && !X.on); X.fresh=-1;
+    if(keep) return; return f.apply(this,arguments); }; }
+{ const f=frame; frame=function(now){ const X=STORY3D;
+    if(X.on){ if(STORY.dlg){ requestAnimationFrame(frame); s3Frame(now); return; } s3End(); }
+    return f.apply(this,arguments); }; }
+{ const f=storyDlgNext; storyDlgNext=function(){ if(STORY3D.defer) return; return f.apply(this,arguments); }; }
+{ const f=storyPlay; storyPlay=function(lines,opt){
+    opt=opt||{}; const X=STORY3D, st=opt.scene?GAME.stage:opt.stage, kind=opt.scene?'w':'p';
+    if(!X.ok || !lines || !lines.length || st===undefined || st===null || !MAPS[st]) return f.call(this,lines,opt);
+    const o2=Object.assign({},opt); delete o2.stage;                    // no clip, no still: the stage itself is the picture
+    X.fxs={}; for(const q of lines){ const r=q&&q.d!==undefined&&STORY_DIR[q.d]; if(r&&r.fx) X.fxs[r.fx]=1; }      // what this dialogue will point at (a shot can lay it out beforehand)
+    X.defer=1;
+    let p; try{ p=f.call(this,lines,o2); }catch(e){ X.defer=0; throw e; }
+    const S=STORY.dlg, D=storyDlgEl(); s3Veil(D);
+    const go=()=>{ X.defer=0; if(STORY.dlg!==S) return;
+      let ok=false; try{ ok=s3Begin(st,kind); }catch(e){ console.error('story3d',e); try{ s3End(); }catch(e2){} }
+      if(ok){ D.classList.add('s3w'); void D.offsetWidth; requestAnimationFrame(()=>requestAnimationFrame(()=>D.classList.remove('s3w'))); }
+      else D.classList.remove('s3d','s3w','s3slow');
+      storyDlgNext(); };
+    if(BUILT_STAGE===st) go();
+    else { D.classList.add('s3d','s3w'); setTimeout(go,60); }           // the black screen (and the chapter's name) is up while the stage is built
+    return p; }; }
+{ const f=storyDlgEnd; storyDlgEnd=function(){ STORY3D.defer=0; const r=f.apply(this,arguments); try{ s3End(); }catch(e){ console.error(e); } return r; }; }
+/* a staged direction: its picture is a shot (the flat picture it had is not drawn any more, with or without 3D) */
+{ const f=storyDlgSetFx; storyDlgSetFx=function(R,d){
+    const X=STORY3D, k=R&&R.fx;
+    if(!k || !X.FX[k]) return f.apply(this,arguments);
+    const D=storyDlgEl(), fx=D.querySelector('.fx');
+    fx.className='fx'; fx.innerHTML=''; fx.style.background='';
+    if(X.on && s3Shot(k)){
+      D.classList.remove('blk'); D.classList.toggle('s3slow',!!R.reveal);
+      const cv=renderer.domElement;
+      if(R.reveal){ cv.classList.remove('s3clear'); cv.classList.add('s3blur'); void cv.offsetWidth; requestAnimationFrame(()=>requestAnimationFrame(()=>{ cv.classList.add('s3clear'); cv.classList.remove('s3blur'); })); }
+      const sh=X.shot; if(sh&&sh.enter){ try{ sh.enter(X.sets[X.key],X,d); }catch(e){ console.error(e); } }
+    } else if(R.reveal){ D.classList.remove('blk'); }
+    if(R.noise) storyNoise(true,R.noise);
+  }; }
+/* a staged sequence (the last chapter's ending): the ones in STORY3D.SEQ play on a shot; their timing is the old one */
+STORY3D.SEQ={};
+{ const f=storySeq; storySeq=function(kind,d){
+    const X=STORY3D, q=X.SEQ[kind];
+    if(X.on && (kind==='roll'||kind==='red')) X.sleep=0.6;             // black cards from here on
+    if(!q || !X.on || X.sleep || !s3Shot(q.shot)) return f.apply(this,arguments);
+    const S=STORY.dlg, D=storyDlgEl(), fx=D.querySelector('.fx');
+    D.querySelector('.skip').style.display='none'; storyNoise(false);
+    const go=()=>{ if(STORY.dlg!==S) return; S.seq=null; S.lock=0; storyDlgNext(); };
+    const t0=performance.now(), t=setTimeout(go,q.ms); S.seq={next(){ if(performance.now()-t0<q.min) return; clearTimeout(t); go(); }};
+    X.seq=kind; X.seqT=X.t; D.classList.remove('blk');
+    if(q.run){ try{ q.run(X,S,D,fx); }catch(e){ console.error(e); } }
+  }; }
+/* ---------- the kit: what a scene's things are made of ---------- */
+const S3G={box:null,cyl:{},sph:null,pl:null};
+function s3Kit(root){
+  const X=STORY3D, T=THREE, keep=o=>{ X.res.push(o); return o; };
+  if(!S3G.box){ S3G.box=new T.BoxGeometry(1,1,1); S3G.sph=new T.SphereGeometry(1,20,14); S3G.pl=new T.PlaneGeometry(1,1); }
+  const K={root, T,
+    /** a material. o: rough, metal, emi (colour), ei (its strength), map, emap, op (opacity), side:2, flat */
+    m(col,o){ o=o||{}; const m=new T.MeshStandardMaterial({color:col,roughness:o.rough!==undefined?o.rough:0.85,metalness:o.metal||0});
+      if(o.emi!==undefined){ m.emissive=new T.Color(o.emi); m.emissiveIntensity=o.ei!==undefined?o.ei:1; }
+      if(o.map){ m.map=o.map; } if(o.emap){ m.emissiveMap=o.emap; }
+      if(o.op!==undefined){ m.transparent=true; m.opacity=o.op; m.depthWrite=o.op>0.9; }
+      if(o.side===2) m.side=T.DoubleSide; if(o.flat) m.flatShading=true; if(o.alpha){ m.transparent=true; m.alphaTest=0.02; }
+      return keep(m); },
+    /** an unlit material (a screen, a flame, a decal that must not take the stage's light) */
+    mb(col,o){ o=o||{}; const m=new T.MeshBasicMaterial({color:col}); if(o.map) m.map=o.map; if(o.op!==undefined){ m.transparent=true; m.opacity=o.op; m.depthWrite=false; }
+      if(o.side===2) m.side=T.DoubleSide; if(o.add){ m.blending=T.AdditiveBlending; m.transparent=true; m.depthWrite=false; } if(o.alpha){ m.transparent=true; m.alphaTest=0.02; } if(o.fog===false) m.fog=false; return keep(m); },
+    grp(x,y,z,ry,par){ const g=new T.Group(); g.position.set(x||0,y||0,z||0); g.rotation.y=ry||0; (par||root).add(g); return g; },
+    /** sh: false = no shadows at all, 'r' = takes shadows but throws none (a room's ceiling and walls, so the key light gets in) */
+    add(mesh,par,sh){ mesh.castShadow=sh!==false&&sh!=='r'; mesh.receiveShadow=sh!==false; (par||root).add(mesh); return mesh; },
+    /** a box standing on y (like the stages' box()): centre x,z, bottom y */
+    box(x,y,z,w,h,d,mat,par,ry,sh){ const b=new T.Mesh(S3G.box,mat); b.scale.set(w,h,d); b.position.set(x,y+h/2,z); if(ry) b.rotation.y=ry; return K.add(b,par,sh); },
+    /** a cylinder standing on y. o: rt (top radius), seg, rx/rz (lean), open */
+    cyl(x,y,z,r,h,mat,par,o){ o=o||{}; const rt=o.rt!==undefined?o.rt:r, seg=o.seg||16, id=seg+'|'+(rt/r).toFixed(3)+(o.open?'o':'');
+      let g=S3G.cyl[id]; if(!g) g=S3G.cyl[id]=new T.CylinderGeometry(rt/r,1,1,seg,1,!!o.open);
+      const c=new T.Mesh(g,mat); c.scale.set(r,h,r); c.position.set(x,y+h/2,z); if(o.rx) c.rotation.x=o.rx; if(o.rz) c.rotation.z=o.rz; return K.add(c,par,o.sh); },
+    sph(x,y,z,r,mat,par,o){ o=o||{}; const s=new T.Mesh(S3G.sph,mat); s.scale.set(r*(o.sx||1),r*(o.sy||1),r*(o.sz||1)); s.position.set(x,y,z); return K.add(s,par,o.sh); },
+    /** a flat panel, centre (x,y,z), facing +z turned by ry (rx tips it back; rx=-PI/2 lays it face up) */
+    pl(x,y,z,w,h,mat,par,ry,rx){ const p=new T.Mesh(S3G.pl,mat); p.scale.set(w,h,1); p.position.set(x,y,z); p.rotation.order='YXZ'; p.rotation.y=ry||0; p.rotation.x=rx||0; p.castShadow=false; p.receiveShadow=false; (par||root).add(p); return p; },
+    /** any geometry of its own (a lathe, a tube, an extrusion): disposed with the scene */
+    geo(g,mat,par,x,y,z){ keep(g); const m=new T.Mesh(g,mat); m.position.set(x||0,y||0,z||0); return K.add(m,par); },
+    lathe(pts,seg,mat,par,x,y,z){ return K.geo(new T.LatheGeometry(pts.map(p=>new T.Vector2(p[0],p[1])),seg||24),mat,par,x,y,z); },
+    /** a canvas texture: draw(g,w,h) */
+    tex(w,h,draw){ const c=document.createElement('canvas'); c.width=w; c.height=h; const g=c.getContext('2d'), I=window.I18N; if(I) I._sus++; try{ draw(g,w,h); } finally { if(I) I._sus--; }   // what is written in a scene stays in its world's language (as the stage's own signs do)
+      const t=new T.CanvasTexture(c); t.encoding=T.sRGBEncoding; t.anisotropy=4; return keep(t); },
+    /** text that always fits its box: shrunk until it is no wider than maxW */
+    txt(g,s,x,y,px,col,maxW,font,wt,al){ font=font||'"Hiragino Kaku Gothic ProN","Yu Gothic","Noto Sans JP","Noto Sans CJK JP",Meiryo,sans-serif'; g.textAlign=al||'center'; g.textBaseline='middle';
+      let p=px; for(let i=0;i<24;i++){ g.font=(wt||'700')+' '+p+'px '+font; if(!maxW || g.measureText(s).width<=maxW) break; p*=0.93; }
+      g.fillStyle=col; g.fillText(s,x,y); return p; },
+    /** a soft pool of light (no light source is added): a sprite that only adds */
+    glow(x,y,z,size,col,op,par){ if(!S3G.glow){ const c=document.createElement('canvas'); c.width=c.height=64; const g=c.getContext('2d'), r=g.createRadialGradient(32,32,0,32,32,32);
+        r.addColorStop(0,'rgba(255,255,255,1)'); r.addColorStop(0.25,'rgba(255,255,255,.55)'); r.addColorStop(0.6,'rgba(255,255,255,.14)'); r.addColorStop(1,'rgba(255,255,255,0)'); g.fillStyle=r; g.fillRect(0,0,64,64); S3G.glow=new T.CanvasTexture(c); }
+      const m=keep(new T.SpriteMaterial({map:S3G.glow,color:col,transparent:true,opacity:op===undefined?0.6:op,blending:T.AdditiveBlending,depthWrite:false,fog:false}));
+      const s=new T.Sprite(m); s.scale.set(size,size,1); s.position.set(x,y,z); (par||root).add(s); return s; },
+    /** what a ray from (x,y,z) along (dx,dy,dz) meets on the stage: its distance, or far if nothing within it (so a thing can be stood on the real floor, hung from the real ceiling) */
+    ray(x,y,z,dx,dy,dz,far){ far=far||30; try{ const rc=K._rc||(K._rc=new T.Raycaster()); rc.set(new T.Vector3(x,y,z),new T.Vector3(dx,dy,dz).normalize()); rc.far=far; rc.camera=camera;
+        const h=rc.intersectObject(world,true); for(let i=0;i<h.length;i++){ let o=h[i].object, v=true; while(o){ if(!o.visible){ v=false; break; } o=o.parent; } if(v && h[i].object.isMesh) return h[i].distance; } }catch(e){} return far; },
+    /** the height of the floor under (x,z), looking down from y */
+    floor(x,y,z){ const d=K.ray(x,y,z,0,-1,0,40); return d>=40?y:y-d; },
+    /** the soft dark patch under a thing that stands or lies on a surface (what makes it sit there) */
+    shade(x,y,z,w,d,op,par){ K.glow(0,0,0,0.001,0,0); const m=keep(new T.MeshBasicMaterial({map:S3G.glow,color:0x000000,transparent:true,opacity:op===undefined?0.5:op,depthWrite:false}));
+      m.polygonOffset=true; m.polygonOffsetFactor=-1; const p=new T.Mesh(S3G.pl,m); p.scale.set(w,d,1); p.position.set(x,y+0.004,z); p.rotation.x=-Math.PI/2; p.renderOrder=1; (par||root).add(p); return p; },
+    /** a light pool lying on a floor or a wall */
+    pool(x,y,z,w,d,col,op,par,rx){ K.glow(0,0,0,0.001,col,0); const m=keep(new T.MeshBasicMaterial({map:S3G.glow,color:col,transparent:true,opacity:op===undefined?0.35:op,blending:T.AdditiveBlending,depthWrite:false,fog:false}));
+      const p=new T.Mesh(S3G.pl,m); p.scale.set(w,d,1); p.position.set(x,y,z); p.rotation.x=rx===undefined?-Math.PI/2:rx; (par||root).add(p); return p; }
+  };
+  return K;
+}
+/* ---------- things more than one scene uses ---------- */
+STORY3D.JP='"Hiragino Kaku Gothic ProN","Yu Gothic","Noto Sans JP","Noto Sans CJK JP",Meiryo,sans-serif';
+STORY3D.MIN='"Hiragino Mincho ProN","Yu Mincho","Noto Serif JP","Noto Serif CJK JP","MS PMincho",serif';
+STORY3D.L={
+  /** one of the squad (or a copy) as the match draws them, to stand, sit or lie in a scene; freed with the scene */
+  soldier(K,id,copy,x,y,z,ry,par){ const m=storySoldier(id,!!copy,'ar'); m.gun.visible=false; m.root.position.set(x,y,z); m.root.rotation.set(0,ry||0,0);
+    m.root.traverse(o=>{ if(o.isMesh){ o.castShadow=true; o.receiveShadow=true; } }); (par||K.root).add(m.root); STORY3D.res.push({dispose(){ freeSoldier(m); }}); return m; },
+  /** face down on the ground, the way they fell */
+  lie(m,x,y,z,ry){ m.root.position.set(x,y+0.19,z); m.root.rotation.set(Math.PI/2,ry||0,0); m.head.rotation.set(0.2,0.5,0); m.legL.rotation.x=0.12; m.legR.rotation.x=-0.2; m.kneeR.rotation.x=0.5; m.arms.rotation.x=-0.5; m.armL.rotation.z=0.5; },
+  /** sitting on the floor, knees drawn up, arms round them, head down */
+  sit(m,x,y,z,ry){ const a=0.42, p=0.95; m.root.position.set(x,y-0.62,z); m.root.rotation.set(0,ry||0,0);
+    m.legL.rotation.x=m.legR.rotation.x=-2.02; m.kneeL.rotation.x=m.kneeR.rotation.x=2.2;
+    m.torso.rotation.x=a; m.torso.position.set(0,p*(1-Math.cos(a)),-p*Math.sin(a)); m.arms.rotation.x=-0.62; m.head.rotation.x=0.5; },
+  /** standing easy for a photograph: hands together in front, weight on one leg */
+  pose(m,k){ m.arms.rotation.x=0.22; m.head.rotation.y=(k||0)*0.12; m.legL.rotation.x=0.02; m.root.rotation.z=(k||0)*0.012; },
+  /** the small plate the copies leave: a blue glass sliver with lit writing, lying on the ground (its lines can be changed) */
+  shard(K,x,y,z,ry,lines,s){ s=s||1; const JP=STORY3D.JP;
+    const t=K.tex(512,256,(c,w,h)=>{ const g=c.createLinearGradient(0,0,w,h); g.addColorStop(0,'#0e3a66'); g.addColorStop(0.5,'#1a66a8'); g.addColorStop(1,'#0c2f58'); c.fillStyle=g; c.fillRect(0,0,w,h);
+      c.strokeStyle='rgba(160,220,255,.5)'; c.lineWidth=3; c.strokeRect(8,8,w-16,h-16); c.strokeStyle='rgba(160,220,255,.14)'; c.lineWidth=1; for(let yy=30;yy<h;yy+=14){ c.beginPath(); c.moveTo(16,yy); c.lineTo(w-16,yy); c.stroke(); }
+      c.shadowColor='#bfe8ff'; c.shadowBlur=10; (lines||[]).forEach((s2,i)=>{ K.txt(c,s2,w/2,70+i*(h-110)/Math.max(1,(lines.length-1)||1)*(lines.length>1?1:0)+(lines.length>1?0:h/2-70),lines.length>2?36:44,'#e8f8ff',w-60,JP,'700'); }); c.shadowBlur=0; });
+    const g=K.grp(x,y,z,ry||0), m=K.m(0x1a5fa0,{map:t,emi:0xffffff,emap:t,ei:0.95,rough:0.25,metal:0.3});
+    K.box(0,0,0,0.26*s,0.012*s,0.13*s,K.m(0x0c2d50,{rough:0.3,metal:0.4,emi:0x1a66c8,ei:0.5}),g);
+    K.pl(0,0.0125*s,0,0.25*s,0.125*s,m,g,0,-Math.PI/2);
+    K.shade(0,-0.008*s,0,0.40*s,0.26*s,0.75,g);                           // it lies on the ground: a tight dark patch under it
+    const cm=K.m(0x1a5fa0,{rough:0.25,metal:0.3,emi:0x2a7ad8,ei:0.7});      // and the chips that broke off its corner
+    [[0.165,0.03,0.5,0.034],[0.185,-0.035,1.2,0.022],[-0.16,0.085,2.1,0.026],[0.07,0.095,0.3,0.016]].forEach(q=>K.box(q[0]*s,-0.002*s,q[1]*s,q[3]*s,0.008*s,q[3]*0.6*s,cm,g,q[2]));
+    K.pool(0,0.004,0,1.5*s,1.2*s,0x3aa0ff,0.42,g);
+    return g; },
+  /** a paper lantern (chochin): ribs, black caps, a hook, a tassel; lit from inside. Its origin is the hook it hangs from */
+  chochin(K,par,r,h,col,glyph){ const T=K.T, g=new T.Group(); (par||K.root).add(g);
+    const tx=K.tex(256,256,(c,w,hh)=>{ const gr=c.createLinearGradient(0,0,0,hh); gr.addColorStop(0,'#ffb070'); gr.addColorStop(0.5,'#ffd9a0'); gr.addColorStop(1,'#f08a48'); c.fillStyle=gr; c.fillRect(0,0,w,hh);
+      c.fillStyle=col||'rgba(200,40,20,.55)'; c.fillRect(0,0,w,hh); c.globalCompositeOperation='lighter'; const rg=c.createRadialGradient(w/2,hh*0.55,4,w/2,hh*0.55,w*0.55); rg.addColorStop(0,'rgba(255,230,170,.75)'); rg.addColorStop(1,'rgba(255,160,80,0)'); c.fillStyle=rg; c.fillRect(0,0,w,hh); c.globalCompositeOperation='source-over';
+      c.strokeStyle='rgba(60,20,10,.5)'; c.lineWidth=2; for(let i=1;i<14;i++){ c.beginPath(); c.moveTo(0,i*hh/14); c.lineTo(w,i*hh/14); c.stroke(); }
+      if(glyph) glyph(c,w,hh); });
+    const pts=[]; for(let i=0;i<=12;i++){ const t=i/12, y=-h*t, rr=r*(0.42+0.58*Math.sin(Math.PI*(0.08+0.84*t))); pts.push([rr,y]); }
+    const body=K.lathe(pts,20,K.m(0xffffff,{map:tx,emi:0xffffff,emap:tx,ei:0.9,rough:0.9,side:2}),g,0,-0.1,0); body.castShadow=false;
+    const blk=K.m(0x15110f,{rough:0.6});
+    K.cyl(0,-0.1,0,r*0.46,0.05,blk,g,{seg:16}); K.cyl(0,-0.1-h-0.05,0,r*0.44,0.05,blk,g,{seg:16}); K.cyl(0,-0.05,0,0.008,0.05,blk,g,{seg:6});
+    K.cyl(0,-0.1-h-0.05-0.16,0,0.012,0.16,K.m(0x8a1c14,{rough:0.9}),g,{seg:6});
+    K.glow(0,-0.1-h/2,0,r*5.5,0xff9a4a,0.5,g);
+    return g; }
+};
+/* ---------- the last chapter (stage 14, the dreaming corridors) ---------- */
+{ const D=STORY3D.D, FX=STORY3D.FX, SEQ=STORY3D.SEQ, L=STORY3D.L, PI=Math.PI;
+  const veilTo=(v)=>{ try{ storyDlgEl().style.setProperty('--s3o',String(v)); }catch(e){} };
+  /* before the match: the flooded pastel corridor, its doors standing in a row */
+  D.p14={c:[-2.4,1.5,-24.3],l:[-34,1.15,-24.0],c2:[-5.2,1.5,-24.2],l2:[-34,1.15,-24.0],fov:50,dur:44,veil:0.14,tint:'#141022'};
+  D.pastel='p14'; FX.pastel=1;
+  /* after the match: the corridor's lights sink, little by little */
+  D.lights={st:14,c:[-5.2,1.5,-24.2],l:[-34,1.15,-24.0],c2:[-7.5,1.5,-24.15],fov:50,dur:40,veil:0.22,tint:'#0a0816',
+    tick(g,u){ veilTo(Math.min(0.66,0.22+u*0.02)); }};
+  FX.lights=1;
+
+  /* ===== where the corridor ends: water, and one paper lantern floating on it. A set of its own (the stage is put away while it shows):
+     the last metres of the corridor, three steps down into black water, a far shore with the city's lights. ===== */
+  const CITY=[[-46,3.2],[-37,5.6],[-29,2.6],[-21,6.8],[-13,3.6],[-5,8.4],[4,4.2],[12,6.2],[20,3.0],[29,7.4],[38,4.4],[47,2.8]];
+  function shore(K){
+    const T=K.T, g=K.grp(0,0,0,0), WY=-0.42;
+    const tile=K.tex(256,256,(c,w,h)=>{ c.fillStyle='#8f9fb0'; c.fillRect(0,0,w,h); c.strokeStyle='rgba(30,36,60,.55)'; c.lineWidth=3; for(let i=0;i<=4;i++){ c.beginPath(); c.moveTo(i*64,0); c.lineTo(i*64,h); c.stroke(); c.beginPath(); c.moveTo(0,i*64); c.lineTo(w,i*64); c.stroke(); } });
+    tile.wrapS=tile.wrapT=T.RepeatWrapping;
+    const wallT=tile.clone(); wallT.needsUpdate=true; wallT.repeat.set(5,2); STORY3D.res.push(wallT); const flT=tile.clone(); flT.needsUpdate=true; flT.repeat.set(2,5); STORY3D.res.push(flT);
+    const wall=K.m(0x8fa3a8,{map:wallT,rough:0.55}), floor=K.m(0x9a8fb0,{map:flT,rough:0.35}), trim=K.m(0xd9cfe0,{rough:0.6}), dark=K.m(0x10121c,{rough:0.8});
+    // the corridor's end: floor, two walls, a ceiling with one dead tube; its mouth open on the water
+    K.box(0,-0.3,5.5,3.9,0.3,11,floor,g,0,'r'); for(const s of [-1,1]){ K.box(s*2.05,-0.3,5.5,0.2,3.7,11,wall,g,0,'r'); K.box(s*1.93,0,5.5,0.05,0.14,11,trim,g,0,false); }
+    K.box(0,3.3,5.5,4.3,0.2,11,K.m(0x6f7f8c,{rough:0.9}),g,0,'r'); K.box(0,3.22,4.2,1.5,0.07,0.34,K.m(0x5a6470,{rough:0.6}),g,0,false); K.box(0,3.19,4.2,1.36,0.03,0.24,K.m(0x39404a,{rough:0.4}),g,0,false);
+    for(const s of [-1,1]){ K.box(s*1.82,0,0.06,0.3,3.3,0.16,trim,g,0,false); } K.box(0,3.06,0.06,3.9,0.24,0.16,trim,g,0,false);                     // the frame of the mouth
+    for(let i=0;i<3;i++) K.box(0,-0.3-(i+1)*0.14,-0.2-i*0.4,3.9,0.14,0.42,floor,g,0,'r');                                                              // three steps down into the water
+    // a door on each wall, as in the corridor (shut)
+    for(const [s,z] of [[-1,6.2],[1,3.4]]){ K.box(s*1.94,0,z,0.04,2.15,1.0,K.m(s<0?0xd8b8c8:0xb8d0c0,{rough:0.6}),g,0,false); K.box(s*1.93,2.15,z,0.06,0.08,1.16,trim,g,0,false); for(const dz of [-0.54,0.54]) K.box(s*1.93,0,z+dz,0.06,2.2,0.08,trim,g,0,false);
+      K.sph(s*1.9,1.02,z+0.36,0.035,K.m(0xc8b070,{rough:0.3,metal:0.8}),g,{sh:false}); }
+    // the water: black, with the long soft lines of a swell that move
+    const wt=K.tex(256,256,(c,w,h)=>{ c.fillStyle='#03060d'; c.fillRect(0,0,w,h); for(let i=0;i<26;i++){ const y=(i*37)%h, a=0.05+((i*13)%7)*0.012; const gr=c.createLinearGradient(0,0,w,0); gr.addColorStop(0,'rgba(120,150,200,0)'); gr.addColorStop(0.5,'rgba(120,150,200,'+a+')'); gr.addColorStop(1,'rgba(120,150,200,0)'); c.fillStyle=gr; c.fillRect(((i*71)%w)-w/2,y,w,1.5); } });
+    wt.wrapS=wt.wrapT=T.RepeatWrapping; wt.repeat.set(10,60);
+    const wm=K.m(0x05080f,{map:wt,rough:0.25,metal:0.2}); const water=K.pl(0,WY,-150,400,340,wm,g,0,-PI/2); water.receiveShadow=false;
+    K.pl(0,WY+0.004,2,3.9,7,wm,g,0,-PI/2);
+    // the far shore: the town as a dark edge against a sky a shade lighter, its lights, and each light's road on the water
+    const sky=K.tex(16,256,(c,w,h)=>{ const gr=c.createLinearGradient(0,0,0,h); gr.addColorStop(0,'#02030a'); gr.addColorStop(0.62,'#060a18'); gr.addColorStop(0.86,'#0f1730'); gr.addColorStop(1,'#16203c'); c.fillStyle=gr; c.fillRect(0,0,w,h); });
+    const sk=K.mb(0xffffff,{map:sky,fog:false}); K.pl(0,58,-232,700,150,sk,g,0,0);
+    const bl=K.mb(0x04060c,{fog:false}); let sd=7;
+    for(let i=0;i<46;i++){ sd=(sd*1103515245+12345)&0x7fffffff; const x=-150+i*6.6+(sd%30)/10, h=3+(sd>>4)%11, w=4+(sd>>9)%5; K.box(x,WY,-212-(i%3)*3,w,h,3,bl,g,0,false); }
+    K.box(0,WY-0.2,-208,340,0.9,6,bl,g,0,false);
+    const lights=[]; const lm=()=>{ const m=K.mb(0xffd9a0,{fog:false}); m.toneMapped=false; return m; };
+    const road=K.tex(32,256,(c,w,h)=>{ const gr=c.createLinearGradient(0,0,0,h); gr.addColorStop(0,'rgba(255,200,130,.9)'); gr.addColorStop(0.3,'rgba(255,180,100,.35)'); gr.addColorStop(1,'rgba(255,170,90,0)'); c.fillStyle=gr; c.fillRect(0,0,w,h);
+      c.globalCompositeOperation='destination-in'; const g2=c.createLinearGradient(0,0,w,0); g2.addColorStop(0,'rgba(0,0,0,0)'); g2.addColorStop(0.5,'rgba(0,0,0,1)'); g2.addColorStop(1,'rgba(0,0,0,0)'); c.fillStyle=g2; c.fillRect(0,0,w,h); });
+    CITY.forEach(([x,y],i)=>{ const m=lm(), s=K.sph(x*1.35,WY+y,-206,0.38,m,g,{sh:false}), gl=K.glow(x*1.35,WY+y,-205,7,0xffb060,0.7,g);
+      const rm=K.mb(0xffffff,{map:road,add:1,fog:false}); rm.opacity=0.5; const r=K.pl(x*1.35,WY+0.02,-206+34,1.5,68,rm,g,0,-PI/2); r.rotation.z=PI; lights.push({m,gl,rm,r,s}); });
+    // the lantern (a toro set afloat): a board, four slim posts, a paper shade with a flame inside; its light on the water, its road toward us
+    const lan=K.grp(0,WY,-4.6,0.5,g), wood=K.m(0x5a3d24,{rough:0.8});
+    K.box(0,0.0,0,0.36,0.035,0.36,wood,lan); for(const sx of [-1,1]) for(const sz of [-1,1]) K.box(sx*0.125,0.035,sz*0.125,0.016,0.31,0.016,wood,lan,0,false);
+    for(const s of [-1,1]){ K.box(0,0.33,s*0.125,0.27,0.014,0.016,wood,lan,0,false); K.box(s*0.125,0.33,0,0.016,0.014,0.27,wood,lan,0,false); }
+    const paper=K.tex(128,128,(c,w,h)=>{ const gr=c.createRadialGradient(w/2,h*0.62,4,w/2,h*0.6,w*0.7); gr.addColorStop(0,'#fff6d8'); gr.addColorStop(0.45,'#ffd28a'); gr.addColorStop(1,'#e88a3a'); c.fillStyle=gr; c.fillRect(0,0,w,h);
+      c.strokeStyle='rgba(120,60,20,.22)'; c.lineWidth=1; for(let i=0;i<9;i++){ c.beginPath(); c.moveTo(0,(i*29)%h); c.lineTo(w,(i*29+11)%h); c.stroke(); } });
+    const pm=K.mb(0xffffff,{map:paper,side:2,fog:false}); pm.toneMapped=false;
+    for(let i=0;i<4;i++){ const a=i*PI/2; K.pl(Math.sin(a)*0.118,0.185,Math.cos(a)*0.118,0.236,0.28,pm,lan,a,0); }
+    const fl=K.mb(0xfff2c8,{fog:false}); fl.toneMapped=false; K.sph(0,0.14,0,0.03,fl,lan,{sy:1.7,sh:false});
+    const lg=K.glow(0,0.2,0,2.6,0xffa850,0.85,lan), lp=K.pool(0,0.012,0,3.4,3.4,0xff9a40,0.5,lan), lr=K.pl(0,0.014,1.9,0.5,3.6,K.mb(0xffffff,{map:road,add:1,fog:false}),lan,0,-PI/2);
+    // the ring a far bell leaves on the water
+    const rings=[]; for(let i=0;i<3;i++){ const rg=new T.Mesh(new T.RingGeometry(0.97,1,64),K.mb(0xffd8a8,{op:0,add:1,fog:false,side:2})); STORY3D.res.push(rg.geometry); rg.rotation.x=-PI/2; rg.position.set(0,WY+0.03,-120); g.add(rg); rings.push(rg); }
+    g.userData={lan,lg,lp,lr,lights,rings,wt,WY};
+  }
+  const shoreEnv={sky:0x02030a,fog:[0x04060e,60,420],sun:[0x8090c0,0.0],hemi:[0x9aa8d8,0x141a2c,0.34]};
+  D.water={st:14,c:[0,0.72,5.6],l:[0,0.36,-30],c2:[0,0.72,4.9],l2:[0,0.36,-30],fov:31,dur:30,veil:0.0,tint:'#02030a',env:shoreEnv,solo:1,props(K){ shore(K); },
+    tick(g,u,dt,X){ const q=g.children[0].userData, t=X.t; if(!q.lan) return;
+      q.wt.offset.y=t*0.012; q.wt.offset.x=Math.sin(t*0.1)*0.02;
+      let z=-4.6, k=0;
+      if(X.seq==='cross' && !X.crossT) X.crossT=X.seqT||0.001;
+      if(X.crossT){ k=clamp((t-X.crossT)/6.6,0,1); k=k*k*(3-2*k); z=-4.6-k*118; }
+      q.lan.position.set(Math.sin(t*0.23)*0.05*(1-k),q.WY+Math.sin(t*1.1)*0.012,z); q.lan.rotation.set(Math.sin(t*0.9)*0.02,0.5+t*0.03,Math.cos(t*0.7)*0.02);
+      const far=1+k*13; q.lg.scale.setScalar(2.6*(1+k*1.3)); q.lr.scale.set(0.5*far*0.5,3.6*far,1); q.lr.position.z=1.9*far;
+      if(X.seq==='bell'){ const b=t-X.seqT; q.rings.forEach((r,i)=>{ const a=clamp((b-i*0.55)/4.2,0,1), s=4+a*150; r.scale.set(s,s,1); r.material.opacity=a<=0?0:0.5*(1-a)*(a<0.08?a/0.08:1); }); }
+      if(X.seq==='out'){ const b=t-X.seqT; q.lights.forEach((o,i)=>{ const j=(i*5)%q.lights.length, a=clamp(1-(b-0.5-j*0.4)/0.5,0,1); o.m.color.setRGB(1*a,0.85*a,0.63*a); o.gl.material.opacity=0.7*a; o.rm.opacity=0.5*a; o.s.visible=a>0.02; }); } }};
+  FX.water=1;
+  SEQ.cross={shot:'water',ms:7000,min:3200};
+  SEQ.bell={shot:'water',ms:5200,min:2400,run(){ storyBell(); }};
+  SEQ.out={shot:'water',ms:6200,min:2800};
+  /* waking: the ward's ceiling through opening eyes (the lids are the dialogue's own), then the call lamp at the bedside */
+  SEQ.wake={shot:'wake',ms:6600,min:3200,run(X,S,D,fx){ D.classList.add('wk'); fx.className='fx'; fx.innerHTML='';
+      const e=document.createElement('div'); e.className='stwake'; e.innerHTML='<div class="lid t"></div><div class="lid b"></div>'; fx.appendChild(e); void e.offsetWidth; e.classList.add('on');
+      [1400,2600,3800,5000].forEach(ms=>setTimeout(()=>{ if(STORY.dlg===S) try{ Audio3D.ui(988); }catch(e2){} },ms)); }};
+  SEQ.lamp={shot:'lamp',ms:3600,min:2200};
+}
+/* ---------- the shots, stage by stage ---------- */
+{ const D=STORY3D.D, FX=STORY3D.FX, L=STORY3D.L, PI=Math.PI, JP=STORY3D.JP, MIN=STORY3D.MIN;
+  /* ===== chapter 6: the subway terminus (stage 15). Platform floor 0.95; the west platform's benches stand at x -10.6, z -15 / -9 / -3 ===== */
+  const PF=0.95;
+  /** the three benches get their seats (the stage's bench is a steel block with a back rail): a plate over the block, three moulded shells on brackets */
+  function subBench(K){
+    const T=K.T, seat=K.m(0x2c7a74,{rough:0.42}), dark=K.m(0x1d2224,{rough:0.55,metal:0.5}), steel=K.m(0x8a9094,{rough:0.35,metal:0.8});
+    // the shell's side profile (depth x, height y): a lip rolled down at the front, the pan, a round heel, the back leaning 12 degrees
+    const C=[[0.235,-0.035],[0.225,-0.008],[0.19,0.0],[0.0,-0.012],[-0.14,-0.004],[-0.2,0.03],[-0.235,0.09],[-0.262,0.22],[-0.29,0.4],[-0.296,0.44]], th=0.022, A=[], B=[];
+    for(let i=0;i<C.length;i++){ const a=C[Math.max(0,i-1)], b=C[Math.min(C.length-1,i+1)], dx=b[0]-a[0], dy=b[1]-a[1], l=Math.hypot(dx,dy)||1, nx=-dy/l, ny=dx/l; A.push([C[i][0]+nx*th/2,C[i][1]+ny*th/2]); B.push([C[i][0]-nx*th/2,C[i][1]-ny*th/2]); }
+    const sh=new T.Shape(); A.forEach((p,i)=>i?sh.lineTo(p[0],p[1]):sh.moveTo(p[0],p[1])); B.reverse().forEach(p=>sh.lineTo(p[0],p[1]));
+    const g=new T.ExtrudeGeometry(sh,{depth:0.5,bevelEnabled:true,bevelThickness:0.018,bevelSize:0.012,bevelSegments:3,curveSegments:4}); g.translate(0,0,-0.25); STORY3D.res.push(g);
+    for(const z of [-15,-9,-3]){
+      K.box(-10.6,PF+0.45,z,0.54,0.025,1.94,dark);                                                                   // the plate over the block
+      K.box(-10.6,PF+0.475,z,0.06,0.05,1.8,steel);                                                                   // the beam the shells are bolted to
+      for(let i=-1;i<=1;i++){ const m=new T.Mesh(g,seat); m.position.set(-10.52,PF+0.56,z+i*0.6); m.castShadow=true; m.receiveShadow=true; K.root.add(m);
+        K.box(-10.56,PF+0.5,z+i*0.6,0.3,0.045,0.07,steel); } }
+  }
+  /** the departure board under the footbridge: a steel case on two hangers bolted to the bridge's underside; of its two rows of amber letters only these are left lit */
+  function subBoard(K){
+    const g=K.grp(-7.3,0,6.3,0), steel=K.m(0x2a2f33,{rough:0.5,metal:0.6}), dark=K.m(0x0c0d0e,{rough:0.4});
+    const led=K.tex(768,384,(c,w,h)=>{ c.fillStyle='#060606'; c.fillRect(0,0,w,h);
+      c.fillStyle='rgba(255,150,40,.075)'; for(let y=3;y<h;y+=6) for(let x=3;x<w;x+=6) c.fillRect(x,y,3,3);            // the unlit dots
+      c.fillStyle='#17191b'; c.fillRect(0,h/2-4,w,8);
+      c.shadowColor='#ff8a1e'; c.shadowBlur=16;
+      K.txt(c,'宵ヶ丘行き',w/2,h*0.26,118,'#ffab45',w-70,JP,'700'); K.txt(c,'発車済み',w/2,h*0.75,118,'#ffab45',w-150,JP,'700'); c.shadowBlur=0; });
+    const face=K.m(0x111111,{map:led,emi:0xffffff,emap:led,ei:1.25,rough:0.35});
+    K.box(0,3.84,0,2.16,1.04,0.26,steel,g); K.pl(0,4.36,0.133,1.98,0.9,face,g,0); K.box(0,3.83,0,2.2,0.035,0.3,dark,g); K.box(0,4.87,0,2.2,0.035,0.3,dark,g);
+    for(const x of [-0.75,0.75]){ K.box(x,4.9,0,0.07,0.14,0.07,steel,g); K.box(x,5.02,0,0.3,0.03,0.22,steel,g); }             // hangers and their plates on the bridge
+    K.box(0,3.72,0,0.7,0.11,0.2,dark,g);                                                                               // the clock box under it, dark
+    K.pool(-7.3,PF+0.02,7.9,3.4,2.8,0xff9a3a,0.2); K.glow(0,4.36,0.5,3.2,0xff8a2a,0.16,g);
+  }
+  D.p15={c:[-7.3,2.0,15.0],l:[-7.3,1.92,-12],c2:[-7.3,2.0,14.2],l2:[-7.3,1.92,-12],key:[-7.3,4.36,6.4],kw:0.1,kside:1,fov:46,dur:40,veil:0.2,tint:'#02050a',env:{exp:0.6},props(K){ subBench(K); subBoard(K); }};
+  D.subway='p15'; FX.subway=1;
+  /* after the match: the bench, third from the end, and the ticket left on its seat */
+  D.ticket={st:15,c:[-10.35,PF+0.82,-2.6],l:[-10.5,PF+0.58,-3.0],c2:[-10.36,PF+0.8,-2.63],l2:[-10.5,PF+0.58,-3.0],fov:28,dur:24,veil:0.1,tint:'#02050a',env:{exp:0.8},props(K){
+      subBench(K);
+      const t=K.tex(512,268,(c,w,h)=>{ const gr=c.createLinearGradient(0,0,w,h); gr.addColorStop(0,'#f3dcc0'); gr.addColorStop(1,'#e9cba8'); c.fillStyle=gr; c.fillRect(0,0,w,h);
+        c.strokeStyle='rgba(200,120,90,.28)'; c.lineWidth=1; for(let x=-h;x<w;x+=9){ c.beginPath(); c.moveTo(x,0); c.lineTo(x+h,h); c.stroke(); }     // the ticket paper's tint lines
+        K.txt(c,'星見線',70,34,24,'#3a2a22',110,JP,'700'); K.txt(c,'普通乗車券',w-120,34,22,'#3a2a22',200,JP,'700');
+        K.txt(c,'学校前',118,116,56,'#15110f',190,JP,'900'); K.txt(c,'宵ヶ丘',w-118,116,56,'#15110f',190,JP,'900');
+        c.fillStyle='#15110f'; c.beginPath(); c.moveTo(222,116); c.lineTo(274,116); c.lineTo(274,102); c.lineTo(296,118); c.lineTo(274,134); c.lineTo(274,122); c.lineTo(222,122); c.fill();
+        K.txt(c,'発売当日限り有効　下車前途無効',w/2,182,20,'#3a2a22',w-60,JP,'500'); K.txt(c,'210円',84,230,30,'#15110f',120,JP,'700'); K.txt(c,'17:00　学校前駅発行　№0032',w-190,232,19,'#3a2a22',330,JP,'500');
+        c.fillStyle='rgba(120,90,60,.10)'; for(let i=0;i<60;i++) c.fillRect((i*97)%w,(i*53)%h,2+(i%3),1); });
+      const g=K.grp(-10.5,PF+0.5805,-3.0,0.3);                                                                            // on the pan of the middle seat
+      K.pl(0.006,0.0006,0.006,0.14,0.075,K.mb(0x000000,{op:0.32}),g,0,-PI/2);                                       // its shadow on the seat
+      K.pl(0,0.0016,0,0.13,0.068,K.m(0xffffff,{map:t,rough:0.9,side:2}),g,0,-PI/2);
+    }};
+  FX.ticket=1;
+}
+/* ---------- larger things a scene hangs, lays or stands on the stage ---------- */
+Object.assign(STORY3D.L,{
+  /** a temple bell (bonsho) hung from a beam: origin = the point it hangs from. R mouth radius, H body height. Returns {g, body} */
+  bonsho(K,par,R,H,o){ o=o||{}; const T=K.T, g=new T.Group(); (par||K.root).add(g);
+    const br=K.m(o.col||0x3d4a3c,{rough:0.55,metal:0.75}), dk=K.m(0x232a22,{rough:0.6,metal:0.7});
+    const P=[[0.02,0],[R*0.36,-H*0.012],[R*0.6,-H*0.06],[R*0.74,-H*0.14],[R*0.8,-H*0.22],[R*0.83,-H*0.5],[R*0.88,-H*0.78],[R*0.96,-H*0.93],[R,-H*0.985],[R*0.99,-H],[R*0.86,-H],[R*0.84,-H*0.93],[R*0.76,-H*0.5],[R*0.7,-H*0.2],[0.02,-H*0.1]];
+    const body=K.lathe(P,28,K.m(o.col||0x3d4a3c,{rough:0.55,metal:0.75,side:2}),g,0,-H*0.16,0);
+    for(const y of [0.2,0.26,0.6,0.66,0.9]){ const rr=R*(y<0.5?0.805+0.03*(y-0.22)/0.28:0.835+0.11*(y-0.5)/0.45); K.cyl(0,-H*0.16-H*y-0.012*H,0,rr+0.012*R,0.024*H,dk,g,{seg:28,open:true,sh:false}).material.side=2; }   // the raised bands
+    for(let a=0;a<4;a++){ const an=a*Math.PI/2+Math.PI/4; for(let i=0;i<3;i++) for(let j=0;j<3;j++){ const aa=an+(i-1)*0.2, yy=-H*0.16-H*(0.31+j*0.085); K.sph(Math.sin(aa)*R*0.82,yy,Math.cos(aa)*R*0.82,R*0.045,dk,g,{sh:false}); } }   // the bosses, four fields of nine
+    for(const a of [0,Math.PI]){ const d=K.cyl(Math.sin(a)*R*0.9,-H*0.16-H*0.8-R*0.11,Math.cos(a)*R*0.9,R*0.11,0.03,dk,g,{seg:14,sh:false}); d.rotation.x=Math.PI/2; d.rotation.z=a?0:0; d.position.y+=R*0.11-0.015; }                 // where the beam strikes
+    // the crown: a looped handle (two dragon heads back to back, said simply) on a domed cap
+    const loop=new T.Mesh(new T.TorusGeometry(R*0.22,R*0.06,8,16,Math.PI),br); STORY3D.res.push(loop.geometry); loop.position.set(0,-H*0.16,0); loop.castShadow=true; g.add(loop);
+    for(const s of [-1,1]) K.box(s*R*0.22,-H*0.16-0.01,0,R*0.14,R*0.12,R*0.16,br,g);
+    return {g,body}; },
+  /** a western bell on a yoke (a mine's alarm bell): origin = the middle of the beam it hangs under. R mouth radius. Returns {g, swing (the part that rocks), rope} */
+  minebell(K,par,R,o){ o=o||{}; const T=K.T, g=new T.Group(); (par||K.root).add(g); const H=R*1.5;
+    const iron=K.m(0x2a2623,{rough:0.75,metal:0.6}), bronze=K.m(o.col||0x5a4a2c,{rough:0.6,metal:0.75,side:2}), soot=K.m(0x15110e,{rough:0.95,side:2});
+    const sw=new T.Group(); sw.position.y=-0.1; g.add(sw);
+    K.box(0,-0.06,0,R*2.3,0.12,0.14,K.m(0x4a3524,{rough:0.9}),sw); for(const s of [-1,1]){ K.box(s*R*1.0,-0.09,0,0.05,0.2,0.16,iron,sw); K.cyl(s*R*1.18,-0.03,0,0.03,0.1,iron,sw,{seg:8,rz:Math.PI/2}); }   // the wooden yoke, its straps and pivots
+    const P=[[0.03,0],[R*0.3,-H*0.02],[R*0.46,-H*0.1],[R*0.52,-H*0.25],[R*0.56,-H*0.5],[R*0.68,-H*0.74],[R*0.9,-H*0.93],[R,-H],[R*0.93,-H*1.0],[R*0.8,-H*0.9],[R*0.52,-H*0.6],[R*0.44,-H*0.25],[0.03,-H*0.14]];
+    K.lathe(P,24,bronze,sw,0,-0.1,0);
+    K.lathe([[R*0.7,-H*0.76],[R*0.91,-H*0.935],[R*1.005,-H*1.002],[R*0.93,-H*1.004],[R*0.8,-H*0.9]],24,soot,sw,0,-0.099,0).scale.set(1.004,1,1.004);       // soot baked onto the lip
+    K.cyl(0,-0.1-H*1.02,0,0.018,H*0.9,iron,sw,{seg:6}); K.sph(0,-0.1-H*1.04,0,R*0.16,iron,sw);                                                            // the clapper
+    // the pull rope: from the clapper down, frayed where hands held it, its end unravelled
+    const rope=new T.Group(); rope.position.set(0,-0.1-H*1.04,0); sw.add(rope); const rp=K.m(0x8a7450,{rough:1}), L=o.rope||1.5;
+    const pts=[]; for(let i=0;i<=10;i++){ const t=i/10; pts.push(new T.Vector3(Math.sin(t*5)*0.012,-t*L,Math.cos(t*4)*0.01)); }
+    K.geo(new T.TubeGeometry(new T.CatmullRomCurve3(pts),24,0.014,6),rp,rope);
+    for(let i=0;i<14;i++){ const y=-L*(0.45+0.5*((i*37)%100)/100), a=i*2.4, s=K.box(Math.sin(a)*0.016,y,Math.cos(a)*0.016,0.004,0.05+((i*13)%5)*0.012,0.004,rp,rope,0,false); s.rotation.set(Math.cos(a)*0.7,0,Math.sin(a)*0.7); }
+    for(let i=0;i<7;i++){ const a=i*0.9, s=K.box(Math.sin(a)*0.012,-L-0.11,Math.cos(a)*0.012,0.005,0.13,0.005,rp,rope,0,false); s.rotation.set(Math.cos(a)*0.22,0,Math.sin(a)*0.22); }
+    K.cyl(0,-L-0.01,0,0.022,0.035,K.m(0x5a4630,{rough:1}),rope,{seg:8});
+    return {g,swing:sw,rope}; },
+  /** a length of railway along local +z from 0 to len: ballast bed, sleepers, two rails with their chairs. o.fade: the last metres lose sleepers */
+  track(K,par,len,o){ o=o||{}; const T=K.T, g=new T.Group(); (par||K.root).add(g);
+    const bal=K.m(o.bal||0x4a4640,{rough:1}), wood=K.m(0x3a2c20,{rough:0.95}), rail=K.m(0x5a5450,{rough:0.45,metal:0.8}), top=K.m(0x9a9690,{rough:0.3,metal:0.9}), rust=K.m(0x5a3622,{rough:0.9,metal:0.3});
+    K.box(0,0,len/2,2.6,0.1,len,bal,g);
+    for(const s of [-1,1]){ const sl=K.box(s*1.42,0,len/2,0.36,0.09,len,bal,g,0,false); sl.rotation.z=-s*0.3; }
+    const n=Math.floor(len/0.62);
+    for(let i=0;i<n;i++){ const z=0.3+i*0.62; K.box(((i*7)%3-1)*0.012,0.1,z,2.2,0.09,0.22,wood,g,((i*5)%3-1)*0.012);
+      for(const s of [-1,1]){ K.box(s*0.72,0.19,z,0.2,0.02,0.16,rust,g,0,false); } }
+    for(const s of [-1,1]){ K.box(s*0.72,0.19,len/2,0.11,0.03,len,rail,g); K.box(s*0.72,0.22,len/2,0.03,0.1,len,rail,g); K.box(s*0.72,0.32,len/2,0.07,0.035,len,o.rusty?rust:top,g); }
+    return g; },
+  /** a framed print on a wall: origin = centre of the frame's back, facing +z. tex: the picture; w,h: the picture's size. Returns the group */
+  frame(K,par,w,h,tex,o){ o=o||{}; const T=K.T, g=new T.Group(); (par||K.root).add(g);
+    const wood=K.m(o.col||0x4a2f1c,{rough:0.5,metal:0.1}), gold=K.m(0xb8974a,{rough:0.35,metal:0.8}), mat=K.m(0xe9e3d2,{rough:0.95}), b=o.b||0.055, mw=o.mat===undefined?0.05:o.mat;
+    K.box(0,-h/2-mw-b,0.012,w+2*mw+2*b,h+2*mw+2*b,0.024,K.m(0x1a1410,{rough:0.9}),g);                                          // the back board
+    K.pl(0,0,0.026,w+2*mw,h+2*mw,mat,g,0,0); K.pl(0,0,0.028,w,h,K.m(0xffffff,{map:tex,rough:0.55}),g,0,0);
+    for(const s of [-1,1]){ K.box(s*(w/2+mw+b/2),-h/2-mw-b,0.03,b,h+2*mw+2*b,0.06,wood,g); K.box(0,s*(h/2+mw+b/2)-b/2,0.03,w+2*mw+2*b,b,0.06,wood,g);
+      K.box(s*(w/2+mw+0.004),-h/2-mw,0.055,0.008,h+2*mw,0.012,gold,g,0,false); K.box(0,s*(h/2+mw+0.004)-0.004,0.055,w+2*mw,0.008,0.012,gold,g,0,false); }
+    if(o.glass!==false){ const gl=K.pl(0,0,0.05,w+2*mw,h+2*mw,K.m(0xffffff,{rough:0.05,metal:0.0,op:0.07}),g,0,0); gl.renderOrder=2; }
+    return g; },
+  /** a picture of the scene's own people, taken with the game's renderer: build(scene group) puts them in front of a backdrop; returns the texture */
+  snapshot(K,w,h,build,cam){ const T=K.T, X=STORY3D, rt=new T.WebGLRenderTarget(w,h); rt.texture.encoding=T.sRGBEncoding; X.res.push(rt);
+    const sc=new T.Scene(), c=new T.PerspectiveCamera(cam.fov||30,w/h,0.1,60); sc.background=new T.Color(cam.bg||0x8fa6b8);
+    sc.add(new T.HemisphereLight(0xffffff,0x6a6258,1.05)); const dl=new T.DirectionalLight(0xfff0d8,1.1); dl.position.set(-3,6,5); sc.add(dl);
+    const g=new T.Group(); sc.add(g); const res0=X.res.length; build(g);
+    c.position.set(cam.c[0],cam.c[1],cam.c[2]); c.lookAt(cam.l[0],cam.l[1],cam.l[2]);
+    const pt=renderer.getRenderTarget(); renderer.setRenderTarget(rt); renderer.render(sc,c); renderer.setRenderTarget(pt);
+    return rt.texture; },
+  /** small prints of a child's shoes on the ground, walking along ry (a decal: one flat quad per print) */
+  shoeprints(K,par,list,col,op,sc){ sc=sc||1; const tx=K.tex(64,128,(c,w,h)=>{ c.clearRect(0,0,w,h); c.fillStyle='#fff'; c.beginPath(); c.ellipse(w/2,h*0.33,w*0.3,h*0.27,0,0,7); c.fill(); c.beginPath(); c.ellipse(w/2,h*0.8,w*0.22,h*0.15,0,0,7); c.fill();
+      c.globalCompositeOperation='destination-out'; c.lineWidth=3; for(let y=10;y<h*0.6;y+=11){ c.beginPath(); c.moveTo(8,y); c.lineTo(w-8,y+4); c.stroke(); } });
+    const m=K.mb(col||0x1a1410,{map:tx,op:op||0.55}); m.alphaTest=0; m.polygonOffset=true; m.polygonOffsetFactor=-2;
+    for(const p of list){ const q=K.pl(p[0],p[1],p[2],0.085*sc,0.19*sc,m,par,p[3],-Math.PI/2); q.renderOrder=1; }
+  }
+});
+/* ---------- the shots of the other stages: where the camera stands in each chapter, and the things its script points at ---------- */
+{ const D=STORY3D.D, FX=STORY3D.FX, L=STORY3D.L, PI=Math.PI, JP=STORY3D.JP, MIN=STORY3D.MIN;
+  const rnd=s=>()=>{ s=(s*1103515245+12345)&0x7fffffff; return s/0x7fffffff; };
+  /** writing that runs down a column (a comma sits high and to the right) */
+  const vtext=(c,s,x,y0,px,col,font,wt)=>{ c.textAlign='center'; c.textBaseline='middle'; c.font=(wt||'700')+' '+px+'px '+font; c.fillStyle=col; let y=y0;
+    for(const ch of s){ if(ch==='、'||ch==='。'){ c.fillText(ch,x+px*0.56,y-px*0.6); y+=px*0.3; } else { c.fillText(ch,x,y); y+=px*1.1; } } };
+  /** a splash of paint: a blot, its spatter, a run or two */
+  const splat=(K,col,seed)=>K.tex(128,128,(c,w,h)=>{ const r=rnd(seed); c.clearRect(0,0,w,h); c.fillStyle=col; c.beginPath();
+    for(let i=0;i<=16;i++){ const a=i/16*2*PI, rr=24+r()*16, x=w/2+Math.cos(a)*rr, y=h*0.44+Math.sin(a)*rr; if(i) c.lineTo(x,y); else c.moveTo(x,y); } c.fill();
+    for(let i=0;i<12;i++){ const a=r()*2*PI, d=38+r()*20; c.beginPath(); c.arc(w/2+Math.cos(a)*d,h*0.44+Math.sin(a)*d,1.5+r()*4,0,7); c.fill(); }
+    for(let i=0;i<2;i++){ const x=w/2-14+r()*28, l=24+r()*30; c.fillRect(x,h*0.5,4+r()*3,l); c.beginPath(); c.arc(x+2.5,h*0.5+l,3.6,0,7); c.fill(); } });
+
+  /* ===== chapter 1: the station square (stage 0) ===== */
+  D.p0={c:[10,1.7,-44],l:[-6,6,-26],c2:[9.2,1.7,-43.1],l2:[-6,6,-26],fov:46,dur:40,veil:0.22,tint:'#05080d'};
+  D.vision='p0'; FX.vision=1;
+  /* after the match: the one who fell, on the road under the viaduct; the tag clipped to the left shoulder strap lies beside it */
+  const F0=[-63.6,0.02,-6.4];
+  function fallen0(K){
+    const m=L.soldier(K,'gen',true,0,0,0,0); L.lie(m,F0[0],F0[1],F0[2],0);
+    K.shade(F0[0],F0[1],F0[2]+0.85,1.5,2.7,0.6);
+    const ry=0.45, tx=F0[0]+0.56, tz=F0[2]+1.52, g=K.grp(tx,F0[1],tz,ry);
+    const t=K.tex(512,300,(c,w,h)=>{ const gr=c.createLinearGradient(0,0,0,h); gr.addColorStop(0,'#a9aeb2'); gr.addColorStop(0.5,'#8b9195'); gr.addColorStop(1,'#70767b'); c.fillStyle=gr; c.fillRect(0,0,w,h);
+      const r=rnd(11); for(let i=0;i<160;i++){ c.fillStyle='rgba('+(r()<0.5?'255,255,255':'20,24,28')+','+(0.03+r()*0.06)+')'; c.fillRect(r()*w,r()*h,40+r()*160,1); }                 // the brushed grain
+      c.strokeStyle='rgba(30,34,38,.7)'; c.lineWidth=5; c.strokeRect(12,12,w-24,h-24);
+      c.fillStyle='#1b1e21'; c.beginPath(); c.arc(54,h/2,19,0,7); c.fill(); c.strokeStyle='rgba(235,240,245,.5)'; c.lineWidth=3; c.beginPath(); c.arc(54,h/2,22,0,7); c.stroke();        // the eyelet
+      for(const [dx,dy,col] of [[2,2,'rgba(245,248,250,.55)'],[0,0,'#1d2023']]){ K.txt(c,'型番　T-7',w/2+34+dx,104+dy,92,col,w-170,JP,'900'); K.txt(c,'左肩に古い傷',w/2+34+dx,214+dy,56,col,w-170,JP,'700'); }
+      c.fillStyle='rgba(30,34,38,.6)'; c.fillRect(110,158,w-150,3);
+      for(let i=0;i<26;i++){ c.strokeStyle='rgba(20,22,24,'+(0.1+r()*0.2)+')'; c.lineWidth=1; const x=r()*w, y=r()*h; c.beginPath(); c.moveTo(x,y); c.lineTo(x+r()*60-30,y+r()*30-15); c.stroke(); } });   // scratches
+    K.shade(0.005,0,0.006,0.22,0.15,0.6,g);
+    K.box(0,0,0,0.124,0.004,0.074,K.m(0x7e8488,{rough:0.4,metal:0.85}),g,0,false);
+    K.pl(0,0.0046,0,0.122,0.072,K.m(0xffffff,{map:t,rough:0.42,metal:0.55}),g,0,-PI/2);
+    // the ball chain from the eyelet up to the strap on the shoulder
+    const bead=K.m(0x9aa0a4,{rough:0.35,metal:0.9}), hx=tx-0.047*Math.cos(ry), hz=tz+0.047*Math.sin(ry), sx=F0[0]+0.3, sy=F0[1]+0.31, sz=F0[2]+1.4;
+    for(let i=0;i<=22;i++){ const k=i/22, up=Math.pow(Math.max(0,(k-0.5)/0.5),1.6); K.sph(hx+(sx-hx)*k+Math.sin(k*9)*0.006,F0[1]+0.007+(sy-F0[1])*up,hz+(sz-hz)*k,0.0042,bead,null,{sh:false}); }
+  }
+  D.w0={c:[-65.9,1.4,-2.9],l:[-63.5,0.3,-5.6],c2:[-65.6,1.35,-3.1],l2:[-63.5,0.3,-5.6],fov:44,dur:36,veil:0.14,env:{exp:1.25},tint:'#05080d',props(K,X){ if(X.fxs&&X.fxs.tag) fallen0(K); }};
+  D.tag={st:0,also:['w0'],c:[-62.9,0.27,-4.6],l:[-63.045,0.02,-4.885],c2:[-62.91,0.25,-4.62],l2:[-63.045,0.02,-4.885],fov:30,dur:18,veil:0.02,tint:'#05080d',env:{exp:1.5}};
+  FX.tag=1;
+
+  /* ===== chapter 2: the old town (stage 2) ===== */
+  D.p2={c:[-4,1.8,12],l:[1,6,-14],fov:46,dur:44,veil:0.24};
+  D.w2={c:[36,1.7,0.5],l:[14,2.2,0],fov:46,dur:44,veil:0.26};
+
+  /* ===== chapter 3: the post town on the canal (stage 4) ===== */
+  D.p4={c:[33.4,1.65,-0.4],l:[6,2.6,-0.6],c2:[31.8,1.65,-0.4],l2:[6,2.6,-0.6],fov:46,dur:44,veil:0.12,tint:'#0a0804'};
+  D.summer='p4'; FX.summer=1;
+  /* the inn's front room: a post against the wall between its two doorways, cut once a summer at a child's height */
+  const PX=-16.72;
+  function innPost(K){
+    const d=K.ray(PX,1.2,-8,0,0,-1,6), zw=d<6?-8-d:-10.8, u=K.ray(PX,1.0,zw+0.1,0,1,0,6), h=u<6?1.0+u:2.85;
+    const cuts=[1.02,1.08,1.135,1.19,1.25,1.305,1.37], age=['四','五','六','七','八','九','十'];
+    const t=K.tex(128,1024,(c,w,H)=>{ c.fillStyle='#4a3626'; c.fillRect(0,0,w,H); const r=rnd(5);
+      for(let i=0;i<70;i++){ c.strokeStyle='rgba('+(r()<0.5?'20,12,6':'120,90,60')+','+(0.08+r()*0.14)+')'; c.lineWidth=1+r()*1.5; const x=r()*w; c.beginPath(); c.moveTo(x,0); c.bezierCurveTo(x+r()*10-5,H*0.3,x+r()*10-5,H*0.6,x+r()*8-4,H); c.stroke(); }   // the grain
+      c.fillStyle='rgba(20,12,6,.35)'; c.beginPath(); c.ellipse(w*0.3,H*0.16,7,16,0,0,7); c.fill();
+      cuts.forEach((y,i)=>{ const py=H*(1-y/h), x0=10+((i*7)%9), x1=w-34-((i*5)%12);
+        c.strokeStyle='#1a0f08'; c.lineWidth=3; c.beginPath(); c.moveTo(x0,py); c.lineTo(x1,py+((i%2)?1.5:-1)); c.stroke();
+        c.strokeStyle='rgba(214,180,140,.75)'; c.lineWidth=1.4; c.beginPath(); c.moveTo(x0,py+2.6); c.lineTo(x1,py+2.6+((i%2)?1.5:-1)); c.stroke();                         // the pale lip of the cut
+        K.txt(c,age[i],w-17,py,15,'rgba(18,12,8,.82)',26,MIN,'700'); }); });
+    const wood=K.m(0x4a3626,{rough:0.85});
+    K.box(PX,0,zw+0.075,0.17,h,0.15,wood); K.pl(PX,h/2,zw+0.1512,0.17,h,K.m(0xffffff,{map:t,rough:0.85}),null,0);
+    K.box(PX,0,zw+0.08,0.26,0.07,0.2,K.m(0x8a8578,{rough:0.95}));                                                     // the stone it stands on
+    K.pl(PX+0.1,h/2,zw+0.004,0.1,h,K.mb(0x000000,{op:0.22}),null,0);                                                // its shadow on the plaster
+    D.pillar.c=[PX+0.36,1.18,zw+1.08]; D.pillar.l=[PX,1.15,zw+0.07]; D.pillar.c2=[PX+0.33,1.17,zw+1.0]; D.pillar.l2=D.pillar.l;
+  }
+  D.w4={c:[-16.4,1.5,-4],l:[-16.5,1.35,-12],c2:[-16.45,1.5,-4.8],l2:[-16.5,1.35,-12],fov:46,dur:40,veil:0.24,tint:'#080604',props(K){ innPost(K); }};
+  D.pillar={st:4,also:['w4'],c:[-16.36,1.18,-9.72],l:[-16.72,1.15,-10.73],fov:32,dur:20,veil:0.08,tint:'#080604'};
+  FX.pillar=1;
+
+  /* ===== chapter 4: the night market in the rain (stage 16) ===== */
+  D.p16={c:[-33,1.9,3],l:[-10,2.4,3],c2:[-31.6,1.9,3],l2:[-10,2.4,3],fov:46,dur:44,veil:0.2,tint:'#04050b'};
+  D.market='p16'; FX.market=1;
+  /* the one lantern that swings: hung on a cord from the eave of the stall with the red awning */
+  function stallLantern(K){
+    const x=-25.6, z=4.95, d=K.ray(x,1.3,z,0,1,0,5); if(d>=5) return;
+    const top=1.3+d, g=K.grp(x,top,z,0), dark=K.m(0x15110f,{rough:0.7});
+    K.box(0,-0.03,0,0.05,0.03,0.05,dark,g,0,false);                                                                    // the hook's plate under the eave
+    const sw=K.grp(0,-0.03,0,0,g); K.cyl(0,-0.24,0,0.005,0.24,dark,sw,{seg:5,sh:false});
+    const lan=L.chochin(K,sw,0.17,0.36,'rgba(200,40,20,.5)',(c,w,h)=>{ c.strokeStyle='rgba(50,8,4,.85)'; c.lineWidth=10; c.lineCap='round';
+      for(const u of [0.25,0.75]){ const X0=w*u, Y0=h*0.4, s=24;                                                       // two letters of the market's own script
+        c.beginPath(); c.arc(X0,Y0,s,0.7,PI*1.55); c.stroke(); c.beginPath(); c.moveTo(X0-s*1.1,Y0+s*1.5); c.lineTo(X0+s*1.1,Y0+s*1.5); c.stroke();
+        c.beginPath(); c.moveTo(X0+s*0.25,Y0-s*0.3); c.lineTo(X0+s*0.25,Y0+s*1.5); c.stroke(); c.beginPath(); c.arc(X0-s*0.1,Y0+s*2.5,s*0.55,PI,PI*2.2); c.stroke(); } });
+    lan.position.y=-0.24; g.userData.sw=sw;
+    K.pool(x,top-2.0,z+0.3,2.2,1.6,0xff9a4a,0.22);
+    const ly=top-0.03-0.24-0.1-0.18;
+    D.lantern.c=[x-1.25,ly-0.75,z-1.75]; D.lantern.l=[x,ly+0.02,z]; D.lantern.c2=[x-1.15,ly-0.7,z-1.65]; D.lantern.l2=D.lantern.l;
+  }
+  const lanTick=(g,u,dt,X)=>{ const s=X.sets.w16&&X.sets.w16.children[0]; const sw=s&&s.userData.sw; if(sw){ sw.rotation.z=Math.sin(u*1.75)*0.15+Math.sin(u*0.8+1)*0.05; sw.rotation.x=Math.sin(u*1.3+2)*0.05; } };
+  D.w16={c:[-28.9,1.6,1.2],l:[-24.6,2.5,5.4],c2:[-28.4,1.6,1.5],l2:[-24.6,2.5,5.4],fov:46,dur:40,veil:0.18,tint:'#04050b',props(K){ stallLantern(K); },tick:lanTick};
+  D.lantern={st:16,also:['w16'],c:[-26.85,1.9,3.2],l:[-25.6,2.6,4.95],fov:34,dur:24,veil:0.08,tint:'#04050b',tick:lanTick};
+  FX.lantern=1;
+
+  /* ===== chapter 5: the school at dusk (stage 8) ===== */
+  D.p8={c:[-10.5,1.7,-20.5],l:[2,2.4,8],fov:46,dur:44,veil:0.2,tint:'#0a0606'};
+  D.w8={c:[-27.2,1.7,3],l:[-32.6,1.6,-1.8],fov:46,dur:44,veil:0.24,tint:'#0a0606'};
+
+  /* ===== chapter 7: the training hall in the factory (stage 7) ===== */
+  /* the plywood office: the squad's training log, a blackboard hooked on the partition; paint from the practice rounds on the boards around it */
+  function trainBoard(K){
+    const z=15.5, d=K.ray(-19.6,1.6,z,1,0,0,5), wx=d<5?-19.6+d:-17.31, g=K.grp(wx-0.004,0,z,-PI/2);
+    const wood=K.m(0x6a4a30,{rough:0.8}), steel=K.m(0x8a9094,{rough:0.4,metal:0.8});
+    const t=K.tex(1024,576,(c,w,h)=>{ c.fillStyle='#1d2a24'; c.fillRect(0,0,w,h); const r=rnd(3);
+      for(let i=0;i<46;i++){ c.fillStyle='rgba(230,236,228,'+(0.015+r()*0.03)+')'; c.save(); c.translate(r()*w,r()*h); c.rotate(r()*0.5-0.25); c.fillRect(-140,-12,280,24+r()*30); c.restore(); }   // wiped chalk
+      const ch='rgba(238,240,232,.92)', F='"Yu Mincho","Hiragino Mincho ProN","Noto Serif CJK JP","Noto Serif JP",serif';
+      K.txt(c,'第七回収班　訓練日誌',w/2,82,86,ch,w-110,JP,'700'); c.strokeStyle=ch; c.lineWidth=4; c.beginPath(); c.moveTo(70,142); c.lineTo(w-70,146); c.stroke();
+      [['一日目','命中　 9／40'],['二日目','命中　17／40'],['三日目','命中　26／40'],['四日目','命中　31／40']].forEach((q,i)=>{ const y=206+i*74; K.txt(c,q[0],96,y,46,ch,200,F,'600','left'); K.txt(c,q[1],330,y,46,ch,330,F,'600','left'); });
+      c.lineWidth=5; c.lineCap='round'; for(let k=0;k<3;k++){ const x0=742+k*84, y0=196; c.strokeStyle=ch;                    // the count kept in fives
+        for(const [a,b,e,f] of [[0,0,56,0],[28,0,28,58],[6,28,52,28],[10,28,10,58],[0,58,58,58]].slice(0,k<2?5:3)){ c.beginPath(); c.moveTo(x0+a,y0+b); c.lineTo(x0+e,y0+f+((a*7+b)%3)); c.stroke(); } }
+      K.txt(c,'次回　連携射撃',826,356,40,'rgba(255,226,140,.9)',300,F,'600'); c.strokeStyle='rgba(255,226,140,.8)'; c.lineWidth=3; c.strokeRect(668,318,318,76);
+      K.txt(c,'記録　岩切',860,470,36,ch,260,F,'600');
+      c.globalCompositeOperation='destination-out'; for(let i=0;i<900;i++){ c.fillStyle='rgba(0,0,0,'+(0.25+r()*0.5)+')'; c.fillRect(r()*w,r()*h,1+r()*2,1+r()*2); } c.globalCompositeOperation='source-over'; });   // the chalk's grain
+    K.pl(0.05,1.5,0.003,1.84,1.1,K.mb(0x000000,{op:0.25}),g,0);                                                      // its shadow on the plywood
+    K.box(0,1.06,0.025,1.76,1.04,0.03,wood,g,0,false); K.pl(0,1.59,0.042,1.62,0.9,K.m(0xffffff,{map:t,rough:0.95}),g,0);
+    for(const s of [-1,1]){ K.box(s*0.84,1.08,0.05,0.07,1.02,0.035,wood,g,0,false); K.box(s*0.6,2.09,0.03,0.03,0.09,0.012,steel,g,0,false); K.box(s*0.6,2.16,0.012,0.05,0.03,0.05,steel,g,0,false); }
+    K.box(0,2.04,0.05,1.75,0.07,0.035,wood,g,0,false); K.box(0,1.06,0.05,1.75,0.07,0.035,wood,g,0,false);
+    K.box(0,1.02,0.085,1.5,0.022,0.1,wood,g,0,false); K.box(0,1.042,0.13,1.5,0.018,0.012,wood,g,0,false);          // the chalk tray
+    K.box(-0.4,1.042,0.085,0.075,0.012,0.012,K.m(0xf2f2ea,{rough:1}),g,0.3,false); K.box(-0.25,1.042,0.09,0.05,0.012,0.012,K.m(0xf0d878,{rough:1}),g,-0.2,false);
+    K.box(0.42,1.042,0.085,0.13,0.035,0.055,K.m(0x3a3f4a,{rough:1}),g,0,false); K.box(0.42,1.077,0.085,0.13,0.012,0.055,K.m(0x9a7a50,{rough:0.9}),g,0,false);          // the eraser
+    // the paint: on the partition round the board and on the floor before it
+    const cols=['#ff7a1a','#c8ff4d','#37c8ff','#ff3b6b','#ffd23f'], pm=cols.map((c,i)=>{ const m=K.m(0xffffff,{map:splat(K,c,17+i*31),alpha:1,rough:0.45}); m.polygonOffset=true; m.polygonOffsetFactor=-2; return m; });
+    [[-1.5,1.5,0.5,0],[1.42,2.25,0.42,1],[1.6,0.7,0.6,2],[-1.25,0.55,0.4,3],[-0.2,2.45,0.34,4],[2.25,0.5,0.46,3],[-2.2,2.2,0.38,2]].forEach(q=>K.pl(q[0],q[1],0.004,q[2],q[2],pm[q[3]],g,0));
+    [[0.9,0.5,0.7,0],[-0.6,1.1,0.55,2],[0.2,1.9,0.6,4],[-1.5,0.8,0.5,1]].forEach(q=>K.pl(q[0],0.016,q[1],q[2],q[2],pm[q[3]],g,q[0],-PI/2));
+    D.p7.l=[wx,1.6,z]; D.p7.l2=[wx,1.6,z];
+  }
+  D.p7={c:[-21.5,1.55,18.0],l:[-17.31,1.6,15.5],c2:[-21.3,1.55,17.8],l2:[-17.31,1.6,15.5],fov:46,dur:40,veil:0.18,tint:'#060708',props(K){ trainBoard(K); }};
+  D.board='p7'; FX.board=1;
+  /* after the match: the one who fell in the office, and the lit sliver beside it */
+  function fallen7(K){
+    const m=L.soldier(K,'gen',true,0,0,0,0); L.lie(m,-19.2,0.01,14.5,0); K.shade(-19.2,0.01,15.35,1.5,2.7,0.55);
+    L.shard(K,-19.95,0.014,16.35,-0.5,['記録片　第七回収班','同期率　82%','迷い　減少中'],1);
+  }
+  D.w7={c:[-21.2,1.45,18.5],l:[-19.5,0.2,15.8],c2:[-21.0,1.4,18.2],l2:[-19.5,0.2,15.8],fov:46,dur:36,veil:0.2,tint:'#060708',props(K,X){ if(X.fxs&&X.fxs.plate) fallen7(K); }};
+  D.plate={st:7,also:['w7'],c:[-20.3,0.36,16.92],l:[-19.95,0.02,16.35],c2:[-20.28,0.33,16.88],l2:[-19.95,0.02,16.35],fov:30,dur:18,veil:0.06,tint:'#060708',env:{exp:0.62}};
+  FX.plate=1;
+
+  /* ===== chapter 8: the ruins (stage 3) ===== */
+  D.p3={c:[0,3.2,-12.5],l:[0,4.2,-30],fov:46,dur:44,veil:0.22};
+  D.w3={c:[-6.2,1.6,-30.5],l:[0,1.2,-30.95],fov:46,dur:44,veil:0.26};
+
+  /* ===== chapter 9: the woodland field (stage 6) ===== */
+  D.p6={c:[-55,3.2,-1],l:[-63,1.86,-11],fov:46,dur:44,veil:0.16,tint:'#040804'};
+  D.forest='p6'; FX.forest=1;
+  D.w6={c:[-45,1.4,-27],l:[-53,0.6,-35],fov:46,dur:44,veil:0.2,tint:'#040804'};
+
+  /* ===== chapter 10: the liner at night (stage 11) ===== */
+  /* the atrium's chandelier: a brass stem on a rod from the ceiling, two rings of arms with candle lamps and cut-glass drops */
+  function chandelier(K,x,z){
+    const T=K.T, SC=1.55, d=K.ray(x,4.4,z,0,1,0,16); if(d>=16 || d<4.5) return;                    // from above the figure in the middle of the well up to the ceiling
+    const top=4.4+d, drop=Math.min(d-1.6,4.6)/SC, g=K.grp(x,top,z,0), brass=K.m(0xb08d3c,{rough:0.3,metal:0.9}), wax=K.m(0xf2ead8,{rough:0.6,emi:0xffd9a0,ei:0.35});
+    const cr=K.m(0xdfe9f2,{rough:0.08,metal:0.2,op:0.75,emi:0xfff1d0,ei:0.45}), bulb=K.mb(0xffe9b8); bulb.toneMapped=false;
+    K.cyl(0,-0.05,0,0.17,0.05,brass,g,{seg:16,sh:false}); K.cyl(0,-drop,0,0.016,drop,brass,g,{seg:6,sh:false});
+    K.lathe([[0.02,0],[0.09,-0.08],[0.05,-0.2],[0.14,-0.34],[0.21,-0.5],[0.1,-0.66],[0.05,-0.8],[0.12,-0.92],[0.02,-1.04]],16,brass,g,0,-drop,0);
+    for(const [n,r,yy,ph] of [[10,1.02,-0.62,0],[6,0.6,-0.3,0.3]]){
+      const cv=new T.CatmullRomCurve3([new T.Vector3(0,0,0.08),new T.Vector3(0,-0.16,r*0.35),new T.Vector3(0,-0.2,r*0.7),new T.Vector3(0,-0.04,r),new T.Vector3(0,0.02,r)]), tg=new T.TubeGeometry(cv,12,0.013,6); STORY3D.res.push(tg);
+      for(let i=0;i<n;i++){ const ax=K.grp(0,-drop+yy,0,i/n*2*PI+ph,g), m=new T.Mesh(tg,brass); ax.add(m);
+        K.cyl(0,0.0,r,0.05,0.025,brass,ax,{seg:10,sh:false}); K.cyl(0,0.025,r,0.013,0.1,wax,ax,{seg:8,sh:false}); K.sph(0,0.15,r,0.024,bulb,ax,{sy:1.6,sh:false});
+        K.cyl(0,-0.17,r,0.004,0.13,cr,ax,{rt:0.02,seg:6,sh:false}); K.cyl(0,-0.31,r*0.7,0.003,0.1,cr,ax,{rt:0.016,seg:6,sh:false}); } }
+    K.sph(0,-drop-1.12,0,0.07,cr,g,{sh:false});
+    K.glow(0,-drop-0.45,0,6.5,0xffd9a0,0.42,g); K.glow(0,-drop-0.45,0,2.4,0xfff0d0,0.5,g);
+    g.scale.setScalar(SC);
+  }
+  D.p11={c:[-8.2,1.7,-10.8],l:[2.5,4.3,1.5],c2:[-7.6,1.7,-10.1],l2:[2.5,4.4,1.5],fov:46,dur:44,veil:0.26,tint:'#03050c',env:{sky:0x05070f,fog:[0x05070f,30,120],sun:[0x8a9ad0,0.22],hemi:[0x6a7ab0,0x1c1e2a,0.5],exp:0.8},props(K){ chandelier(K,0,0); }};
+  D.ship='p11'; FX.ship=1;
+  /* the salon: a console table against the north wall, the squad's photograph hung above it */
+  const SF=4.61, SX=-19.2, SW=-5.5, PH=[0.54,0.36];
+  function consoleTable(K){
+    const w=K.m(0x3a2418,{rough:0.45}), g=K.grp(SX,SF,SW+0.27,0);
+    K.box(0,0.8,0,1.16,0.035,0.46,w,g); K.box(0,0.7,0,1.06,0.1,0.38,w,g); K.box(0,0.16,0,1.0,0.025,0.34,w,g);
+    for(const sx of [-1,1]) for(const sz of [-1,1]){ K.box(sx*0.5,0,sz*0.16,0.05,0.8,0.05,w,g); K.cyl(sx*0.5,0,sz*0.16,0.034,0.03,K.m(0xb08d3c,{rough:0.3,metal:0.9}),g,{seg:8,sh:false}); }
+    K.shade(SX,SF,SW+0.3,1.5,0.9,0.5);
+    K.box(SX,SF+1.94,SW+0.006,0.02,0.035,0.012,K.m(0xb08d3c,{rough:0.3,metal:0.9}),null,0,false);                    // the picture hook in the wall
+    return SF+0.835;
+  }
+  function squadPhoto(K){
+    const tex=L.snapshot(K,768,512,g=>{
+      const dk=K.m(0x8a6a48,{rough:0.8}), wh=K.m(0xe8ecee,{rough:0.6});
+      K.box(0,-0.1,0,14,0.1,9,dk,g); for(let i=-7;i<=7;i++) K.box(i*0.5,0,0,0.012,0.002,9,K.m(0x5a4028,{rough:0.9}),g,0,false);                   // the deck's planks
+      K.box(0,1.02,-1.5,14,0.06,0.06,wh,g); K.box(0,0.55,-1.5,14,0.03,0.03,wh,g); for(let i=-6;i<=6;i++) K.box(i*1.1,0,-1.5,0.05,1.02,0.05,wh,g);   // the rail
+      K.box(0,-3,-60,400,3.2,100,K.m(0x2f6f9a,{rough:0.3}),g,0,false);                                                                          // the sea to the horizon
+      ['iwakiri','haru','minato','gen','yura'].forEach((id,i)=>{ const m=L.soldier(K,id,false,(i-2)*0.62,0,(i%2)*0.1-0.6,(2-i)*0.06,g); L.pose(m,i-2); });
+    },{c:[0,1.32,5.4],l:[0,1.02,-0.6],fov:27,bg:0xa9c6dc});
+    const cy=SF+1.67, g=L.frame(K,null,PH[0],PH[1],tex,{}); g.position.set(SX,cy,SW+0.004);
+    K.pl(SX+0.03,cy-0.03,SW+0.003,PH[0]+0.3,PH[1]+0.3,K.mb(0x000000,{op:0.22}),null,0);                               // its shadow on the wall
+    // the date the camera printed in the corner, and the glare of the salon's lamp on the glass over the last face
+    const dt=K.tex(256,64,(c,w,h)=>{ c.clearRect(0,0,w,h); c.shadowColor='#ff7a1a'; c.shadowBlur=6; K.txt(c,"'41  7 14",w/2,h/2,40,'#ffa03a',w-10,'"Courier New",monospace','700'); });
+    K.pl(PH[0]/2-0.085,-PH[1]/2+0.03,0.03,0.14,0.035,K.mb(0xffffff,{map:dt,alpha:1}),g,0);
+    const gl=K.tex(128,128,(c,w,h)=>{ c.clearRect(0,0,w,h); const r=c.createRadialGradient(w/2,h/2,2,w/2,h/2,w/2); r.addColorStop(0,'rgba(255,255,255,1)'); r.addColorStop(0.45,'rgba(255,252,240,.9)'); r.addColorStop(1,'rgba(255,250,235,0)'); c.fillStyle=r; c.fillRect(0,0,w,h); });
+    const q=K.pl(PH[0]*0.287,PH[1]*0.215,0.052,0.11,0.12,K.mb(0xffffff,{map:gl,op:1}),g,0); q.material.toneMapped=false; q.renderOrder=3;
+    K.box(0,-PH[1]/2-0.2,0.02,0.2,0.032,0.006,K.m(0xb8974a,{rough:0.35,metal:0.8}),g,0,false);                        // the small brass plate under it
+  }
+  D.w11={c:[-10.4,6.2,-4.6],l:[-24,5.4,1.5],fov:46,dur:44,veil:0.22,tint:'#03050c',env:{exp:0.75}};
+  D.photo={st:11,c:[SX+0.5,SF+1.6,SW+1.62],l:[SX,SF+1.55,SW],c2:[SX+0.46,SF+1.6,SW+1.52],l2:[SX,SF+1.55,SW],key:[SX,SF+1.64,SW],kw:0.17,fov:34,dur:22,veil:0.06,tint:'#03050c',env:{exp:0.8},props(K){ consoleTable(K); squadPhoto(K); }};
+  FX.photo=1;
+  /* turned round and leant on the wall, on the table: the backing board, and what the leader wrote on it */
+  D.photoback={st:11,c:[SX+0.42,SF+1.3,SW+1.85],l:[SX,SF+1.13,SW+0.1],c2:[SX+0.38,SF+1.28,SW+1.75],l2:[SX,SF+1.13,SW+0.1],key:[SX,SF+1.13,SW+0.1],kw:0.17,fov:34,dur:20,veil:0.06,tint:'#03050c',env:{exp:0.8},props(K){
+      const ty=consoleTable(K), W=PH[0]+0.21, H=PH[1]+0.21;
+      K.pl(SX,SF+1.67,SW+0.003,W-0.02,H-0.02,K.mb(0xffffff,{op:0.07}),null,0);                                         // the paler patch where it hung
+      const g=K.grp(SX,ty,SW+0.15,0); g.rotation.x=-0.2;
+      const t=K.tex(768,588,(c,w,h)=>{ c.fillStyle='#b89a6e'; c.fillRect(0,0,w,h); const r=rnd(9);
+        for(let i=0;i<240;i++){ c.fillStyle='rgba('+(r()<0.5?'90,66,40':'230,206,170')+','+(0.03+r()*0.06)+')'; c.fillRect(r()*w,r()*h,20+r()*90,1+r()*2); }
+        c.strokeStyle='rgba(70,50,30,.5)'; c.lineWidth=2; c.strokeRect(26,26,w-52,h-52);
+        c.fillStyle='rgba(214,196,160,.75)'; for(const [x,y,a] of [[60,40,0.5],[w-60,40,-0.5],[60,h-40,-0.5],[w-60,h-40,0.5]]){ c.save(); c.translate(x,y); c.rotate(a); c.fillRect(-52,-13,104,26); c.restore(); }   // the tape at the corners
+        c.save(); c.translate(w/2,h*0.56); c.rotate(-0.06); K.txt(c,'全員で帰る',0,0,128,'rgba(26,22,20,.9)',w-150,'"Yu Mincho","Hiragino Mincho ProN","Noto Serif CJK JP","Noto Serif JP",serif','800');
+        c.strokeStyle='rgba(26,22,20,.8)'; c.lineWidth=5; c.lineCap='round'; c.beginPath(); c.moveTo(-250,92); c.quadraticCurveTo(0,112,262,84); c.stroke(); c.restore(); });
+      const wood=K.m(0x4a2f1c,{rough:0.5});
+      K.box(0,0,0,W,H,0.05,wood,g); K.pl(0,H/2,0.0256,W-0.05,H-0.05,K.m(0xffffff,{map:t,rough:0.95}),g,0);
+      const st=K.m(0x9aa0a4,{rough:0.35,metal:0.9}); for(const s of [-1,1]){ K.box(s*(W/2-0.09),H*0.72,0.026,0.028,0.014,0.006,st,g,0,false); const wi=K.box(s*(W/4-0.045),H*0.72+0.03,0.028,W/2-0.09,0.003,0.003,st,g,0,false); wi.rotation.z=-s*0.16; }   // the eyes and the wire
+      K.shade(SX,ty,SW+0.2,0.95,0.34,0.5);
+    }};
+  FX.photoback=1;
+
+  /* ===== chapter 11: the castle at night (stage 10). The keep's upper deck is at 9.61 ===== */
+  const F2=9.61, BX=-3.6, BZ=-3.6, BR=0.5, BH=1.15;
+  function bellFrame(K){
+    const T=K.T, u=K.ray(BX,F2+0.5,BZ,0,1,0,9), Hp=Math.max(2.3,Math.min(2.95,u+0.5-0.25)), g=K.grp(BX,F2,BZ,0);
+    const wood=K.m(0x3a2618,{rough:0.8}), red=K.m(0x8a2a1c,{rough:0.7}), stone=K.m(0x6f6a62,{rough:0.95}), iron=K.m(0x1c1a18,{rough:0.6,metal:0.6}), rope=K.m(0x9a8258,{rough:1});
+    K.box(0,0,0,2.7,0.07,2.7,stone,g);
+    for(const sx of [-1,1]) for(const sz of [-1,1]){ K.box(sx*1.0,0.07,sz*1.0,0.26,0.1,0.26,stone,g); K.box(sx*1.0,0.17,sz*1.0,0.17,Hp-0.17,0.17,red,g); K.box(sx*1.0,Hp-0.5,sz*1.0,0.21,0.06,0.21,iron,g,0,false); }
+    for(const s of [-1,1]){ K.box(0,Hp-0.2,s*1.0,2.6,0.18,0.15,red,g); K.box(s*1.0,Hp-0.36,0,0.15,0.16,2.6,red,g); K.box(0,0.42,s*1.0,2.0,0.1,0.08,red,g); K.box(s*1.0,0.42,0,0.08,0.1,2.0,red,g); }
+    K.box(0,Hp-0.02,0.45,0.24,0.22,3.8,wood,g);                                                                         // the beam the bell hangs from; it reaches out past the frame for the striker
+    if(u>Hp+1.1){ const rf=new T.Mesh(new T.ConeGeometry(2.25,0.85,4),K.m(0x24282c,{rough:0.6,flat:1})); STORY3D.res.push(rf.geometry); rf.rotation.y=PI/4; rf.position.y=Hp+0.2+0.425; rf.castShadow=true; g.add(rf);
+      K.box(0,Hp+0.18,0,3.2,0.05,3.2,K.m(0x1c1f22,{rough:0.7}),g); K.sph(0,Hp+1.1,0,0.09,K.m(0xb8974a,{rough:0.35,metal:0.8}),g,{sy:1.5}); }
+    const hy=Hp-0.02, b=L.bonsho(K,g,BR,BH,{}); b.g.position.set(0,hy,0); K.cyl(0,hy-0.06,0,0.03,0.1,iron,g,{seg:8,sh:false});
+    // the striker: a log on two ropes, its end a hand from the bell
+    const sy=hy-BH*0.16-BH*0.8, lg=K.cyl(0,sy-0.07,1.5,0.075,1.5,wood,g,{seg:12,rx:PI/2}); lg.position.y=sy; K.cyl(0,sy-0.085,0.76,0.085,0.03,iron,g,{seg:12,rx:PI/2}).position.y=sy;
+    for(const z of [1.05,2.0]){ K.cyl(0,sy+0.07,z,0.012,Hp-0.02-sy-0.07,rope,g,{seg:5,sh:false}); K.box(0,sy-0.085,z,0.17,0.17,0.03,rope,g,0,false); }
+    K.cyl(0,sy-0.9,2.2,0.012,0.9,rope,g,{seg:5,sh:false});                                                              // the pull rope
+    // what is cut inside the bell: three columns, read from under it
+    const t=K.tex(512,512,(c,w,h)=>{ c.clearRect(0,0,w,h); c.shadowColor='rgba(0,0,0,.9)'; c.shadowBlur=3; c.shadowOffsetX=2; c.shadowOffsetY=2;
+      vtext(c,'この音を、',402,66,66,'#e9d8a8',MIN,'700'); vtext(c,'最後の合図と',256,66,66,'#e9d8a8',MIN,'700'); vtext(c,'する',110,66,66,'#e9d8a8',MIN,'700'); });
+    t.wrapS=T.RepeatWrapping; t.repeat.x=-1; t.offset.x=1;
+    const ig=new T.CylinderGeometry(BR*0.715,BR*0.8,BH*0.5,24,1,true,-0.62,1.24); STORY3D.res.push(ig);
+    const im=new T.Mesh(ig,new T.MeshStandardMaterial({color:0x000000,emissive:0xffffff,emissiveMap:t,emissiveIntensity:0.75,transparent:true,alphaTest:0.02,map:t,side:T.BackSide,roughness:0.6})); STORY3D.res.push(im.material);
+    im.position.set(0,hy-BH*0.16-BH*0.62,0); g.add(im);
+    const my=F2+hy-BH*0.16-BH;                                                                                         // the bell's mouth
+    D.bellin.c=[BX,my-0.42,BZ-0.3]; D.bellin.l=[BX,my+0.24,BZ+0.42]; D.bellin.c2=[BX,my-0.38,BZ-0.27]; D.bellin.l2=D.bellin.l;
+    D.p10.l=[BX,F2+Hp*0.56,BZ]; D.p10.l2=D.p10.l; D.w10.l=[BX,F2+Hp*0.56,BZ]; D.w10.l2=D.w10.l;
+  }
+  D.p10={c:[-6.5,F2+1.62,-12.35],l:[BX,F2+1.6,BZ],c2:[-6.1,F2+1.62,-12.3],key:[BX,F2+1.6,BZ],kw:0.07,fov:38,dur:44,veil:0.2,tint:'#04050c',env:{exp:0.78},props(K){ bellFrame(K); }};
+  D.bell='p10'; FX.bell=1;
+  D.w10={c:[-4.9,F2+1.6,-12.3],l:[BX,F2+1.6,BZ],c2:[-4.6,F2+1.6,-12.25],key:[BX,F2+1.6,BZ],kw:0.08,fov:33,dur:44,veil:0.22,tint:'#04050c',env:{exp:0.78},also:['p10']};
+  D.bellin={st:10,also:['p10'],c:[BX,F2+1.0,BZ-0.3],l:[BX,F2+2.0,BZ+0.4],fov:46,dur:20,veil:0.0,tint:'#04050c',env:{exp:1.0}};
+  FX.bellin=1;
+
+  /* ===== chapter 12: the mining town under the volcano (stage 19) ===== */
+  /* the alarm bell of the old adit: on a timber bracket bolted to the rock beside the portal */
+  function aditBell(K){
+    const wx=-54, z=-2.85, wood=K.m(0x4a3524,{rough:0.9}), iron=K.m(0x2a2623,{rough:0.75,metal:0.6}), g=K.grp(wx,0,z,0);
+    K.box(0.08,2.45,0,0.16,2.05,0.22,wood,g); K.box(0.62,4.2,0,1.24,0.17,0.17,wood,g);
+    const br=K.box(0.56,3.62,0,1.32,0.12,0.14,wood,g); br.rotation.z=0.86;
+    for(const y of [2.7,3.5,4.3]) K.cyl(0.165,y-0.02,0,0.03,0.04,iron,g,{seg:6,rz:PI/2,sh:false});                   // the bolts into the rock
+    K.box(0.1,4.17,0,0.2,0.23,0.24,iron,g,0,false); K.box(1.0,4.17,0,0.05,0.23,0.21,iron,g,0,false);                   // iron straps
+    const b=L.minebell(K,g,0.24,{rope:1.45}); b.g.position.set(0.86,4.2,0); b.g.rotation.y=PI/2; g.userData.bell=b;
+    for(const s of [-1,1]) K.box(0.86,4.08,s*0.2,0.03,0.14,0.03,iron,g,0,false);                                      // the hangers the yoke turns in
+    K.pl(0.004,3.3,0.25,0.5,2.2,K.mb(0x000000,{op:0.25}),g,PI/2);                                                    // the bracket's shadow on the rock
+  }
+  const bellTick=(g,u,dt,X)=>{ const s=X.sets.adit, b=s&&s.children[0]&&s.children[0].userData.bell; if(b){ b.rope.rotation.x=Math.sin(u*1.1)*0.035; b.rope.rotation.z=Math.sin(u*0.8+1)*0.03; } };
+  D.p19={c:[1.4,5.6,16.8],l:[0.6,-0.9,-4],c2:[1.4,5.4,15.8],l2:[0.6,-0.9,-4],fov:48,dur:20,veil:0.16,tint:'#0c0503',next:['adit',6.5]};
+  D.ember='p19'; FX.ember=1;
+  D.adit={st:19,c:[-47.4,1.6,-5.2],l:[-54,3.25,0.7],c2:[-47.9,1.6,-4.9],l2:[-54,3.25,0.7],key:[-53.3,3.4,-2.85],kw:0.06,fov:46,dur:44,veil:0.18,tint:'#0c0503',props(K){ aditBell(K); },tick:bellTick};
+  D.w19='adit';
+  D.minebell={st:19,also:['adit'],c:[-51.5,3.05,-4.55],l:[-53.14,3.72,-2.85],c2:[-51.65,3.05,-4.45],l2:[-53.14,3.7,-2.85],key:[-53.14,3.6,-2.85],kw:0.1,fov:30,dur:22,veil:0.06,tint:'#0c0503',tick:bellTick};
+  FX.minebell=1;
+
+  /* ===== chapter 13: the sunk aquarium (stage 1) ===== */
+  const shardBits=(K,n,seed,put)=>{ const r=rnd(seed), T=K.T, m=[K.m(0x1a5fa0,{emi:0x3a96f0,ei:0.9,rough:0.25,metal:0.3}),K.m(0x123f70,{emi:0x2a6cc0,ei:0.7,rough:0.3,metal:0.3}),K.m(0x2a7ac0,{emi:0x78c4ff,ei:1.2,rough:0.2,metal:0.3})];
+    for(let i=0;i<n;i++){ const p=put(r,i); if(!p) continue; const b=K.box(p[0],p[1],p[2],0.07+r()*0.2,0.01,0.04+r()*0.13,m[i%3],null,r()*PI,false); b.rotation.x=(r()-0.5)*(p[3]||0.2); b.rotation.z=(r()-0.5)*(p[3]||0.2); } };
+  /* the lowest corridor: red warning lamps under the ceiling, the floor strewn with broken slivers */
+  function deepProps(K){
+    const c=[-31.6,-6.8], dx=0.704, dz=-0.709, nx=0.709, nz=0.704, g=K.grp(0,0,0,0), lamps=[];
+    shardBits(K,110,23,(r)=>{ const t=1.6+r()*6.6, s=(r()-0.5)*3.3; return [c[0]+dx*t+nx*s,0.012+r()*0.01,c[1]+dz*t+nz*s,0.16]; });
+    for(const t of [2.6,5.4]) K.pool(c[0]+dx*t,0.02,c[1]+dz*t,2.6,2.6,0x3aa0ff,0.12);
+    const dark=K.m(0x1a1c1f,{rough:0.6,metal:0.5}), cage=K.m(0x33373b,{rough:0.5,metal:0.7});
+    const lamp=(q,x,z,t)=>{ K.cyl(0,-0.05,0,0.1,0.05,dark,q,{seg:12,sh:false}); const rm=K.m(0x5a0a06,{emi:0xff2a1a,ei:1.6,rough:0.3}); K.sph(0,-0.1,0,0.08,rm,q,{sy:1.15,sh:false});
+      for(let i=0;i<4;i++){ const a=i*PI/2; K.box(Math.sin(a)*0.092,-0.2,Math.cos(a)*0.092,0.008,0.15,0.008,cage,q,0,false); } K.cyl(0,-0.2,0,0.094,0.008,cage,q,{seg:12,sh:false});
+      lamps.push([rm,K.glow(0,-0.12,0,5.5,0xff2a1a,0.6,q),K.pool(x,0.03,z,6.5,6.5,0xff2a1a,0.3),t]); };
+    for(const [t,s] of [[10.6,-1.5],[14.5,1.5],[19,-1.5]]){ const x=c[0]+dx*t+nx*s, z=c[1]+dz*t+nz*s, u=K.ray(x,1.5,z,0,1,0,8); if(u<8) lamp(K.grp(x,1.5+u,z,0,g),x,z,t); }   // under the ceiling, down the corridor
+    { const dd=K.ray(c[0],2.75,c[1],dx,0,dz,16); if(dd<16){ const x=c[0]+dx*(dd-0.16), z=c[1]+dz*(dd-0.16), q=K.grp(x,2.95,z,0,g);                    // and one on a bracket on the pillar ahead
+        K.box(dx*0.08,-0.06,dz*0.08,0.2,0.03,0.2,dark,q,Math.atan2(dx,dz),false); K.box(dx*0.15,-0.2,dz*0.15,0.04,0.16,0.04,dark,q,Math.atan2(dx,dz),false); lamp(q,x,z,0); } }
+    g.userData.lamps=lamps;
+  }
+  D.p1={c:[-31.6,1.5,-6.8],l:[-16,1.3,-22.5],c2:[-30.9,1.5,-7.5],l2:[-16,1.3,-22.5],fov:46,dur:44,veil:0.24,tint:'#1c0408',env:{exp:0.8},props(K){ deepProps(K); },
+    tick(g,u){ const s=g&&g.children.find(o=>o.userData.lamps); if(!s) return; for(const q of s.userData.lamps){ const k=0.25+0.75*Math.pow(Math.max(0,Math.sin(u*3.0+q[3])),2); q[0].emissiveIntensity=0.5+2.0*k; q[1].material.opacity=0.16+0.6*k; q[2].material.opacity=0.06+0.3*k; } }};
+  D.deep='p1'; FX.deep=1;
+  /* after the match: under the great tank, a heap of broken slivers, and the girl who counts them */
+  const GX=-4.4, GZ=2.3;
+  function girlProps(K){
+    const m=L.soldier(K,'yura',false,0,0,0,0); L.sit(m,GX,0,GZ,-0.5); K.shade(GX,0,GZ,1.3,1.3,0.6);
+    shardBits(K,120,41,(r)=>{ const a=r()*2*PI, d=0.42+Math.pow(r(),0.7)*1.5; return [GX+Math.cos(a)*d,0.012+0.3*Math.exp(-d*d/0.55)*r(),GZ+Math.sin(a)*d,d<1?1.3:0.3]; });
+    K.pool(GX,0.03,GZ,4.2,4.2,0x3aa0ff,0.26);
+  }
+  D.w1={c:[-7.5,1.5,-4.5],l:[4,1.4,4],fov:46,dur:44,veil:0.22,tint:'#02060c'};
+  D.girl={st:1,c:[-7.5,1.05,4.5],l:[GX,0.5,GZ],c2:[-7.2,1.02,4.3],l2:[GX,0.5,GZ],fov:38,dur:26,veil:0.06,tint:'#02060c',env:{exp:1.15},props(K){ girlProps(K); }};
+  FX.girl=1;
+
+  /* ===== chapter 14: the terminus in the red rocks (stage 13). The waiting room (bags, fan) is a set of its own ===== */
+  /* the line comes up the south alley and stops at the square: the rails just end, the last sleepers lie loose */
+  function deadTrack(K){
+    const x=1.25, z0=27, len=17.4, y=0.02, g=L.track(K,null,len,{rusty:1,bal:0x6a5a48}); g.position.set(x,y,z0); g.rotation.y=PI;
+    const wood=K.m(0x3a2c20,{rough:0.95}), rust=K.m(0x5a3622,{rough:0.9,metal:0.3}), bal=K.m(0x6a5a48,{rough:1}), sand=K.m(0xb89a72,{rough:1});
+    K.sph(0,0.02,len+0.2,1,bal,g,{sx:1.5,sy:0.11,sz:0.9,sh:false});                                                    // the ballast spills where the bed stops
+    [[0.3,len+0.9,0.5],[-0.5,len+1.7,-0.35],[0.9,len+2.3,1.2]].forEach(q=>K.box(q[0],0.0,q[1],2.2,0.09,0.22,wood,g,q[2]));   // sleepers never laid
+    const r1=K.box(-1.5,0.0,len+0.6,0.07,0.1,2.6,rust,g,0.5); r1.rotation.z=0.0; K.box(-1.48,0.1,len+0.6,0.045,0.03,2.6,rust,g,0.5);
+    for(const s of [-1,1]){ const e=K.box(s*0.72,0.19,len+0.16,0.075,0.14,0.34,rust,g,s*0.1); e.rotation.x=-0.22; }          // the rail ends, bent up a little
+    for(const [sx,sz,w,d] of [[-1.2,3,1.6,2.4],[1.3,7.5,1.5,3],[-1.3,12,1.4,2.6],[0.2,len-0.6,2.2,1.6]]) K.sph(sx,0.03,sz,1,sand,g,{sx:w*0.5,sy:0.07,sz:d*0.5,sh:false});   // sand drifted over the bed
+  }
+  D.p13={c:[1.25,0.98,25.3],l:[0.7,2.5,0],c2:[1.25,0.98,24.2],l2:[0.7,2.5,0],key:[1.25,0.4,9.6],kw:0.09,fov:46,dur:44,veil:0.14,tint:'#0a0604',props(K){ deadTrack(K); }};
+  D.rails='p13'; FX.rails=1;
+  D.w13='bags';
+
+  /* ===== chapter 15: the amusement park after closing (stage 17) ===== */
+  D.p17={c:[-10,1.7,1],l:[8,2.6,-24],c2:[-9.2,1.7,0.2],l2:[8,2.6,-24],fov:46,dur:44,veil:0.2,tint:'#07040a'};
+  D.park='p17'; FX.park=1;
+  /* the way out: the closed sign on its chains under EXIT; small shoe prints on the paving, every one of them heading back in */
+  function gateProps(K){
+    const wx=-44.2, cz=0.2, g=K.grp(wx+0.012,1.64,cz,PI/2), SC=1.4, st=K.m(0x9aa0a4,{rough:0.35,metal:0.9});
+    const t=K.tex(1024,512,(c,w,h)=>{ c.fillStyle='#efe6cf'; c.fillRect(0,0,w,h); c.strokeStyle='#8a1c1c'; c.lineWidth=18; c.strokeRect(26,26,w-52,h-52); c.lineWidth=4; c.strokeRect(52,52,w-104,h-104);
+      const F='Georgia,"Times New Roman",serif'; K.txt(c,'CLOSED FOR TODAY',w/2,190,104,'#8a1c1c',w-150,F,'700'); c.fillStyle='#8a1c1c'; c.fillRect(w/2-150,268,300,5);
+      K.txt(c,'Thank you for visiting',w/2,336,58,'#33261e',w-190,F,'italic 500'); K.txt(c,'PLEASE COME AGAIN',w/2,414,40,'#33261e',w-190,F,'700');
+      const r=rnd(8); for(let i=0;i<40;i++){ c.fillStyle='rgba(110,70,40,'+(0.04+r()*0.08)+')'; c.beginPath(); c.arc(r()*w,r()*h,2+r()*9,0,7); c.fill(); } });
+    g.rotation.z=0.018; g.scale.set(SC,SC,1);
+    K.pl(0.03,-0.03,0.001,1.06,0.56,K.mb(0x000000,{op:0.25}),g,0);
+    K.box(0,-0.25,0.012,1.0,0.5,0.014,K.m(0xd9d0b8,{rough:0.6}),g,0,false); K.pl(0,0,0.0195,0.99,0.495,K.m(0xffffff,{map:t,rough:0.5}),g,0);
+    for(const s of [-1,1]){ K.cyl(s*0.4,0.25,0.016,0.004,0.3,st,g,{seg:5,sh:false}); K.box(s*0.4,0.54,0.004,0.03,0.03,0.03,st,g,0,false); K.sph(s*0.4,0.22,0.021,0.012,st,g,{sh:false}); }
+    const r=rnd(77), list=[];
+    for(let k=0;k<13;k++){ let x=wx+0.3+r()*0.8, z=cz-2.1+r()*4.6; const a=(r()-0.5)*0.8, n=8+Math.floor(r()*8), y=K.floor(x+0.4,1.2,z)+0.045, st0=0.3+r()*0.08;
+      for(let i=0;i<n;i++){ const s=(i%2?1:-1)*0.055, hx=Math.cos(a), hz=Math.sin(a); list.push([x+hx*i*st0-hz*s*1.3,y,z+hz*i*st0+hx*s*1.3,Math.atan2(-hx,-hz)+(r()-0.5)*0.2]); } }
+    L.shoeprints(K,null,list,0xf4ecd8,0.92,1.3);
+  }
+  D.gate={st:17,c:[-39.7,0.74,1.2],l:[-44.2,0.66,0.2],c2:[-39.9,0.74,1.15],l2:[-44.2,0.66,0.2],fov:54,dur:30,veil:0.12,tint:'#07040a',props(K){ gateProps(K); }};
+  D.w17='gate'; FX.gate=1;
+
+  /* ===== chapter 16: the giant room at dusk (stage 5) ===== */
+  const duskEnv={sun:[0xff7a30,0.9],hemi:[0xff9a5a,0x3a2418,0.5],exp:0.8};
+  D.p5={c:[20,1.4,-4],l:[2,8,-20],c2:[19.2,1.4,-4.6],l2:[2,8,-20],fov:50,dur:44,veil:0.24,tint:'#3a1608',env:duskEnv};
+  D.dusk='p5'; FX.dusk=1;
+  D.w5={c:[30,4.5,-9.5],l:[20,1,1],fov:46,dur:44,veil:0.28,tint:'#3a1608',env:duskEnv};
+
+  /* ===== chapter 17: the polar base in the blizzard (stage 12) ===== */
+  D.p12={c:[-24,1.6,-20],l:[-14,4,-16],c2:[-23.4,1.6,-19.8],l2:[-14,4,-16],fov:46,dur:44,veil:0.2,tint:'#060a10'};
+  D.snow='p12'; FX.snow=1;
+  /* the command room: a field terminal left open on the map table, its record still on the screen */
+  const TX=-15, TY=4.92, TZ=-10.22;
+  function terminal(K){
+    const g=K.grp(TX,TY,TZ,0.1), cs=K.m(0x2b3034,{rough:0.6,metal:0.3}), dk=K.m(0x14171a,{rough:0.5}), rub=K.m(0x0c0d0e,{rough:0.9});
+    let nm=''; try{ nm=storyName()||''; }catch(e){}
+    const scr=K.tex(1024,640,(c,w,h)=>{ c.fillStyle='#04100b'; c.fillRect(0,0,w,h); const F='"Courier New",Consolas,"Noto Sans Mono",monospace', G='#7dffb0';
+      c.fillStyle='rgba(125,255,176,.08)'; c.fillRect(0,0,w,74); K.txt(c,'ARCHIVE  //  COPY RECORD',40,38,34,'#58c98a',w-300,F,'700','left'); K.txt(c,'READ ONLY',w-40,38,28,'#58c98a',220,F,'700','right');
+      c.shadowColor='#3dff9a'; c.shadowBlur=14;
+      K.txt(c,'COPY',70,176,58,'#58c98a',250,F,'700','left');   K.txt(c,'No. 001',400,176,74,G,w-460,F,'700','left');
+      K.txt(c,'SOURCE',70,318,58,'#58c98a',280,F,'700','left'); K.txt(c,nm||'—',400,318,74,G,w-460,'"Courier New",'+JP,'700','left');
+      K.txt(c,'ID NAME',70,460,58,'#58c98a',290,F,'700','left'); K.txt(c,'AKARI　灯',400,460,74,G,w-460,'"Courier New",'+JP,'700','left');
+      c.shadowBlur=0; c.fillStyle='rgba(125,255,176,.35)'; for(const y of [246,388]) c.fillRect(70,y,w-140,2);
+      K.txt(c,'> end of record _',70,570,30,'#58c98a',w-140,F,'700','left');
+      c.fillStyle='rgba(0,0,0,.22)'; for(let y=0;y<h;y+=4) c.fillRect(0,y,w,1); });
+    const keys=K.tex(512,256,(c,w,h)=>{ c.fillStyle='#15181b'; c.fillRect(0,0,w,h); for(let r=0;r<5;r++) for(let i=0;i<14;i++){ c.fillStyle='#2a2f33'; c.fillRect(14+i*35+(r%2)*8,16+r*34,29,27); c.fillStyle='rgba(255,255,255,.08)'; c.fillRect(14+i*35+(r%2)*8,16+r*34,29,3); } c.fillStyle='#2a2f33'; c.fillRect(150,190,210,48); });
+    K.shade(TX,TY,TZ,0.8,0.6,0.55);
+    K.box(0,0,0,0.47,0.045,0.32,cs,g); for(const sx of [-1,1]) for(const sz of [-1,1]) K.box(sx*0.225,0,sz*0.15,0.04,0.05,0.04,rub,g,0,false);
+    K.pl(0,0.0458,0.01,0.42,0.21,K.m(0xffffff,{map:keys,rough:0.7}),g,0,-PI/2); K.box(-0.2,0.045,0.13,0.05,0.012,0.03,K.m(0x8a2a1c,{rough:0.6}),g,0,false);
+    const lid=K.grp(0,0.045,-0.15,0,g); lid.rotation.x=-0.24;
+    K.box(0,0,-0.012,0.47,0.31,0.024,cs,lid); const sm=K.mb(0xffffff,{map:scr}); sm.toneMapped=false; K.pl(0,0.158,0.0015,0.41,0.256,sm,lid,0); K.pl(0,0.158,0.001,0.43,0.276,dk,lid,0);
+    for(const s of [-1,1]){ K.cyl(s*0.17,-0.012,0,0.012,0.05,dk,lid,{seg:8,rz:PI/2,sh:false}); K.box(s*0.235,0.02,-0.012,0.02,0.27,0.03,rub,lid,0,false); }
+    K.cyl(0.2,0.31,-0.012,0.006,0.2,dk,lid,{seg:5,sh:false});                                                         // its aerial
+    K.glow(0,0.2,0.2,1.3,0x4dffa0,0.22,lid); K.pool(TX,TY+0.004,TZ+0.3,0.9,0.6,0x4dffa0,0.2);
+  }
+  D.w12={c:[-15,5.6,-7.2],l:[-15,5.15,-14],c2:[-15,5.6,-7.6],l2:[-15,5.15,-14],fov:46,dur:44,veil:0.24,tint:'#060a10',props(K,X){ if(X.fxs&&X.fxs.term) terminal(K); }};
+  D.term={st:12,also:['w12'],c:[-14.74,5.36,-9.28],l:[-15,5.125,-10.3],c2:[-14.78,5.35,-9.36],l2:[-15,5.125,-10.3],fov:30,dur:20,veil:0.04,tint:'#060a10'};
+  FX.term=1;
+
+  /* ===== chapter 18: the islands in the sky (stage 18) ===== */
+  D.p18={c:[-9,9.6,-18],l:[9,10,-18],c2:[-8.2,9.6,-18],l2:[9,10,-18],fov:46,dur:44,veil:0.14,tint:'#0a0c12'};
+  D.sky='p18'; FX.sky=1;
+  /* the pavilion: three seats cut from the island's white stone, side by side, turned to the clouds */
+  function stoneChairs(K){
+    const st=K.m(0xdcd8cc,{rough:0.95}), st2=K.m(0xc4c0b2,{rough:0.95}), jt=K.m(0x9c988c,{rough:1});
+    for(const z of [-30.35,-29.35,-28.35]){ const x=-23.3, y=K.floor(x,13.3,z), g=K.grp(x,y,z,-PI/2+(z+29.35)*0.02);
+      K.shade(x,y,z,1.3,1.2,0.5);
+      K.box(0,0,0,0.78,0.07,0.72,st2,g); K.box(0,0.07,0.03,0.66,0.36,0.56,st,g); K.box(0,0.43,0.05,0.6,0.035,0.5,st2,g);                  // plinth, block, the worn seat slab
+      K.box(0,0.07,0.03,0.662,0.012,0.562,jt,g,0,false);
+      const bk=K.grp(0,0.07,-0.27,0,g); bk.rotation.x=-0.12; K.box(0,0,0,0.66,0.98,0.13,st,bk); K.cyl(-0.33,0.915,0,0.065,0.66,st2,bk,{seg:10,rz:-PI/2}).position.set(0,0.98,0);   // the back, its rounded head
+      K.box(0,0.52,0.066,0.46,0.34,0.004,st2,bk,0,false);
+      for(const s of [-1,1]){ K.box(s*0.34,0.07,0.05,0.12,0.56,0.52,st,g); K.box(s*0.34,0.63,0.07,0.15,0.045,0.56,st2,g); } }
+  }
+  D.w18={c:[-14,13.5,-22],l:[-22,13.4,-30],c2:[-14.5,13.5,-22.5],l2:[-22,13.4,-30],fov:46,dur:44,veil:0.14,tint:'#0a0c12',props(K,X){ if(X.fxs&&X.fxs.chairs) stoneChairs(K); }};
+  D.chairs={st:18,also:['w18'],c:[-19.4,13.45,-27.0],l:[-24.4,12.45,-29.7],c2:[-19.7,13.4,-27.2],l2:[-24.4,12.45,-29.7],fov:42,dur:30,veil:0.1,tint:'#0a0c12',env:{exp:0.8}};
+  FX.chairs=1;
+
+  /* ===== chapter 19: the station in orbit (stage 9). The planet out of the window is not finished: squares are missing from its edge ===== */
+  function limbHoles(K){
+    const T=K.T, E=new T.Vector3(0,-165,-300), C=new T.Vector3(0,1.8,-28), R=221, v=C.clone().sub(E), d=v.length(); v.normalize();
+    const cc=E.clone().addScaledVector(v,R*R/d), rr=R*Math.sqrt(1-R*R/(d*d)), s=new T.Vector3(1,0,0), up=new T.Vector3().crossVectors(v,s); if(up.y<0) up.negate();
+    const m=K.mb(0x0a0912,{fog:false}), ln=K.mb(0x7fd8ff,{op:0.85,fog:false}), k=0.6, g=K.grp(0,0,0,0);
+    // a missing piece: a block of squares in steps, each with the thin lit edge of something still being drawn
+    const sq=(a,off,size)=>{ const p=cc.clone().addScaledVector(up,Math.cos(a)*(rr+off)).addScaledVector(s,Math.sin(a)*(rr+off)), q=C.clone().lerp(p,k), sz=size*k, hold=new T.Group(); hold.position.copy(q); hold.lookAt(C); g.add(hold);
+      const h=new T.Mesh(S3G.pl,m); h.scale.set(sz,sz,1); hold.add(h);
+      for(const [ox,oy,w,hh] of [[0,0.5,1,0.03],[0,-0.5,1,0.03],[0.5,0,0.03,1],[-0.5,0,0.03,1]]){ const e=new T.Mesh(S3G.pl,ln); e.scale.set(sz*w,sz*hh,1); e.position.set(ox*sz,oy*sz,0.05); hold.add(e); } };
+    for(const [a,n,sz] of [[-0.74,3,9],[-0.52,2,12],[-0.3,3,8],[0.24,2,11],[0.44,3,8],[0.66,2,13]]) for(let i=0;i<n;i++) for(let j=0;j<=i;j++) sq(a+(i-(n-1)/2)*sz/rr*1.0,-sz*(0.2+j)+4,sz);
+  }
+  D.p9={c:[0,1.8,-28],l:[0,4,-46],c2:[0,1.8,-28.9],l2:[0,4.2,-46],fov:46,dur:44,veil:0.14,tint:'#02040a',props(K){ limbHoles(K); }};
+  D.planet='p9'; FX.planet=1;
+  D.w9={c:[13,1.8,-29.8],l:[-8,4.2,-46],c2:[12.2,1.8,-29.6],l2:[-8,4.2,-46],fov:46,dur:44,veil:0.16,tint:'#02040a',also:['p9']};
+}
+/* ---------- scenes that are not on a stage: small sets built from the same parts, far under the ground of whatever stage stands ---------- */
+{ const D=STORY3D.D, FX=STORY3D.FX, L=STORY3D.L, PI=Math.PI, JP=STORY3D.JP, MIN=STORY3D.MIN;
+  const SY=0;                                                          // the sets' floor (a set is drawn alone: see solo)
+  const planks=(K,a,b,n)=>K.tex(256,256,(c,w,h)=>{ c.fillStyle=a; c.fillRect(0,0,w,h); for(let i=0;i<n;i++){ const x=i*w/n; c.fillStyle='rgba(0,0,0,'+(0.05+((i*7)%5)*0.03)+')'; c.fillRect(x,0,w/n,h); c.fillStyle=b; c.fillRect(x,0,2,h);
+      c.strokeStyle='rgba(0,0,0,.12)'; c.lineWidth=1; for(let k=0;k<5;k++){ c.beginPath(); const xx=x+4+((i*13+k*29)%(w/n-8)); c.moveTo(xx,0); c.bezierCurveTo(xx+3,h*0.3,xx-3,h*0.6,xx+2,h); c.stroke(); } } });
+  /* ===== chapter 14, after the match: the depot's waiting room; a shelf of bags nobody came back for ===== */
+  function waitingRoom(K){
+    const T=K.T, g=K.grp(0,SY,0,0);
+    const wallT=planks(K,'#7a5a3c','rgba(40,24,12,.7)',9); wallT.wrapS=wallT.wrapT=T.RepeatWrapping; wallT.repeat.set(3,1);
+    const floorT=planks(K,'#5a4230','rgba(30,18,10,.8)',7); floorT.wrapS=floorT.wrapT=T.RepeatWrapping; floorT.repeat.set(2,2); floorT.rotation=PI/2;
+    const wall=K.m(0xffffff,{map:wallT,rough:0.95}), floor=K.m(0xffffff,{map:floorT,rough:0.8}), dark=K.m(0x3a2818,{rough:0.9}), beam=K.m(0x4a3420,{rough:0.9}), iron=K.m(0x2a2624,{rough:0.6,metal:0.5});
+    K.box(0,-0.1,0,9,0.1,7,floor,g,0,'r'); K.box(0,3.3,0,9,0.1,7,dark,g,0,'r');                                           // floor, ceiling
+    K.box(0,0,-3.5,9,3.3,0.12,wall,g,0,'r'); K.box(-4.5,0,0,0.12,3.3,7,wall,g,0,'r'); K.box(4.5,0,0,0.12,3.3,7,wall,g,0,'r'); K.box(0,0,3.5,9,3.3,0.12,wall,g,0,'r');
+    for(const x of [-3,0,3]) K.box(x,3.12,0,0.16,0.18,7,beam,g);                                                       // ceiling joists
+    K.box(0,0,-3.42,9,0.16,0.04,dark,g); K.box(0,1.02,-3.42,9,0.07,0.05,dark,g);                                        // skirting and a chair rail
+    // the west window: the low sun comes through it, four panes, a light lying across the floor
+    { const wx=-4.43; K.box(wx,1.15,0.6,0.06,1.5,1.5,K.mb(0xffb46a,{fog:false}),g,0,false); K.box(wx+0.03,1.86,0.6,0.05,0.06,1.5,dark,g); K.box(wx+0.03,1.15,0.6,0.05,1.5,0.06,dark,g);
+      for(const dz of [-0.78,0.78]) K.box(wx+0.02,1.1,0.6+dz,0.09,1.6,0.09,dark,g); K.box(wx+0.02,1.1,0.6,0.09,0.07,1.65,dark,g); K.box(wx+0.02,2.65,0.6,0.09,0.08,1.65,dark,g); K.box(wx+0.1,1.04,0.6,0.22,0.05,1.75,dark,g);
+      const p=K.pool(-2.2,0.012,0.9,4.6,2.6,0xff9a50,0.5,g); p.rotation.z=0.25; K.glow(-4.2,1.9,0.6,3.4,0xffa860,0.5,g);
+ }
+    // the luggage shelves on the back wall: three boards on iron brackets, a rail along each front
+    const shelf=K.m(0x5e4530,{rough:0.85});
+    for(const [y,d] of [[0.55,0.62],[1.35,0.56],[2.1,0.5]]){ K.box(0.6,y,-3.44+d/2,6.4,0.05,d,shelf,g); K.box(0.6,y+0.05,-3.44+d-0.02,6.4,0.07,0.025,dark,g);
+      for(const x of [-2.5,-0.9,0.7,2.3,3.7]){ K.box(x,y-0.3,-3.4,0.04,0.3,0.04,iron,g); const br=K.box(x,y-0.18,-3.44+d*0.45,0.03,0.03,d*0.9,iron,g); br.rotation.x=0.45; } }
+    for(const x of [-2.62,3.82]) K.box(x,0,-3.15,0.07,2.2,0.6,shelf,g);
+    // the bags: suitcases with straps and corner caps, carpet bags, a trunk, hat boxes, a bundle
+    const cols=[0x6a4a30,0x4a5a52,0x7a3a2a,0x3a3a4a,0x8a6a3a,0x5a2a2a,0x44503a,0x2e2a26,0x7a5a4a,0x55402c], brass=K.m(0xb08a3a,{rough:0.4,metal:0.7}), strapM=K.m(0x2a1c12,{rough:0.8});
+    const M=i=>K.m(cols[i%cols.length],{rough:0.88});
+    const suit=(x,y,z,w,h,d,i,ry)=>{ const s=K.grp(x,y,z,ry||0,g), m=M(i); K.box(0,0,0,w,h,d,m,s); K.box(0,h*0.47,0,w+0.004,h*0.05,d+0.004,strapM,s);
+      for(const sx of [-0.3,0.3]) K.box(sx*w,0,0,0.035,h+0.004,d+0.006,strapM,s);
+      for(const sx of [-1,1]) for(const sy of [0,1]) K.box(sx*(w/2-0.025),sy*(h-0.05),d/2-0.02,0.05,0.05,0.045,brass,s);
+      K.box(0,h,0,w*0.3,0.03,0.03,strapM,s); for(const sx of [-0.15,0.15]) K.box(sx*w,h*0.43,d/2+0.004,0.04,0.035,0.012,brass,s); return s; };
+    const carpet=(x,y,z,r,i,ry)=>{ const s=K.grp(x,y,z,ry||0,g), m=M(i); K.sph(0,r*0.62,0,r,m,s,{sy:0.62,sz:0.6}); K.box(0,0,0,r*1.5,0.03,r*0.9,strapM,s); K.box(0,r*1.16,0,r*1.0,0.035,0.05,brass,s);
+      const hd=new T.Mesh(new T.TorusGeometry(r*0.3,0.014,6,14,PI),strapM); STORY3D.res.push(hd.geometry); hd.position.set(0,r*1.18,0); s.add(hd); return s; };
+    const hat=(x,y,z,r,h,i)=>{ const s=K.grp(x,y,z,0,g), m=M(i); K.cyl(0,0,0,r,h,m,s,{seg:20}); K.cyl(0,h,0,r+0.012,0.05,m,s,{seg:20}); K.cyl(0,h*0.4,0,r+0.004,0.03,strapM,s,{seg:20}); return s; };
+    suit(-2.1,0.6,-3.1,0.62,0.42,0.4,0); suit(-1.35,0.6,-3.12,0.5,0.34,0.36,3,0.12); carpet(-0.6,0.6,-3.12,0.27,2); suit(0.2,0.6,-3.1,0.74,0.48,0.42,4,-0.05); hat(1.0,0.6,-3.14,0.2,0.24,5); suit(1.75,0.6,-3.1,0.6,0.4,0.4,6); carpet(2.6,0.6,-3.12,0.3,7,0.2); suit(3.35,0.6,-3.12,0.52,0.5,0.34,8,-0.1);
+    suit(-2.15,1.4,-3.14,0.56,0.36,0.34,5,0.06); hat(-1.45,1.4,-3.16,0.17,0.2,1); suit(-0.75,1.4,-3.14,0.66,0.3,0.36,9); suit(-0.75,1.72,-3.14,0.5,0.2,0.32,2,0.1); carpet(0.25,1.4,-3.16,0.24,4,-0.2); suit(1.2,1.4,-3.14,0.7,0.44,0.36,1); suit(2.2,1.4,-3.15,0.48,0.32,0.34,0,0.15); hat(2.95,1.4,-3.16,0.19,0.22,8); carpet(3.5,1.4,-3.17,0.2,6);
+    suit(-1.9,2.15,-3.18,0.7,0.3,0.34,7); suit(-0.9,2.15,-3.18,0.5,0.36,0.3,6,0.1); hat(-0.1,2.15,-3.19,0.18,0.26,3); suit(0.75,2.15,-3.18,0.64,0.26,0.32,2,-0.08); carpet(1.7,2.15,-3.19,0.22,9); suit(2.7,2.15,-3.18,0.74,0.34,0.32,5); suit(3.5,2.15,-3.19,0.4,0.28,0.28,4,0.2);
+    { const tr=K.grp(-3.3,0,-2.75,0.1,g), m=K.m(0x4a3626,{rough:0.9}); K.box(0,0,0,1.0,0.5,0.56,m,tr); K.box(0,0.5,0,1.02,0.1,0.58,m,tr); for(const x of [-0.35,0,0.35]) K.box(x,0,0,0.05,0.61,0.6,brass,tr); K.box(0,0.3,0.285,0.1,0.1,0.02,brass,tr); }
+    // paper tags on some of the handles: nobody's name on any of them
+    const tagT=K.tex(64,96,(c,w,h)=>{ c.fillStyle='#d8c8a4'; c.fillRect(0,0,w,h); c.strokeStyle='#6a5a40'; c.lineWidth=2; c.strokeRect(3,3,w-6,h-6); c.beginPath(); c.arc(w/2,14,5,0,7); c.stroke(); c.fillStyle='rgba(60,50,40,.35)'; for(const y of [44,58,72]) c.fillRect(12,y,w-24,3); });
+    const tagM=K.m(0xffffff,{map:tagT,rough:0.9,side:2});
+    for(const [x,y,z,r] of [[-2.1,0.9,-2.88,0.2],[0.2,0.96,-2.87,-0.15],[1.2,1.72,-2.94,0.1],[2.7,2.37,-3.0,-0.2],[-0.75,1.6,-2.95,0.3]]){ const t=K.pl(x,y,z,0.07,0.105,tagM,g,r,0); t.rotation.z=r*0.6; }
+    // a bench in the middle of the room, the stove, the ticket window in the east wall, the station clock (its hands gone)
+    { const b=K.grp(0.9,0,0.35,0,g), w=K.m(0x6a4c32,{rough:0.8}); for(let i=0;i<4;i++) K.box(0,0.44,-0.2+i*0.135,2.6,0.035,0.11,w,b); for(let i=0;i<3;i++) K.box(0,0.62+i*0.15,-0.31-i*0.03,2.6,0.11,0.03,w,b);
+      for(const x of [-1.2,0,1.2]){ K.box(x,0,0.18,0.06,0.44,0.06,iron,b); K.box(x,0,-0.3,0.06,1.05,0.06,iron,b); K.box(x,0.4,-0.06,0.05,0.05,0.5,iron,b); } }
+    { const s=K.grp(-3.4,0,-0.9,0,g); K.cyl(0,0.12,0,0.3,0.78,iron,s,{seg:14}); K.cyl(0,0.9,0,0.33,0.05,iron,s,{seg:14}); for(const a of [0,2.1,4.2]) K.box(Math.cos(a)*0.24,0,Math.sin(a)*0.24,0.05,0.14,0.05,iron,s); K.cyl(0,0.95,0,0.07,2.3,iron,s,{seg:10}); K.box(0,0.42,0.3,0.2,0.2,0.02,K.m(0x1a1412,{rough:0.5}),s); }
+    { const x=4.43; K.box(x,1.0,-1.2,0.05,0.95,1.1,K.m(0x1a1410,{rough:0.6}),g); for(let i=-3;i<=3;i++) K.box(x-0.03,1.0,-1.2+i*0.15,0.02,0.95,0.02,brass,g); K.box(x-0.12,0.96,-1.2,0.3,0.05,1.3,dark,g); K.box(x-0.02,1.95,-1.2,0.06,0.1,1.3,dark,g);
+      const tk=K.tex(256,64,(c,w,h)=>{ c.fillStyle='#2a1c12'; c.fillRect(0,0,w,h); K.txt(c,'TICKETS',w/2,h/2,34,'#d8b870',w-30,'Georgia,"Times New Roman",serif','700'); }); K.pl(x-0.06,2.2,-1.2,1.1,0.26,K.m(0xffffff,{map:tk,rough:0.8}),g,-PI/2,0); }
+    { const ck=K.tex(128,128,(c,w,h)=>{ c.fillStyle='#e8dcc0'; c.beginPath(); c.arc(64,64,60,0,7); c.fill(); c.strokeStyle='#2a1c12'; c.lineWidth=5; c.stroke(); c.fillStyle='#2a1c12'; for(let i=0;i<12;i++){ const a=i*PI/6; c.fillRect(64+Math.sin(a)*48-2,64-Math.cos(a)*48-2,4,4); } c.beginPath(); c.arc(64,64,4,0,7); c.fill(); });
+      K.cyl(1.6,2.52,-3.4,0.27,0.06,dark,g,{seg:24,rx:PI/2}); const f=K.pl(1.6,2.55,-3.36,0.5,0.5,K.m(0xffffff,{map:ck,rough:0.7,alpha:1}),g,0,0); f.material.transparent=true; }
+    K.glow(1.5,2.3,0.5,5,0xffb070,0.12,g);
+    return g;
+  }
+  const depotEnv={sky:0x1a120c,fog:[0x2a1a10,14,40],sun:[0xffb878,0.85],hemi:[0xffd2a0,0x4a2e1c,0.5]};
+  D.bags={c:[2.75,SY+1.42,2.75],l:[-0.2,SY+1.28,-3.3],c2:[2.3,SY+1.42,2.6],l2:[-0.3,SY+1.28,-3.3],fov:44,dur:30,veil:0.12,tint:'#0a0604',env:depotEnv,solo:1,props(K){ waitingRoom(K); }};
+  FX.bags=1;
+  /* the small bag she picks, open on the bench: a festival fan, its colours gone pale */
+  D.fan={c:[1.33,SY+1.16,0.93],l:[1.2,SY+0.52,0.34],c2:[1.31,SY+1.12,0.9],l2:[1.2,SY+0.52,0.34],fov:34,dur:22,veil:0.06,tint:'#0a0604',env:depotEnv,solo:1,also:['bags'],props(K){
+      const T=K.T, g=K.grp(1.2,SY+0.475,0.33,0.22);
+      const lea=K.m(0x7a4a30,{rough:0.75}), lea2=K.m(0x5e3722,{rough:0.8}), lin=K.m(0x4a5a52,{rough:0.95}), brass=K.m(0xc09a44,{rough:0.35,metal:0.8}), W=0.36, H=0.11, Dp=0.24;
+      K.shade(0,0,0,0.62,0.5,0.55,g);
+      // the bag, open: four walls round its lining (so the fan lies inside it), piped edges, two straps with buckles, the lid standing back on its hinges
+      K.box(0,0,0,W,0.012,Dp,lea,g); K.box(0,0.012,0,W-0.03,0.004,Dp-0.03,lin,g,0,false);
+      for(const s2 of [-1,1]){ K.box(0,0,s2*(Dp/2-0.008),W,H,0.016,lea,g); K.box(s2*(W/2-0.008),0,0,0.016,H,Dp,lea,g); K.box(0,0.012,s2*(Dp/2-0.018),W-0.03,H-0.014,0.004,lin,g,0,false); K.box(s2*(W/2-0.018),0.012,0,0.004,H-0.014,Dp-0.03,lin,g,0,false);
+        K.box(0,H-0.004,s2*(Dp/2-0.008),W+0.006,0.008,0.022,lea2,g); K.box(s2*(W/2-0.008),H-0.004,0,0.022,0.008,Dp+0.006,lea2,g); }
+      for(const x of [-0.1,0.1]){ K.box(x,0.0,Dp/2+0.001,0.03,H*0.8,0.004,lea2,g); K.box(x,H*0.52,Dp/2+0.005,0.04,0.026,0.006,brass,g); }
+      const lid=K.grp(0,H,-Dp/2,0,g); lid.rotation.x=-1.92; K.box(0,0,Dp/2,W+0.006,0.024,Dp+0.006,lea,lid); K.box(0,0.024,Dp/2,W-0.03,0.003,Dp-0.03,lin,lid,0,false);
+      for(const x of [-0.1,0.1]) K.box(x,-0.004,Dp/2,0.03,0.004,Dp+0.01,lea2,lid);
+      const hd=new T.Mesh(new T.TorusGeometry(0.05,0.009,6,14,PI),lea2); STORY3D.res.push(hd.geometry); hd.position.set(0,0.0,Dp+0.004); hd.rotation.x=PI/2; lid.add(hd);
+      // the fan (an uchiwa): paper on split bamboo, its colours gone pale. It lies in the bag, its handle over the front edge
+      const ft=K.tex(512,512,(c,w,h)=>{ c.clearRect(0,0,w,h); c.save(); c.beginPath(); c.ellipse(w/2,h*0.5,w*0.47,h*0.46,0,0,7); c.clip();
+        const gr=c.createLinearGradient(0,0,w,h); gr.addColorStop(0,'#efe8d8'); gr.addColorStop(1,'#ddd0b8'); c.fillStyle=gr; c.fillRect(0,0,w,h);
+        c.strokeStyle='rgba(120,100,70,.3)'; c.lineWidth=2; for(let i=-11;i<=11;i++){ c.beginPath(); c.moveTo(w/2,h*1.02); c.lineTo(w/2+i*w*0.06,0); c.stroke(); }            // the ribs showing through the paper
+        c.fillStyle='rgba(110,150,190,.5)'; for(let i=0;i<5;i++){ c.beginPath(); c.arc(60+i*100,h*0.9+Math.sin(i)*8,74,PI,0); c.fill(); }                                     // waves, washed out
+        const bl=(x,y,r,col)=>{ c.fillStyle=col; c.beginPath(); c.arc(x,y,r*0.5,0,7); c.fill(); c.strokeStyle=col; c.lineWidth=4; for(let k=0;k<12;k++){ const a=k*PI/6; c.beginPath(); c.moveTo(x+Math.cos(a)*r*0.8,y+Math.sin(a)*r*0.8); c.lineTo(x+Math.cos(a)*r*1.9,y+Math.sin(a)*r*1.9); c.stroke(); } };
+        bl(118,170,22,'rgba(200,110,110,.5)'); bl(402,150,26,'rgba(190,150,90,.5)'); bl(330,74,14,'rgba(120,140,190,.5)');                                               // fireworks
+        K.txt(c,'祭',w/2,h*0.47,230,'rgba(176,58,46,.7)',280,MIN,'900');
+        c.fillStyle='rgba(255,255,255,.2)'; for(let i=0;i<40;i++) c.fillRect((i*131)%w,(i*71)%h,30,2); c.restore();
+        c.strokeStyle='#8a7a5a'; c.lineWidth=6; c.beginPath(); c.ellipse(w/2,h*0.5,w*0.465,h*0.455,0,0,7); c.stroke(); });
+      const fan=K.grp(0.03,H+0.012,Dp/2-0.012,0.42,g); fan.rotation.order='YXZ'; fan.rotation.x=-PI/2-0.36;        // its neck rests on the front edge, its far rim down in the bag
+      const bam=K.m(0xc4a672,{rough:0.6});
+      const face=K.pl(0,0.125,0,0.25,0.25,K.m(0xffffff,{map:ft,rough:0.95,side:2,alpha:1}),fan,0,0); face.castShadow=true;
+      K.box(0,-0.14,-0.004,0.02,0.15,0.008,bam,fan); K.box(0,0.004,-0.004,0.15,0.012,0.006,bam,fan);
+      K.pool(0.0,0.5,0.05,1.5,1.1,0xffb060,0.2,g);
+    }};
+  FX.fan=1;
+
+  /* ===== the last chapter: a hospital room. What the eyes open on: the ceiling over the bed; then the call lamp at the bedside ===== */
+  function ward(K){
+    const T=K.T, g=K.grp(0,SY,40,0);
+    const ceilT=K.tex(512,512,(c,w,h)=>{ c.fillStyle='#eef0ee'; c.fillRect(0,0,w,h); c.fillStyle='rgba(150,160,160,.5)'; for(let y=0;y<h;y+=8) for(let x=((y/8)%2)*4;x<w;x+=8) c.fillRect(x,y,1.4,1.4);
+      c.strokeStyle='#c9cfce'; c.lineWidth=5; for(let i=0;i<=4;i++){ c.beginPath(); c.moveTo(i*w/4,0); c.lineTo(i*w/4,h); c.stroke(); c.beginPath(); c.moveTo(0,i*h/4); c.lineTo(w,i*h/4); c.stroke(); } });
+    ceilT.wrapS=ceilT.wrapT=T.RepeatWrapping; ceilT.repeat.set(2,2);
+    const white=K.m(0xf2f3f0,{rough:0.9}), wall=K.m(0xbfcbc2,{rough:0.92}), steel=K.m(0xb8bec2,{rough:0.35,metal:0.8}), grey=K.m(0x9aa3a6,{rough:0.6}), mint=K.m(0xa8d0c4,{rough:0.95,side:2});
+    K.box(0,2.7,0,5.2,0.1,4.6,K.m(0xffffff,{map:ceilT,rough:0.95}),g,0,'r'); K.box(0,-0.1,0,5.2,0.1,4.6,K.m(0xc9d2cc,{rough:0.6}),g,0,'r');
+    K.box(0,0,-2.3,5.2,2.7,0.1,wall,g,0,'r'); K.box(0,0,2.3,5.2,2.7,0.1,wall,g,0,'r'); K.box(-2.6,0,0,0.1,2.7,4.6,wall,g,0,'r'); K.box(2.6,0,0,0.1,2.7,4.6,wall,g,0,'r');
+    // two light panels let into the ceiling, a sprinkler, a vent
+    const lp=K.mb(0xffffff,{fog:false});
+    lp.toneMapped=false;
+    for(const [x,z] of [[-0.7,0.25],[1.0,1.55]]){ K.box(x,2.675,z,0.62,0.03,1.22,lp,g,0,false); for(const s2 of [-1,1]){ K.box(x+s2*0.33,2.67,z,0.04,0.03,1.3,steel,g,0,false); K.box(x,2.67,z+s2*0.63,0.7,0.03,0.04,steel,g,0,false); } K.glow(x,2.6,z,2.2,0xffffff,0.45,g); }
+    K.cyl(0.6,2.63,-0.5,0.03,0.07,steel,g,{seg:10}); K.box(1.6,2.685,-1.2,0.5,0.015,0.5,grey,g);
+    // the curtain rail round the bed and the curtain drawn back along its right side
+    const rail=K.m(0xd8dcda,{rough:0.4,metal:0.5});
+    K.box(1.25,2.56,0.1,0.035,0.035,3.6,rail,g); K.box(0.0,2.56,1.9,2.5,0.035,0.035,rail,g); for(const z of [-1.2,0.6]) K.box(1.25,2.59,z,0.02,0.11,0.02,rail,g);
+    const cuT=K.tex(256,64,(c,w,h)=>{ c.fillStyle='#b9dcd0'; c.fillRect(0,0,w,h); for(let i=0;i<16;i++){ const x=i*16; const gr=c.createLinearGradient(x,0,x+16,0); gr.addColorStop(0,'rgba(0,0,0,.16)'); gr.addColorStop(0.5,'rgba(255,255,255,.14)'); gr.addColorStop(1,'rgba(0,0,0,.16)'); c.fillStyle=gr; c.fillRect(x,0,16,h); } });
+    const cu=K.m(0xffffff,{map:cuT,rough:0.95,side:2});
+    for(let i=0;i<7;i++){ const p=K.pl(1.25+(i%2?0.05:-0.05),1.42,0.6+i*0.17,0.2,2.2,cu,g,PI/2+(i%2?0.5:-0.5),0); p.castShadow=false; }
+    // the drip stand by the right shoulder: pole, hooks, the bag, the chamber, the line running down to the bed
+    { const s=K.grp(1.0,0,-1.35,0.5,g); K.cyl(0,0,0,0.012,2.02,steel,s,{seg:8}); for(const a of [0,PI/2]){ const h=K.box(0,2.0,0,0.36,0.012,0.012,steel,s); h.rotation.y=a; }
+      for(const [x,z] of [[0.18,0],[-0.18,0],[0,0.18],[0,-0.18]]) K.box(x,1.95,z,0.01,0.05,0.01,steel,s);
+      const bag=K.m(0xe8f4f6,{rough:0.2,op:0.55}); K.box(0.18,1.66,0,0.12,0.26,0.035,bag,s,0,false); K.box(0.18,1.66,0,0.1,0.12,0.03,K.m(0xcfe8f0,{rough:0.2,op:0.5}),s,0,false);
+      K.box(0.18,1.8,0.019,0.07,0.07,0.001,K.m(0xffffff,{rough:0.9}),s,0,false); K.cyl(0.18,1.55,0,0.012,0.09,K.m(0xf4fbfc,{op:0.6,rough:0.2}),s,{seg:8,sh:false}); K.cyl(0.18,0.95,0,0.003,0.6,K.m(0xe8f0f0,{op:0.7}),s,{seg:5,sh:false});
+      for(const a of [0,1.26,2.51,3.77,5.03]){ const l=K.box(Math.cos(a)*0.16,0.02,Math.sin(a)*0.16,0.32,0.02,0.03,steel,s); l.rotation.y=-a; } }
+    // the bedside monitor on its arm: one green line still drawing
+    { const m=K.grp(-1.0,1.72,-1.55,0.5,g); const scr=K.tex(256,160,(c,w,h)=>{ c.fillStyle='#04100c'; c.fillRect(0,0,w,h); c.strokeStyle='rgba(60,200,140,.18)'; c.lineWidth=1; for(let x=0;x<w;x+=16){ c.beginPath(); c.moveTo(x,0); c.lineTo(x,h); c.stroke(); } for(let y=0;y<h;y+=16){ c.beginPath(); c.moveTo(0,y); c.lineTo(w,y); c.stroke(); }
+        c.strokeStyle='#4dffb0'; c.lineWidth=2.5; c.shadowColor='#4dffb0'; c.shadowBlur=6; c.beginPath(); for(let x=0;x<w;x+=2){ const p=(x%84)/84, y=58-(p>0.42&&p<0.46?-10:p>=0.46&&p<0.5?40:p>=0.5&&p<0.54?-16:p>0.7&&p<0.82?8*Math.sin((p-0.7)/0.12*PI):0); x?c.lineTo(x,y):c.moveTo(x,y); } c.stroke();
+        c.strokeStyle='#ffd24d'; c.shadowColor='#ffd24d'; c.beginPath(); for(let x=0;x<w;x+=2){ const y=118-10*Math.sin(x/26); x?c.lineTo(x,y):c.moveTo(x,y); } c.stroke(); c.shadowBlur=0; });
+      K.box(0,0,0,0.46,0.34,0.09,K.m(0xdfe3e0,{rough:0.6}),m); K.pl(0,0.17,0.047,0.4,0.27,K.mb(0xffffff,{map:scr,fog:false}),m,0,0); K.box(0,-0.02,-0.2,0.05,0.05,0.4,grey,m); K.glow(0,0.17,0.3,0.9,0x50ffb0,0.16,m); }
+    // the head wall: the service rail with its outlets and gas valves, the call unit with its small lamp, the cord
+    K.box(0,1.28,-2.2,2.6,0.2,0.07,K.m(0xb9c4c0,{rough:0.6}),g); K.box(0,1.27,-2.2,2.64,0.012,0.08,steel,g); K.box(0,1.478,-2.2,2.64,0.012,0.08,steel,g);
+    for(const [x,c] of [[-1.0,0x2a8a5a],[-0.78,0xd8d8d8],[-0.56,0xc8a020]]){ K.cyl(x,1.38,-2.12,0.035,0.05,K.m(c,{rough:0.5}),g,{seg:12,rx:PI/2}); K.cyl(x,1.38,-2.09,0.022,0.03,steel,g,{seg:10,rx:PI/2}); }
+    for(const x of [0.5,0.72,0.94]){ K.box(x,1.33,-2.16,0.1,0.1,0.012,K.m(0xf7f7f4,{rough:0.6}),g); for(const dx of [-0.018,0.018]) K.box(x+dx,1.375,-2.152,0.006,0.022,0.004,K.m(0x222222),g); }
+    { const u=K.grp(-0.3,1.5,-2.2,0,g); K.box(0,0,0,0.13,0.2,0.05,K.m(0xeef0ec,{rough:0.6}),u); K.box(0,0.035,0.026,0.07,0.035,0.004,grey,u);
+      const lampM=K.mb(0x5a3a22,{fog:false}); lampM.toneMapped=false; const lamp=K.sph(0,0.14,0.03,0.02,lampM,u,{sh:false}); K.cyl(0,0.125,0.02,0.027,0.03,grey,u,{seg:12,rx:PI/2,sh:false}); const gl=K.glow(0,0.14,0.06,0.001,0xffb060,0,u);
+      u.userData.lamp=lampM; u.userData.gl=gl; g.userData.call=u;
+      const pts=[]; for(let i=0;i<=10;i++){ const t=i/10; pts.push(new T.Vector3(0.02+t*0.35,-0.02-0.5*Math.sin(t*PI*0.9)-t*0.3,0.03+t*0.5)); }
+      K.geo(new T.TubeGeometry(new T.CatmullRomCurve3(pts),20,0.006,6),K.m(0xdedfd8,{rough:0.6}),u); K.box(0.37,-0.4,0.53,0.035,0.09,0.03,K.m(0xeef0ec,{rough:0.6}),u); K.sph(0.37,-0.33,0.546,0.011,K.m(0xd24a3a,{rough:0.5}),u); }
+    // the bed: head board, mattress, pillow, the blanket; a chair drawn up on the right, where somebody has been sitting
+    { const b=K.grp(0,0,-0.95,0,g); for(const x of [-0.52,0.52]) K.cyl(x,0,-1.1,0.02,1.15,steel,b,{seg:8}); K.box(0,1.12,-1.1,1.08,0.03,0.03,steel,b); K.box(0,0.62,-1.1,1.0,0.44,0.02,K.m(0xdfe6ea,{rough:0.6}),b);
+      K.box(0,0.42,0,1.02,0.14,2.1,white,b); K.box(0,0.3,0,1.06,0.12,2.14,grey,b); K.box(0,0.56,-0.72,0.66,0.1,0.42,K.m(0xfbfbf9,{rough:0.95}),b); K.box(0,0.56,0.42,1.06,0.07,1.3,K.m(0xcfe0ea,{rough:0.95}),b); K.box(0,0.6,-0.22,1.06,0.04,0.16,white,b); }
+    { const c=K.grp(1.02,0,-0.35,-PI/2,g), w=K.m(0x8a6a4a,{rough:0.7}); K.box(0,0.44,0,0.42,0.04,0.4,w,c); K.box(0,0.48,-0.19,0.42,0.42,0.03,w,c); for(const [x,z] of [[-0.18,-0.17],[0.18,-0.17],[-0.18,0.17],[0.18,0.17]]) K.box(x,0,z,0.03,0.44,0.03,w,c); }
+    // the window on the left: blinds half open, morning behind them
+    { const x=-2.53; K.box(x,1.0,0.5,0.03,1.3,1.6,K.mb(0xf4fbff,{fog:false}),g,0,false); for(let i=0;i<13;i++) K.box(x+0.04,1.04+i*0.1,0.5,0.03,0.055,1.6,K.m(0xe4e8e4,{rough:0.7}),g,0,false); K.glow(x+0.3,1.6,0.5,3.2,0xeaf6ff,0.35,g); }
+    return g;
+  }
+  const wardEnv={sky:0xe8ece8,fog:[0xe8ece8,30,90],sun:[0xfff6e8,0.55],hemi:[0xffffff,0xb4beb8,0.8]};
+  D.wake={c:[0.02,SY+0.74,40-1.52],l:[0.22,SY+2.7,40-0.1],c2:[0.02,SY+0.76,40-1.5],l2:[0.3,SY+2.7,40+0.05],fov:62,dur:14,veil:0.0,tint:'#ffffff',env:wardEnv,solo:1,props(K){ ward(K); }};
+  D.lamp={c:[0.62,SY+1.22,40-0.7],l:[-0.26,SY+1.47,40-2.2],c2:[0.52,SY+1.25,40-0.82],l2:[-0.27,SY+1.5,40-2.2],fov:34,dur:6,veil:0.12,tint:'#0a1014',env:Object.assign({},wardEnv,{sun:[0xfff6e8,0.3],hemi:[0xdfe8ee,0x8a948e,0.5],exp:0.8}),solo:1,also:['wake'],
+    tick(g,u){ const X=STORY3D, w=X.sets.wake, c=w&&w.children[0]&&w.children[0].userData.call; if(!c) return;
+      const k=u<0.5?0:u<1.5?(u-0.5):u<2.2?1:Math.max(0,1-(u-2.2)/1.3), e=k*k*(3-2*k);
+      c.userData.lamp.color.setRGB(0.3+e*1.5,0.2+e*0.85,0.12+e*0.3); c.userData.gl.scale.setScalar(0.001+e*0.2); c.userData.gl.material.opacity=e*0.75; }};
+}
 try{ storyMarkStages(); }catch(e){}
 
 if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',()=>StageClips.init()); else StageClips.init();
