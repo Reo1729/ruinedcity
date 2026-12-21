@@ -23847,22 +23847,59 @@ function q5_rain(o){
   world.add(ls); return ls;
 }
 
-/** a flight of solid steps climbing the local +z of a frame turned by dir at (x,z), with a sloping parapet (solid, stepped
-    just under its slope) on each open side: sides = [-1] / [1] / [-1,1] (local x) */
-function q5_stair(F,x,z,dir,n,rise,run,width,y0,mat,sides,pmat,nose){
-  const G=nx_at(F,x,z,dir), L=n*run, H=n*rise, a=Math.atan2(H,L), sl=Math.hypot(H,L); y0=y0||0;
+/** a flight of solid steps climbing the local +z of a frame turned by dir at (x,z). sides = [-1] / [1] / [-1,1] (local x) get
+    either a balustrade standing on the treads (style 'rail', the default: a newel post at each end, a post every third step,
+    a baluster on every other step, a handrail and a bottom rail on the slope, solid up to the handrail) or a parapet wall
+    beside the flight (style 'wall': stepped in even runs of a few treads, each run's top 1.1 m or more over its treads
+    and 0.65 m or more over the run below it, so the CPU's map never takes its coping, or the top end of it next to a
+    landing's rail, for a ledge a hop reaches; a handrail on its inner face; nothing sticking out past the first or the last step) */
+function q5_stair(F,x,z,dir,n,rise,run,width,y0,mat,sides,pmat,nose,style){
+  const G=nx_at(F,x,z,dir), L=n*run, H=n*rise, a=Math.atan2(H,L), ca=Math.cos(a), k=rise/run; y0=y0||0;
   for(let i=0;i<n;i++){ G.box(0,y0,(i+0.5)*run,width,(i+1)*rise,run+0.02,mat,true); if(nose) G.vis(0,y0+(i+1)*rise+0.006,i*run+0.05,width-0.1,0.012,0.08,nose); }
-  for(const sd of (sides||[])){ const px=sd*(width/2+0.07);
-    G.vis(px,y0+H/2+0.72,L/2,0.14,1.5,sl+0.3,pmat||mat,0,-a,0);
-    G.vis(px,y0+H/2+1.5,L/2,0.18,0.06,sl+0.3,MAT.q5_rail||MAT.nx_steelL,0,-a,0);
-    // the side walls stand 1.45 m over each tread: higher than a hop (1.26 m), so neither a player nor the nav's hop links
-    // (JUMP_RISE 1.0) go over them sideways; the stair is used from its ends only
-    for(let i=0;i<n;i++) addCollider(G.X(px,(i+0.5)*run),y0,G.Z(px,(i+0.5)*run),0.14,(i+0.5)*rise+1.45,run+0.02,G.rot); }
+  const yn=(zz)=>y0+rise+zz*k;                       // the line over the noses of the steps
+  const tilt=(px,z0,z1,off,w,hv,m)=>{ const zc=(z0+z1)/2, l=(z1-z0)/ca; G.vis(px,yn(zc)+off+hv/2,zc,w,hv*ca,l,m,0,-a,0); };
+  pmat=pmat||mat;
+  for(const sp of (sides||[])){ const sd=typeof sp==='number'?sp:sp.s, from=typeof sp==='number'?0:(sp.from||0);   // ({s,from}: that rail starts at step from, to step on from the side)
+    if(style==='wall'){
+      const px=sd*(width/2+0.07), t=0.14, m=Math.max(1,Math.floor(n/Math.ceil(0.65/rise)));
+      for(let k=0;k<m;k++){ const i0=Math.round(k*n/m), i1=Math.round((k+1)*n/m), top=i1*rise+1.1, zc=(i0+i1)/2*run, l=(i1-i0)*run;
+        G.box(px,y0,zc,t,top,l,pmat,true); G.vis(px,y0+top+0.03,zc,t+0.06,0.06,l+0.02,pmat); }
+      // a handrail on the wall's inner face, 0.9 m over the noses, on a bracket at each end and between the runs
+      const hx=sd*(width/2-0.045), z0=0.5*run, z1=(n-0.5)*run, hm=nose||pmat;
+      if(n>1){ tilt(hx,z0,z1,0.9,0.045,0.045,hm); tilt(sd*(width/2+0.16),z0,z1,-0.3,0.03,0.3,mat);   // and a stringer band along the outer face
+        for(let k=0;k<=m;k++){ const zb=Math.min(z1,Math.max(z0,Math.round(k*n/m)*run)); G.vis(sd*(width/2-0.02),yn(zb)+0.9,zb,0.05,0.03,0.03,hm); } }
+    } else {
+      const px=sd*(width/2-0.06), m=pmat, z0=(from+0.5)*run, z1=(n-0.5)*run;
+      for(let i=from;i<n;i++){ const zc=(i+0.5)*run, tr=y0+(i+1)*rise, end=(i===from||i===n-1), post=end||(i-from)%3===0;
+        if(post) G.vis(px,(tr+yn(zc)+(end?1.08:1.0))/2,zc,end?0.1:0.065,yn(zc)+(end?1.08:1.0)-tr,end?0.1:0.065,m);
+        else G.vis(px,(tr+yn(zc)+0.94)/2,zc,0.03,yn(zc)+0.94-tr,0.03,m);
+        addCollider(G.X(px,zc),y0,G.Z(px,zc),0.06,(i+1)*rise+0.97,run,G.rot); }
+      for(const zc of [z0,z1]) G.vis(px,yn(zc)+1.1,zc,0.13,0.04,0.13,m);
+      if(n-from>1){ tilt(px,z0,z1,0.94,0.07,0.06,m); tilt(px,z0,z1,0.1,0.04,0.05,m); }
+    }
+  }
   return y0+H;
 }
 /** a round slab (a turntable, a stage, a carousel floor) of radius r on y0..y0+h: n bars through the centre, side by side, make it solid */
 function q5_disc(F,x,z,r,y0,h,n){ n=n||8; const w=2*r*Math.tan(Math.PI/(2*n));
   for(let i=0;i<n;i++) q5_col(F,x,y0,z,w,h,2*r,i*Math.PI/n); }
+/** an octagonal block: a w x d rectangle round (x,z) with its corners cut back c at 45 degrees, from y0 up to y1. Drawn as faces (no
+    face lies on another), solid as five boxes that stay inside the outline. steps: corners [sx,sz] (+-1) whose cut face gets a flight
+    of n steps (rise/run) up from the ground, width sw */
+/** the collider of a round post, tank or drum (apothem a, y0..y0+h): a regular n-gon (8 or 16) of n/2 bars, each turned
+    by 360/n degrees from the last, kept inside the drawn round (a square box round a round thing has corners in thin
+    air; a body that runs into the n-gon off-centre slides round it) */
+function q5_post(F,x,y0,z,a,h,n){ n=n||8; const s=2*a*Math.tan(Math.PI/n); for(let k=0;k<n/2;k++) q5_col(F,x,y0,z,s,h,2*a,k*2*Math.PI/n); }
+function q5_oct(F,x,z,w,d,c,y0,y1,top,side,fk,steps,n,run,sw,smat,nose){
+  const hw=w/2, hd=d/2, P=[[x-hw+c,z-hd],[x+hw-c,z-hd],[x+hw,z-hd+c],[x+hw,z+hd-c],[x+hw-c,z+hd],[x-hw+c,z+hd],[x-hw,z+hd-c],[x-hw,z-hd+c]];
+  F.face(top,P.map(p=>[p[0],y1,p[1]]),[0,1,0]);
+  for(let i=0;i<8;i++){ const a=P[i], b=P[(i+1)%8], dx=b[0]-a[0], dz=b[1]-a[1], l=Math.hypot(dx,dz);
+    F.face(side,[[a[0],y0,a[1]],[b[0],y0,b[1]],[b[0],y1,b[1]],[a[0],y1,a[1]]],[dz/l,0,-dx/l]); }
+  const h=y1-y0; q5_col(F,x,y0,z,w,h,d-2*c,0,fk); q5_col(F,x,y0,z,w-2*c,h,d,0,fk);
+  for(const sx of [-1,1]) for(const sz of [-1,1]) q5_col(F,x+sx*(hw-0.75*c),y0,z+sz*(hd-0.75*c),c/Math.SQRT2,h,c*Math.SQRT2,Math.atan2(sx,-sz),fk);
+  for(const [sx,sz] of (steps||[])){ const mx=x+sx*(hw-c/2), mz=z+sz*(hd-c/2), o=n*run/Math.SQRT2;
+    q5_stair(F,mx+sx*o,mz+sz*o,Math.atan2(-sx,-sz),n,h/n,run,sw,y0,smat||side,[],null,nose); }
+}
 /** a walkway along the local polyline pts ([[x,z],...]) with its top at y, w wide, th thick: a deck with mitred corners, solid,
     and handrails (1.05 m) along both edges unless open(side,i) says that side of segment i stays open (side -1 left, 1 right
     of the way the polyline runs). -> the mitred edge points, for more railings */
@@ -23940,6 +23977,7 @@ function q5_subOnce(){ return q5_once('sub',()=>{
     q5_sGrey:  new THREE.MeshStandardMaterial({color:0x6c7175, roughness:.6, metalness:.3}),
     q5_sWhite: new THREE.MeshStandardMaterial({color:0xe8e8e4, roughness:.5}),
     q5_sCream: new THREE.MeshStandardMaterial({color:0xd8d0bc, roughness:.7}),
+    q5_sLeaf: new THREE.MeshStandardMaterial({color:0x3f6a38, roughness:.85}), q5_sPot: new THREE.MeshStandardMaterial({color:0xb8b2a6, roughness:.6}),
     q5_sDark:  new THREE.MeshStandardMaterial({color:0x26282b, roughness:.8}),
     q5_sRail:  new THREE.MeshStandardMaterial({color:0x9a9ea2, roughness:.3, metalness:.8}),
     q5_sSleeper:new THREE.MeshStandardMaterial({color:0x7a7772, roughness:1}),
@@ -24053,6 +24091,8 @@ function mapSubway(){
   { const G=F0;
     for(const z of [-18,-12,-6,0,12]){ G.box(0,0,z,0.5,HC,0.7,M.q5_sTileG,true); for(const r of [0,Math.PI]) q5_pic(nx_at(G,0,z+(r?-0.35:0.35),r),A,z<0?'pole1':'pole2',0,2.1,0,0.46,0.23,0,0.004); }
     G.box(0,0,6.3,0.5,BR-0.35,0.7,M.q5_sTileG,true);
+    // a broad column in the middle of the north concourse (it carries the street over the station)
+    G.box(0,PF,-25,1.3,HC-PF,1.3,M.q5_sTileG,true); for(const r of [0,Math.PI/2,Math.PI,-Math.PI/2]) q5_pic(nx_at(G,0,-25,r),A,'mind',0,PF+2.3,0.66,1.0,0.12,0,0.004);
     G.box(0,0,29.4,13.0,EH,0.6,M.q5_sShutter,true); G.vis(0,0.45,29.08,12.4,0.5,0.04,M.nx_haz); G.vis(0,5.1,29.08,12.4,0.3,0.04,M.nx_haz);
     G.vis(0,2.8,29.08,0.12,4.6,0.04,M.q5_sDark); for(const x of [-2.4,2.4]){ G.vis(x,4.3,29.06,0.3,0.3,0.08,M.q5_sLampR); }
     q5_board(G,A,'noentry',0,1.6,29.1,2.6,1.3,Math.PI,0.06);
@@ -24087,10 +24127,18 @@ function mapSubway(){
     F.box(-22,0,-9.575,1.0,PF+1.1,6.85,M.q5_sCream,true); F.vis(-22,PF+1.85,-9.575,0.06,1.5,6.6,M.q5_sGlass);
     F.box(-22,PF+2.6,-9.575,1.0,HC-PF-2.6,6.85,WT,true); for(const z of [-12.9,-6.25]) F.box(-22,PF+1.1,z,1.0,1.5,0.2,M.q5_sCream,true);
     F.box(-22,PF+2.6,0,1.0,HC-PF-2.6,12.3,WT,true);
-    F.box(-22,0,9.575,1.0,HC,6.85,WT,true);
-    for(let k=-4;k<=4;k++){ const z=k*1.5; F.box(-22,PF,z,1.7,1.0,0.3,M.q5_sWhite,true); F.vis(-22,PF+1.02,z,1.72,0.04,0.32,M.q5_sDark);
-      for(const sx of [-0.8,0.8]) F.vis(-22+sx,PF+0.9,z,0.12,0.1,0.32,M.q5_sTeal);
-      for(const sz of [-0.16,0.16]) F.vis(-22,PF+0.72,z+sz,0.9,0.22,0.02,M.q5_sOrange); }
+    // the wall beside the wide gate; its end at the gate is cut back at 45 degrees on both faces (a body brushing it slides off)
+    F.box(-22,0,9.825,1.0,HC,6.35,WT,true); F.box(-22,PF+2.6,6.4,1.0,HC-PF-2.6,0.5,WT,true);
+    F.vis(-22,(PF+2.6)/2,6.65,0.7071,PF+2.6,0.7071,WT,Math.PI/4); q5_col(F,-22,0,6.65,0.7071,PF+2.6,0.7071,Math.PI/4);
+    // five slim gate cabinets with round noses, each solid as one box with a pointed (45 degree) end inside each drawn round
+    // (a shoulder that meets a nose is turned aside, not stopped on a flat end), 1.5 m lanes between them, the staffed aisle by the fare window left open (2.4 m) and the wide
+    // gate at the other end
+    for(const z of [-3.6,-1.8,0,1.8,3.6]){ const W=0.24, R=W/2, Lb=1.26;
+      F.vis(-22,PF+0.5,z,Lb,1.0,W,M.q5_sWhite); F.vis(-22,PF+1.02,z,Lb,0.04,W+0.02,M.q5_sDark); q5_col(F,-22,PF,z,Lb,1.0,W-0.01,0); for(const xe of [-22-Lb/2,-22+Lb/2]) q5_col(F,xe,PF,z,(W-0.01)/Math.SQRT2,1.0,(W-0.01)/Math.SQRT2,Math.PI/4);
+      for(const xe of [-22-Lb/2,-22+Lb/2]){ nx_cyl(F,M.q5_sWhite,xe,PF,z,R,1.0,false); nx_cyl(F,M.q5_sDark,xe,PF+1.0,z,R+0.01,0.04,false); }
+      for(const sx of [-0.4,0.4]) F.vis(-22+sx,PF+1.06,z,0.28,0.04,0.18,M.q5_sTeal);
+      for(const sz of [-1,1]) F.vis(-22,PF+0.72,z+sz*(R+0.01),0.5,0.22,0.02,M.q5_sOrange); }
+    nx_decal(F,-27.5,-5.1,-16.5,-4.8,PF,M.q5_sTactile,0.02);   // the guide strip through the staffed aisle
     // the paid concourse
     wallRun(F,-21.65,-28.3,-21.65,-13,HC,0.3,WT,[{at:4.3,w:2.6,y0:0,y1:PF+2.6}],TB);
     F.box(-17.05,0,-28.15,9.5,HC,0.3,WT,true);
@@ -24098,10 +24146,11 @@ function mapSubway(){
     // the platform's back wall: into the concourse where the train stands, into the north concourse; the footbridge at the top
     wallRun(F,-12.4,-28.3,-12.4,18.3,HC,0.4,WT,[{at:3.3,w:3.0,y0:0,y1:PF+2.8},{at:9.3,w:3.4,y0:0,y1:PF+2.8},{at:15.8,w:3.4,y0:0,y1:PF+2.8},{at:34.6,w:3.8,y0:BR,y1:BR+2.4}]);
     F.box(-6.3,0,-28.15,12.6,HC,0.3,WT,true);
-    for(const [z,w] of [[-25,3.0],[-19,3.4],[-12.5,3.4]]) for(const sx of [-1,1]){ F.vis(-12.4,PF+1.4,z+sx*(w/2+0.06),0.52,2.8,0.12,TB); F.vis(-12.4,PF+2.86,z,0.52,0.12,w+0.24,TB); }
+    // door frames: wrapped round the wall's jambs and head (2 cm into the opening, so no face of the frame lies on a face of the wall)
+    for(const [z,w] of [[-25,3.0],[-19,3.4],[-12.5,3.4]]){ for(const sx of [-1,1]) F.vis(-12.4,PF+1.39,z+sx*(w/2+0.05),0.52,2.78,0.14,TB); F.vis(-12.4,PF+2.85,z,0.54,0.14,w+0.24,TB); }
     F.box(-9.5,0,18.15,6.2,HC,0.3,WT,true);
     // the tunnel
-    wallRun(F,-6.35,18.0,-6.35,29.7,EH,0.3,CD,[{at:6.9,w:1.7,y0:0,y1:PF+2.3}]);
+    wallRun(F,-6.35,18.0,-6.35,29.7,EH,0.3,CD,[{at:6.9,w:2.2,y0:0,y1:PF+2.3}]);   // (as wide as the passage: no door post sticking out past its walls)
     q5_ceil(F,-6.5,18.3,0,29.1,EH,CD); F.box(-3.25,EH,18.15,6.5,HC-EH,0.3,WT,true);
     // north passage, maintenance passage
     F.box(-26.15,0,-20.65,0.3,HH+0.3,15.3,WT,true); F.box(-23.9,0,-28.15,4.8,HH+0.3,0.3,WT,true);
@@ -24140,17 +24189,17 @@ function mapSubway(){
 
     // ---------- the paid concourse ----------
     for(const z of [-22,-16,-10]) F.box(-17.6,PF,z,0.7,HC-PF,0.7,M.q5_sTileG,true);
-    for(const z of [-19,-13]){ F.box(-15.8,PF,z,0.5,0.45,1.8,ST,true); F.box(-16.0,PF+0.45,z,0.06,0.6,1.8,ST,true); }
+    for(const z of [-19,-13]){ F.box(-15.8,PF,z,0.5,0.4,1.8,ST,true); F.box(-16.0,PF+0.4,z,0.06,0.65,1.8,ST,true); }
     for(const z of [-26.7,-25.6]){ F.box(-21.0,PF,z,0.8,1.85,0.95,M.q5_sWhite,true); F.vis(-20.59,PF+1.1,z,0.02,1.0,0.8,M.q5_sScreen); }
     q5_board(F,A,'route',-21.5,PF+2.2,-18,4.0,1.0,Math.PI/2,0.04);
     q5_board(F,A,'ad3',-21.5,PF+0.7,-15.0,0.9,1.35,Math.PI/2,0.04); q5_board(F,A,'ad4',-21.5,PF+0.8,-21.6,1.8,1.2,Math.PI/2,0.04);
     q5_board(F,A,'ad4',-12.6,PF+0.8,-22.3,1.8,1.2,-Math.PI/2,0.04);
     q5_hang(F,A,s>0?'noriba1':'noriba2',-15.6,PF+3.2,-15.7,2.4,0.6,0,HC); q5_hang(F,A,'north',-15.6,PF+3.2,-27.4,2.4,0.6,0,HC);
     // the stair up to the station office, along the back wall
-    q5_stair(F,-13.6,-6.4,0,25,(BR-PF)/25,0.32,2.0,PF,M.q5_sFloor,[-1],WT,M.q5_sYellow);
+    q5_stair(F,-13.6,-6.4,0,25,(BR-PF)/25,0.32,2.0,PF,M.q5_sFloor,[-1],WT,M.q5_sYellow,'wall');
     // ---------- the station office (駅務室) on its mezzanine over the south end of the concourse ----------
     q5_blk(F,-21.5,1.6,-12.6,13,BR-0.45,BR,M.q5_sFloorD,'t');
-    for(const x of [-20.8,-16.6]) F.box(x,PF,1.95,0.5,BR-0.45-PF,0.5,M.q5_sTileG,true);
+    for(const x of [-19.4,-15.6]) F.box(x,PF,1.95,0.5,BR-0.45-PF,0.5,M.q5_sTileG,true);   // (clear of the gate lanes' exits)
     F.box(-18.05,BR,1.75,6.9,1.0,0.3,M.q5_sCream,true); F.vis(-18.05,BR+1.65,1.75,6.9,1.3,0.06,M.q5_sGlass);
     F.box(-18.05,BR+2.3,1.75,6.9,HC-BR-2.3,0.3,M.q5_sCream,true); F.box(-13.6,BR+2.4,1.75,2.0,HC-BR-2.4,0.3,M.q5_sCream,true);
     for(const x of [-21.45,-14.65]) F.vis(x,BR+1.65,1.75,0.1,1.3,0.32,M.q5_sGrey);
@@ -24160,12 +24209,20 @@ function mapSubway(){
     q5_board(F,A,'staff',-20.4,PF+2.5,13.0,1.6,0.4,Math.PI,0.03);
     // ---------- the platform ----------
     for(const z of [-18,-12,-6,0]){ F.box(-8.4,PF,z,0.7,HC-PF,0.7,M.q5_sTileG,true); q5_pic(nx_at(F,-8.4,z+0.35,0),A,'mind',0,PF+2.3,0,0.68,0.085,0,0.004); q5_pic(nx_at(F,-8.4,z-0.35,Math.PI),A,'mind',0,PF+2.3,0,0.68,0.085,0,0.004); }
-    for(const z of [-15,-9,-3]){ F.box(-10.6,PF,z,0.5,0.45,1.9,ST,true); F.box(-10.82,PF+0.45,z,0.06,0.6,1.9,ST,true); }
+    for(const z of [-15,-9,-3]){ F.box(-10.6,PF,z,0.5,0.4,1.9,ST,true); F.box(-10.82,PF+0.4,z,0.06,0.65,1.9,ST,true); }
+    // a waiting deck on the platform, 0.4 m up, its corners cut at 45 degrees, steps at the two corners on the track side; on it a glass
+    // windbreak set at an angle (solid, see-through) with a bench behind it
+    q5_oct(F,-9.4,5.0,3.2,6.0,1.0,PF,PF+0.4,M.q5_sFloorD,M.q5_sGrey,'t',[[1,1],[1,-1]],2,0.35,1.0,M.q5_sGrey,M.q5_sYellow);
+    { const G=nx_at(F,-9.5,5.0,0.5), Y=PF+0.4;
+      G.vis(0,Y+1.05,0,0.03,1.9,2.4,M.q5_sGlass); q5_col(G,0,PF,0,0.06,2.5,2.4);
+      for(const sz of [-1.24,1.24]) G.box(0,Y,sz,0.08,2.12,0.08,ST,true);
+      G.vis(0,Y+2.08,0,0.08,0.08,2.56,ST); G.vis(0,Y+0.07,0,0.08,0.14,2.4,ST);
+      G.box(-0.6,Y,0,0.45,0.4,1.6,ST,true); G.box(-0.84,Y+0.4,0,0.06,0.6,1.6,ST,true); }
     F.box(-11.75,PF,-20.6,0.8,1.8,0.9,M.q5_sWhite,true); F.vis(-11.34,PF+1.1,-20.6,0.02,1.0,0.75,M.q5_sScreen);
-    q5_board(F,A,'name',-12.2,PF+1.5,-6.3,3.4,0.85,Math.PI/2,0.05); q5_board(F,A,'name',-12.2,PF+1.5,12.0,3.4,0.85,Math.PI/2,0.05);
+    q5_board(F,A,'name',-12.2,PF+1.5,-6.3,3.4,0.85,Math.PI/2,0.05); q5_board(F,A,'name',-12.2,PF+1.5,2.8,3.4,0.85,Math.PI/2,0.05);
     q5_hang(F,A,'name',-6.4,PF+3.3,-9,2.6,0.65,Math.PI/2,HC); q5_hang(F,A,s>0?'bansen1':'bansen2',-6.4,PF+3.3,-15.5,2.6,0.86,Math.PI/2,HC);
     q5_hang(F,A,'led',-8.4,PF+3.4,-3.2,2.4,0.45,0,HC); q5_hang(F,A,'led',-8.4,PF+3.4,-20.4,2.4,0.45,0,HC);
-    q5_pic(nx_at(F,-12.2,-1.6,Math.PI/2),A,'ad1',0,PF+0.8,0,1.0,1.5,0,0.004); q5_pic(nx_at(F,-12.2,15,Math.PI/2),A,'ad2',0,PF+0.8,0,1.0,1.5,0,0.004);
+    q5_pic(nx_at(F,-12.2,-1.6,Math.PI/2),A,'ad1',0,PF+0.8,0,1.0,1.5,0,0.004); q5_pic(nx_at(F,-12.2,-0.1,Math.PI/2),A,'ad2',0,PF+0.8,0,1.0,1.5,0,0.004);
     for(const z of [-19.4,-1.6]) q5_hang(F,A,'stop6',-5.3,PF+3.3,z,0.4,0.4,Math.PI/2,HC);
     // the south end: a gate (left open) onto the tunnel's walkway
     F.box(-6.5,PF,17.9,0.12,1.1,0.12,ST,true); { const G=nx_at(F,-6.45,18.4,0.35); G.box(0,0.7,0,0.04,1.0,1.0,ST,true); }
@@ -24173,13 +24230,13 @@ function mapSubway(){
     // ---------- the footbridge (跨線橋) from the office over both tracks; its stair down onto the platform ----------
     q5_blk(F,-12.2,4.4,0,8.2,BR-0.35,BR,M.q5_sFloorD,'t'); F.vis(-6.1,BR-0.18,4.42,12.2,0.36,0.04,M.q5_sTeal); F.vis(-6.1,BR-0.18,8.18,12.2,0.36,0.04,M.q5_sTeal);
     nx_rail(F,-12.2,4.45,0,4.45,BR,1.15,ST); nx_rail(F,-10.2,8.15,0,8.15,BR,1.15,ST);
-    q5_stair(F,-11.2,16.1,Math.PI,25,(BR-PF)/25,0.316,2.0,PF,M.q5_sFloor,[-1],WT,M.q5_sYellow);
+    q5_stair(F,-11.2,16.1,Math.PI,25,(BR-PF)/25,0.316,2.0,PF,M.q5_sFloor,[-1],WT,M.q5_sYellow,'wall');
     q5_hang(F,A,s>0?'mezz':'mezz1',-6,BR+3.15,6.3,2.4,0.6,Math.PI/2,HC);
     // ---------- the north concourse ----------
     nx_rail(F,-4.6,-22.2,0,-22.2,PF,1.15,ST);
     q5_board(F,A,'led',-6.3,PF+2.6,-28.0,2.6,0.48,0,0.05); q5_hang(F,A,'north',-8.4,PF+3.2,-23.4,2.4,0.6,0,HC);
     F.box(-10.8,PF,-27.45,1.2,1.85,0.9,M.q5_sWhite,true); F.vis(-10.8,PF+1.1,-27.0,1.0,1.0,0.02,M.q5_sScreen);
-    F.box(-3.0,PF,-27.0,1.9,0.45,0.5,ST,true); F.box(-3.0,PF+0.45,-27.22,1.9,0.6,0.06,ST,true);
+    F.box(-3.0,PF,-27.0,1.9,0.4,0.5,ST,true); F.box(-3.0,PF+0.4,-27.22,1.9,0.65,0.06,ST,true);
     // ---------- the maintenance passage: pipes and cable trays, plant-room doors, a cabinet ----------
     for(const z of [24.1,25.6]) F.vis(-13,HH-0.5,z,12.6,0.12,0.4,M.q5_sCable);
     F.vis(-13,HH-0.8,25.75,12.6,0.18,0.18,M.q5_sPipeG); F.vis(-21.2,HH-0.8,19.6,0.18,0.18,12.4,M.q5_sPipeG);
@@ -24187,13 +24244,21 @@ function mapSubway(){
     F.box(-20.4,PF,21.0,1.2,1.3,1.4,M.q5_sGrey,true);
     // the tunnel: the walkway's rail, cable trays, a distance post, dim lamps
     nx_rail(F,-4.75,18.4,-4.75,23.6,0.7,1.1,ST); nx_rail(F,-4.75,26.2,-4.75,29.0,0.7,1.1,ST);
-    for(const y of [2.56,2.96]) F.box(-6.17,y,23.6,0.06,0.08,11,M.q5_sCable,true);
+    // (the trays climb over the maintenance door's lintel: run straight across it at 2.6 m they met a body's head in the doorway)
+    for(const y of [2.56,2.96]){ F.box(-6.17,y,20.9,0.06,0.08,5.6,M.q5_sCable,true); F.box(-6.17,y,27.6,0.06,0.08,3.0,M.q5_sCable,true);
+      F.box(-6.17,y+0.84,24.9,0.06,0.08,2.6,M.q5_sCable,true); }
+    for(const z of [23.64,26.16]) F.vis(-6.17,3.22,z,0.05,1.2,0.08,M.q5_sCable);   // one riser for both trays at each side
     q5_board(F,A,'tunnelK',-6.2,1.6,21,0.5,0.38,Math.PI/2,0.03);
     for(const z of [20.5,27.5]){ F.vis(-6.17,4.2,z,0.04,0.3,1.0,M.q5_sLamp); q5_glow(F,M.q5_sPoolGlow,-5.4,0.72,z,1.6,3.2); }
     // a yellow maintenance car parked on the track in the tunnel
     { const G=nx_at(F,-3.1,24.6,0); G.box(0,0,0,2.4,1.25,4.4,M.q5_sYellow,true); G.vis(0,0.35,0,2.42,0.45,4.42,M.q5_sDark); G.box(0,1.25,-1.2,2.2,1.4,1.6,M.q5_sYellow,true);
       G.vis(0,1.95,-2.01,1.8,0.6,0.02,M.q5_sGlass); G.box(0,1.25,1.0,1.6,0.3,2.0,M.q5_sGrey,true); G.box(0,1.55,1.0,0.3,0.3,2.0,M.q5_sOrange,true);
-      for(const sx of [-0.8,0.8]) G.vis(sx,0.9,-2.21,0.25,0.18,0.02,M.q5_sLampOff); G.vis(0,2.71,-1.2,0.3,0.12,0.3,M.q5_sOrange); }
+      for(const sx of [-0.8,0.8]) G.vis(sx,0.9,-2.21,0.25,0.18,0.02,M.q5_sLampOff); G.vis(0,2.71,-1.2,0.3,0.12,0.3,M.q5_sOrange);
+      // a boarding step on the walkway side, over the gap to the walkway: walkway 0.7 -> step 0.98 -> deck 1.25 are all steps
+      // a body takes (without it the CPU planned a hop from the walkway and, standing in the doorway, slid between its jambs)
+      G.box(-1.35,0,1.0,0.3,0.98,1.6,M.q5_sDark,true); G.vis(-1.35,0.99,1.0,0.26,0.012,1.56,M.nx_haz);   // a striped tread
+      for(const zz of [0.3,1.7]) G.vis(-1.1,1.75,zz,0.05,1.0,0.05,M.q5_sYellow);   // grab poles either side of the step
+      G.vis(-1.1,2.25,1.0,0.05,0.05,1.45,M.q5_sYellow); }
 
     // ---------- the stopped train: one long car at the platform, every door open on both sides ----------
     { const G=nx_at(F,-3.1,-10.5,0), L=20.0, W2=1.4, Y0=PF, Y1=PF+2.25, doors=[-7.4,-2.5,2.5,7.4], DW=1.3;
@@ -24202,7 +24267,9 @@ function mapSubway(){
         const seg=(a,b)=>{ if(b-a<0.05) return; const zc=(a+b)/2, l=b-a;
           G.box(x,Y0,zc,0.1,0.85,l,ST,true); G.box(x,Y0+1.6,zc,0.1,Y1-Y0-1.6,l,ST,true);
           G.vis(x+sx*0.055,Y0+0.72,zc,0.02,0.12,l,M.q5_sTeal);
-          const nw=Math.max(1,Math.round(l/1.6)); for(let k=1;k<nw;k++) G.box(x,Y0+0.85,a+k*l/nw,0.1,0.75,0.12,ST,true); };
+          const nw=Math.max(1,Math.round(l/1.6)); for(let k=1;k<nw;k++) G.box(x,Y0+0.85,a+k*l/nw,0.1,0.75,0.12,ST,true);
+          // the windows are shut: one pane between each pair of mullions (stops bodies and rounds, not eyes, like every pane in the game)
+          for(let k=0;k<nw;k++){ const p0=a+k*l/nw+(k?0.06:0), p1=a+(k+1)*l/nw-(k<nw-1?0.06:0); G.vis(x,Y0+1.225,(p0+p1)/2,0.03,0.75,p1-p0+0.02,M.q5_sGlass); } };
         for(const d of doors){ seg(z0,d-DW/2); z0=d+DW/2; } seg(z0,L/2);
         for(const d of doors){ G.box(x,Y1-0.25,d,0.1,0.25,DW,ST,true); for(const e of [-1,1]) G.box(x,Y0,d+e*(DW/2+0.03),0.12,Y1-Y0,0.06,M.q5_sDark,true); } }
       G.box(0,Y1,0,2.8,0.3,L,ST,true); G.vis(0,Y1+0.33,0,2.0,0.06,L-0.4,M.q5_sGrey);
@@ -24211,12 +24278,23 @@ function mapSubway(){
       for(const sx of [-1,1]) q5_pic(G,A,s>0?'carno1':'carno2',sx*W2,Y0+1.7,-L/2+0.4,0.36,0.18,sx*Math.PI/2,0.01);
       nx_decal(G,-1.3,-L/2+0.1,1.3,L/2-0.1,Y0,M.q5_sFloorD,0.015);
       for(const sx of [-1,1]){ let z0=-L/2+0.15;
-        for(const d of doors.concat([L/2+DW/2-0.15])){ const a=z0+0.15, b=d-DW/2-0.15; if(b-a>0.8){ G.box(sx*1.05,Y0,(a+b)/2,0.5,0.43,b-a,M.q5_sSeat,true); G.vis(sx*1.255,Y0+0.75,(a+b)/2,0.08,0.6,b-a,M.q5_sSeat); } z0=d+DW/2; }
-        G.box(sx*0.62,Y1-0.43,0,0.05,0.05,L-0.6,ST,true);
+        for(const d of doors.concat([L/2+DW/2-0.15])){ const a=z0+0.15, b=d-DW/2-0.15; if(b-a>0.8){ G.box(sx*1.05,Y0,(a+b)/2,0.5,0.4,b-a,M.q5_sSeat,true); G.vis(sx*1.255,Y0+0.725,(a+b)/2,0.08,0.65,b-a,M.q5_sSeat); } z0=d+DW/2; }
+        G.vis(sx*0.62,Y1-0.405,0,0.05,0.05,L-0.6,ST);   // the grab rails overhead: drawn only (as a collider at 1.8 m they met a body's head)
         for(const d of doors) for(const dz of [-0.75,0.75]) G.box(sx*0.75,Y0,d+dz,0.05,Y1-Y0,0.05,ST,true); }
       for(let z=-L/2+1.2;z<L/2-1;z+=2.2) G.vis(0,Y1-0.03,z,0.36,0.05,1.6,M.q5_sLamp);
     }
 
+    // ---------- stands that break the long lines: a kiosk in the north concourse and one on the platform, vending machines, lockers ----------
+    const stand=(x,z,w,d,r)=>{ const G=nx_at(F,x,z,r||0); G.box(0,PF,0,w,1.1,d,M.q5_sCream,true); G.box(0,PF+1.1,-d/2+0.12,w-0.2,1.2,0.24,M.q5_sShutter,true);
+      G.box(0,PF+1.1,0.12,w,1.2,d-0.24,M.q5_sCream,true); G.box(0,PF+2.3,0,w+0.2,0.24,d+0.2,M.q5_sCream,true); G.vis(0,PF+2.2,-d/2-0.02,w-0.2,0.2,0.02,M.q5_sOrange);
+      q5_pic(nx_at(G,0,-d/2-0.11,Math.PI),A,'kiosk',0,PF+2.32,0,1.2,0.2,0,0.004); };
+    stand(-7.5,-24.9,2.2,2.0,Math.PI/2); stand(-6.95,-3.0,1.9,3.0,0);
+    for(const z of [11.4,12.4]){ F.box(-9.79,PF,z,0.78,1.85,0.95,z<12?M.q5_sOrange:M.q5_sWhite,true); F.vis(-9.39,PF+1.25,z,0.02,0.7,0.7,M.q5_sScreen); F.vis(-9.39,PF+0.45,z,0.02,0.2,0.4,M.q5_sDark); }
+    for(let k=0;k<3;k++){ const z=-18.9+k*1.15; F.box(-20.95,PF,z,1.1,2.0,1.1,ST,true); for(let r=0;r<3;r++) F.vis(-20.39,PF+0.35+r*0.62,z,0.02,0.56,1.0,M.q5_sGrey); }
+    // ---------- potted plants (the only green down here): in the ticket hall's corners and in the office ----------
+    for(const [x,y,z] of [[-34.95,PF,-12.25],[-29.3,PF,12.55],[-20.75,BR,7.6]]){ nx_cyl(F,M.q5_sPot,x,y,z,0.27,0.5,false); nx_cyl(F,M.q5_sDark,x,y+0.48,z,0.24,0.03,false);
+      for(const [dx,dy,dz,sc] of [[0,0.95,0,0.42],[0.12,1.25,-0.06,0.3],[-0.1,1.2,0.1,0.28]]) pushShape(M.q5_sLeaf,G_ICO,F.X(x+dx,z+dz),y+dy,F.Z(x+dx,z+dz),sc,sc*1.2,sc,whash(x,z,dy)*6,0);
+      q5_col(F,x,y,z,0.54,1.45,0.54); }
     // ---------- lights ----------
     for(let z=-20;z<=16;z+=4.5){ F.vis(-8.2,HC-0.04,z,0.3,0.06,3.4,M.q5_sLamp); q5_glow(F,M.q5_sPoolGlow,-8.2,PF+0.03,z,4.4,4.8); }
     for(const x of [-9,-3]) F.vis(x,HC-0.04,-25,1.2,0.06,0.3,M.q5_sLamp);
@@ -24230,6 +24308,19 @@ function mapSubway(){
     q5_board(F,A,'emerg',-20.4,PF+2.6,25.95,1.0,0.38,Math.PI,0.04); q5_glow(F,M.q5_sGreenGlow,-20.4,PF+2.4,25.9,1.6,1.2,true,Math.PI);
     q5_board(F,A,'emerg',-24,PF+3.2,-12.9,1.0,0.38,Math.PI,0.04);
   });
+
+  // ===== what moves down here (ENVFX): a failing tube in each maintenance passage, the running LED board over the north
+  //       concourse, rats along the tunnel walkway and the passage wall, dust in the still air, a drip into the tunnel =====
+  { const E=ENVFX; E.wind(0,0);
+    const tube=MAT.q5_sLamp.clone(); E.flicker(tube,{mode:'tube',min:0.05});
+    const mq=E.marquee('本日の運転は終了しました　・　星見線 宵ヶ丘ゆきの最終電車は 0時12分に到着しました　・　始発は 5時08分です　・　Hoshimi Line: service has ended for today',{h:48,view:48*7,color:'#ffae2a',speed:55});
+    for(const s of [1,-1]){
+      const t=new THREE.Mesh(new THREE.BoxGeometry(1.2,0.06,0.3),tube); t.position.set(-14.5*s,HH-0.04,24.9); E.add(t,{keep:true});
+      const b=new THREE.Mesh(new THREE.PlaneGeometry(2.4,0.34),mq.mat); b.position.set(-6.3*s,PF+2.84,-27.92); E.add(b,{keep:true});
+      E.critters('rat',{path:[[-6.25*s,0.7,18.8],[-6.25*s,0.7,23.0],[-6.25*s,0.7,27.8]],pause:5});
+      E.critters('rat',{path:[[-19.6*s,PF,25.7],[-14.0*s,PF,25.7],[-8.8*s,PF,25.7]],pause:6});
+      E.puddle(-1.3*s,0.02,20.2,0.9); E.fall(-1.3*s,EH-0.05,20.2,0.03,EH-0.1,0,{opacity:0.5}); }
+    E.particles('dust',{cover:false,density:0.7}); }
 
   MAPVIEWS=[
     [[-26,44,30],[0,0,0]],
@@ -24454,7 +24545,7 @@ function mapMarket(){
     F.vis(-45.4,S+5.4,2,3.4,0.4,14.4,M.q5_mLacq); F.vis(-45.6,S+6.2,2,4.2,0.5,16,M.q5_mRoofR,0,0,0.12);
     q5_board(F,A,'temple',-46.7,S+5.65,2,3.4,1.05,Math.PI/2,0.06);
     // the bronze censer in the square (cover) and two stone lanterns
-    nx_cyl(F,M.q5_mBronze,-38.4,S,3.6,0.9,1.3,true); nx_cyl(F,M.q5_mBronze,-38.4,S+1.3,3.6,0.6,0.5,false); F.vis(-38.4,S+1.9,3.6,0.7,0.1,0.7,M.q5_mGold);
+    nx_cyl(F,M.q5_mBronze,-38.4,S,3.6,0.9,1.3,false); q5_post(F,-38.4,S,3.6,0.86,1.3,16); nx_cyl(F,M.q5_mBronze,-38.4,S+1.3,3.6,0.6,0.5,false); F.vis(-38.4,S+1.9,3.6,0.7,0.1,0.7,M.q5_mGold);
     for(const z of [-5,12]){ F.box(-43,S,z,0.7,0.5,0.7,ST,true); F.box(-43,S+0.5,z,0.3,1.0,0.3,ST,true); F.box(-43,S+1.5,z,0.8,0.7,0.8,ST,true); F.vis(-43,S+1.85,z,0.5,0.4,0.82,M.q5_mLanternGlowY); F.vis(-43,S+2.3,z,1.0,0.2,1.0,ST); }
     // the square's north side: the start of the shop row; its south side: closed houses
         nx_room(F,-47.8,13.8,-36.2,24,H2-0.6,0.4,WD,{},M.q5_mWood); nx_gable(F,-47.8,13.8,-36.2,24,H2-0.6,'x',0.5,M.q5_mRoof,WD);
@@ -24462,14 +24553,15 @@ function mapMarket(){
     F.vis(-42,S+1.1,13.55,1.4,2.2,0.08,M.q5_mWood); q5_pic(nx_at(F,-42,13.58,Math.PI),A,'talisman',-0.95,S+1.2,0,0.22,0.66,0,0.002); q5_pic(nx_at(F,-42,13.58,Math.PI),A,'talisman',0.95,S+1.2,0,0.22,0.66,0,0.002);
     q5_pic(nx_at(F,-38.8,13.58,Math.PI),A,'house',0,S+2.4,0,0.3,0.3,0,0.002);
     // the market gate: four lacquered posts, two lintels, a tiled roof, the board
-    for(const z of [-1.6,1.4,4.6,7.6]) F.box(-35,S,z,0.5,z<0||z>7?5.6:4.4,0.5,M.q5_mLacq,true);
+    for(const z of [-1.6,1.4,4.6,7.6]){ const h=z<0||z>7?5.6:4.4;   // (round posts; each collider an octagon 3 cm inside the round: a shoulder slides off)
+      nx_cyl(F,M.q5_mLacq,-35,S,z,0.25,h,false); q5_post(F,-35,S,z,0.22,h); }
     F.box(-35,S+4.4,3,0.5,0.4,9.8,M.q5_mLacq,true); F.box(-35,S+5.6,3,0.7,0.35,10.6,M.q5_mLacq,true); F.vis(-35,S+5.0,3,0.56,0.08,9.86,M.q5_mGold);
     F.box(-35,S+5.95,3,1.8,0.25,11.8,M.q5_mRoofR,true); F.box(-35,S+6.2,3,1.2,0.2,11.2,M.q5_mRoofR,true); F.box(-35,S+6.4,3,0.4,0.25,11.4,M.q5_mRoofR,true);
     F.box(-35,S+6.65,3,0.5,1.1,4.2,M.q5_mLacq,true); F.box(-35,S+7.75,3,2.0,0.25,5.6,M.q5_mRoofR,true); F.box(-35,S+8.0,3,0.4,0.25,5.8,M.q5_mRoofR,true);
     q5_board(F,A,'gate',-35.25,S+4.8,3,3.6,0.86,-Math.PI/2,0.05); q5_board(F,A,'gate',-34.75,S+4.8,3,3.6,0.86,Math.PI/2,0.05);
     for(const z of [-1.6,7.6]) for(const r of [0,Math.PI]) lantern(nx_at(F,-35,z,r),0,S+3.6,0.6);
     // the stair from the square up onto the shop roofs
-    q5_stair(F,-43.3,-8.7,Math.PI/2,18,(H1-S)/18,0.5,1.6,S,ST,[-1,1],W2);
+    q5_stair(F,-43.3,-8.7,Math.PI/2,18,(H1-S)/18,0.5,1.6,S,ST,[-1,1],W2,null,'wall');
 
     // ---------- the north row: three flat-roofed shops, their roofs a walkway ----------
     const NR={x0:-34,x1:-12,z0:-9,z1:-1};
@@ -24482,7 +24574,7 @@ function mapMarket(){
     F.vis(-23,S+1.35,-0.98,6.6,2.7,0.04,M.q5_mShutter);
     // parapets round the roof (shoot over them, hop down to the street or the alley)
     nx_fence(F,-34.3,-1.15,-12,-1.15,H1,0.9,0.3,W1,M.q5_mStone); nx_fence(F,-34.3,-9.35,-17.2,-9.35,H1,0.9,0.3,W1,M.q5_mStone); nx_fence(F,-15.0,-9.35,-11.7,-9.35,H1,0.9,0.3,W1,M.q5_mStone);
-    nx_fence(F,-11.85,-9.2,-11.85,-1.3,H1,0.9,0.3,W1,M.q5_mStone); nx_fence(F,-34.15,-9.2,-34.15,-1.3,H1,0.9,0.3,W1,M.q5_mStone);
+    nx_fence(F,-11.85,-9.2,-11.85,-1.3,H1,0.9,0.3,W1,M.q5_mStone); nx_fence(F,-34.15,-7.55,-34.15,-1.3,H1,0.9,0.3,W1,M.q5_mStone);   // (open where the stair from the square comes up)
     // shop 1: noodles (counter, a stove, tables and stools), shop 3: tea and dried goods (shelves of jars, counter)
     F.box(-31.5,S,-6.4,4.6,1.0,0.8,M.q5_mWood,true); F.box(-31.5,S,-8.7,4.6,0.9,0.9,M.q5_mIron,true); F.vis(-31.5,S+1.6,-9.14,4.0,1.2,0.04,M.q5_mBrick);
     for(const [x,z] of [[-32.6,-3.4],[-29.4,-3.4]]){ F.box(x,S,z,1.0,0.75,1.0,M.q5_mWood,true); for(const [dx,dz] of [[-0.75,0],[0.75,0],[0,0.75]]) nx_cyl(F,M.q5_mWood,x+dx,S,z+dz,0.2,0.45,true); }
@@ -24496,7 +24588,7 @@ function mapMarket(){
     q5_board(F,A,'h1',-31.5,S+2.85,-1.0,3.2,0.8,0,0.05); q5_board(F,A,'h2',-23,S+2.85,-1.0,3.2,0.8,0,0.05); q5_board(F,A,'tea',-15.6,S+2.85,-1.0,2.4,0.8,0,0.05);
     q5_board(F,A,'v1',-26.9,S+0.6,-0.95,0.32,1.28,0,0.04); q5_board(F,A,'n3',-19.1,S+0.6,-0.95,0.36,1.08,0,0.04);
     // roof things: water tanks on stands, a laundry line, pots, a little shrine
-    for(const x of [-30,-21]){ for(const [dx,dz] of [[-0.55,-0.55],[0.55,-0.55],[-0.55,0.55],[0.55,0.55]]) F.box(x+dx,H1,-6+dz,0.12,0.9,0.12,M.q5_mIron,true); F.box(x,H1+0.9,-6,1.4,0.1,1.4,M.q5_mIron,true); nx_cyl(F,M.q5_mWallD,x,H1+1.0,-6,0.7,1.3,true); }
+    for(const x of [-30,-21]){ for(const [dx,dz] of [[-0.55,-0.55],[0.55,-0.55],[-0.55,0.55],[0.55,0.55]]) F.box(x+dx,H1,-6+dz,0.12,0.9,0.12,M.q5_mIron,true); F.box(x,H1+0.9,-6,1.4,0.1,1.4,M.q5_mIron,true); nx_cyl(F,M.q5_mWallD,x,H1+1.0,-6,0.7,1.3,false); q5_post(F,x,H1+1.0,-6,0.67,1.3,16); }
     for(const x of [-33.4,-13]) F.box(x,H1,-4,0.08,2.5,0.08,M.q5_mWood,true);
     F.box(-23.2,H1+2.4,-4,20.4,0.02,0.02,M.q5_mWire,true); for(let i=0;i<8;i++) F.box(-31+i*2.2,H1+1.92,-4,0.7,0.48,0.03,[M.q5_mClothW,M.q5_mCanvasB,M.q5_mCanvasR][i%3],true);
     for(const x of [-25,-17.5,-14]){ nx_cyl(F,M.q5_mRoofR,x,H1,-2.2,0.3,0.5,true); pushShape(M.q5_mPlant,G_ICO,F.X(x,-2.2),H1+0.75,F.Z(x,-2.2),0.38,0.35,0.38,0,0); q5_col(F,x,H1+0.5,-2.2,0.7,0.6,0.7); }
@@ -24505,9 +24597,9 @@ function mapMarket(){
     // ---------- the market street: stalls both sides, lanterns strung across ----------
     stall(F,-31,0.0,0,M.q5_mCanvasR,0,'price1'); stall(F,-27.4,0.0,0,M.q5_mCanvasY,1,'price2'); stall(F,-20.5,0.0,0,M.q5_mCanvasB,3,'price1'); stall(F,-14.4,0.2,0,M.q5_mCanvasG,2,'price2');
     stall(F,-29.2,5.8,Math.PI,M.q5_mCanvasG,1,'price2'); stall(F,-24.6,5.8,Math.PI,M.q5_mCanvasR,0,'price1'); stall(F,-18.0,5.8,Math.PI,M.q5_mCanvasY,2,'price1');
-    // crates and a handcart in the lane (cover)
-    nx_crate(F,-22.6,2.6,0.2,1.0,0.9,1.0,M.q5_mWoodL,S); nx_crate(F,-22.4,3.4,0.1,0.8,0.7,0.8,M.q5_mWoodL,S+0.9);
-    { const G=nx_at(F,-33.2,3.6,0.5); G.box(0,S+0.35,0,1.3,0.55,2.2,M.q5_mWoodL,true); for(const sx of [-0.72,0.72]) G.vis(sx,S+0.35,0.2,0.1,0.7,0.7,M.q5_mDark); G.box(0,S,-1.05,1.1,0.35,0.08,M.q5_mWood,true); }
+    // crates against the shop wall between two stalls (the small one squarely on the big one), a handcart parked in line with the stalls
+    nx_crate(F,-24.5,-0.38,0.06,1.0,0.9,1.0,M.q5_mWoodL,S); nx_crate(F,-24.48,-0.4,0.02,0.72,0.62,0.72,M.q5_mWoodL,S+0.9); nx_crate(F,-23.3,-0.42,-0.12,0.9,0.75,0.9,M.q5_mWoodL,S);
+    { const G=nx_at(F,-21.3,5.95,Math.PI/2); G.box(0,S+0.35,0,1.3,0.55,2.2,M.q5_mWoodL,true); for(const sx of [-0.72,0.72]) G.vis(sx,S+0.35,0.2,0.1,0.7,0.7,M.q5_mDark); G.box(0,S,-1.05,1.1,0.35,0.08,M.q5_mWood,true); }
     for(let x=-33;x<=-11;x+=4.4){ F.box(x,H1+0.29,3,0.02,0.02,8.2,M.q5_mWire,true); for(let k=0;k<3;k++) lantern(F,x,H1-0.15-(k===1?0.25:0),0.6+k*2.4); LAN.push([x,3]); }
     // ---------- the south row: two-storey shophouses with an arcade ----------
     q5_blk(F,-34,7,-12,9,H1-0.6,H1-0.3,M.q5_mWood);
@@ -24530,13 +24622,13 @@ function mapMarket(){
     // warehouse: x -20..-9, z -23..-13
     nx_room(F,-20,-23.2,-9,-13,H2-S,0.4,M.q5_mBrick,{e:[{at:5.2,w:3.2,y0:0,y1:S+2.9},{at:2.2,w:1.6,y0:H1+0.9,y1:H1+2.1},{at:8.2,w:1.6,y0:H1+0.9,y1:H1+2.1}],s:[{at:5.5,w:3.0,y0:0,y1:S+2.9},{at:3.9,w:1.6,y0:H1,y1:H1+2.2}],w:[{at:3.8,w:2.0,y0:0,y1:S+2.4}]},null,M.q5_mStone);
     q5_blk(F,-19.8,-23,-9.2,-19.6,H1-0.3,H1,M.q5_mWoodL,'w'); q5_blk(F,-17.2,-19.6,-9.2,-13.2,H1-0.3,H1,M.q5_mWoodL,'w');
-    q5_stair(F,-18.5,-13.4,Math.PI,18,(H1-S)/18,0.34,2.4,S,M.q5_mWoodL,[-1],M.q5_mWood);
+    q5_stair(F,-18.5,-13.4,Math.PI,18,(H1-S)/18,0.34,2.4,S,M.q5_mWoodL,[{s:-1,from:2}],M.q5_mWood);   // (its foot is at the north wall: stepped onto from the east)
     nx_fence(F,-17.2,-19.5,-17.2,-13.3,H1,1.0,0.1,M.q5_mWood);
     nx_gable(F,-20.2,-23.4,-8.8,-12.8,H2-S,'z',0.42,M.q5_mRoof,M.q5_mBrick);
     q5_ceil(F,-19.8,-23,-9.2,-13.2,H2-S-0.02,M.q5_mWood);
     for(const [x,z] of [[-12,-20.4],[-11,-21.6],[-13.4,-21.8]]) nx_crate(F,x,z,0.1,1.1,1.0,1.1,M.q5_mWoodL,S);
     nx_crate(F,-11.6,-21.0,0.3,1.0,0.9,1.0,M.q5_mWoodL,S+1.0);
-    for(let i=0;i<4;i++) for(let k=0;k<2;k++) F.box(-18.6+i*1.0,S+k*0.45,-22.3,0.9,0.45,0.9,M.q5_mCanvasY,true);
+    for(let i=0;i<4;i++) for(let k=0;k<2;k++) F.box(-18.6+i*1.0,S+k*0.4,-22.3,0.9,k?0.5:0.4,0.9,M.q5_mCanvasY,true);
     for(const [x,z] of [[-12.4,-15.4],[-14,-17.6]]) nx_crate(F,x,z,0.2,1.2,1.1,1.2,M.q5_mWoodL,H1);
     q5_board(F,A,'wh',-14.5,H2-S-1.6,-12.75,3.2,0.8,0,0.06);
     // the plank bridge over the alley at roof height
@@ -24553,10 +24645,17 @@ function mapMarket(){
     nx_crate(F,-38,-21.5,0.3,1.2,1.0,1.2,M.q5_mWoodL,S); nx_crate(F,-37.2,-20.2,0.1,1.0,0.8,1.0,M.q5_mWoodL,S);
     // ---------- the promenade along the canal; the boat landing; the footbridge ----------
     for(let z=-20;z<=20;z+=8){ F.box(-8.4,S,z,0.14,3.6,0.14,M.q5_mIron,true); F.vis(-8.1,S+3.6,z,0.7,0.1,0.14,M.q5_mIron); F.vis(-7.8,S+3.4,z,0.36,0.36,0.36,M.q5_mLanternGlowY); q5_glow(F,M.q5_mGlowY,-7.8,S+0.04,z,4.2,4.2); }
-    for(let z=-22;z<=22;z+=4.4) if(Math.abs(z)>4 && !(z>8&&z<15) && Math.abs(z-18)>2) F.box(-5.5,S,z,0.3,0.5,0.3,M.q5_mStoneD,true);
+    for(let z=-22;z<=22;z+=4.4) if(Math.abs(z)>4 && !(z>8&&z<15) && Math.abs(Math.abs(z)-18)>2) F.box(-5.5,S,z,0.3,0.5,0.3,M.q5_mStoneD,true);   // (none on the footbridges' steps)
     // the boat landing: steps down into the canal between two posts
     for(let i=0;i<3;i++) F.box(-4.8+0.4*i,0,11.5,0.42,S-0.25*(i+1),3.6,M.q5_mStone,true);
     boat(F,-2.6,16.2,0.05,5.4,[0.6,2.4]); boat(F,-2.4,-11.0,-0.04,5.0,null); boat(F,-2.7,-21.3,0.02,4.6,[0,2.0]);
+    // cover on the long promenade: barrels and crates landed from the boats, a vendor's handcart under a canvas roof
+    for(const [x,z] of [[-7.4,-16.1],[-6.7,-15.4],[-7.5,-14.9]]){ nx_cyl(F,M.q5_mWood,x,S,z,0.36,0.95,false); q5_post(F,x,S,z,0.32,0.95); nx_cyl(F,M.q5_mIron,x,S+0.7,z,0.38,0.05,false); }
+    nx_crate(F,-7.2,-13.9,0.15,1.0,0.8,1.0,M.q5_mWoodL,S);   // (against the barrels, clear of the footbridge's steps)
+    { const G=nx_at(F,-7.2,-8.0,0); G.box(0,S+0.3,0,1.2,0.75,2.2,M.q5_mWoodL,true); q5_col(G,0,S,0,1.0,0.3,2.0);
+      for(const sx of [-0.66,0.66]) G.vis(sx,S+0.35,0.5,0.1,0.7,0.7,M.q5_mDark);
+      for(const [sx,sz] of [[-0.5,-1.0],[0.5,-1.0],[-0.5,1.0],[0.5,1.0]]) G.box(sx,S+1.05,sz,0.08,1.2,0.08,M.q5_mWood,true);
+      G.box(0,S+2.25,0,1.5,0.06,2.5,M.q5_mCanvasR,true); for(let k=0;k<5;k++) nx_cyl(G,M.q5_mPorcelain,-0.2,S+1.05,-0.8+k*0.4,0.14,0.12,false); }
     // ---------- south: the teahouse with its balcony, the courtyard, the retaining wall and the houses above ----------
     nx_room(F,-30,19,-16,29,H2-S,0.4,WD,{n:[{at:4.0,w:3.2,y0:0,y1:S+2.6},{at:10,w:3.2,y0:0,y1:S+2.6},{at:7,w:1.4,y0:H1,y1:H1+2.2}],e:[{at:5,w:1.6,y0:0,y1:S+2.4}]},null,M.q5_mLacq);
     q5_blk(F,-29.8,19.2,-16.2,26.9,H1-0.3,H1,M.q5_mWood,'w'); q5_blk(F,-22.4,26.9,-16.2,28.8,H1-0.3,H1,M.q5_mWood,'w'); nx_rail(F,-29.8,26.9,-22.4,26.9,H1,1.0,M.q5_mLacq); q5_blk(F,-30,17,-16,19,H1-0.3,H1,M.q5_mWood,'w');
@@ -24566,11 +24665,20 @@ function mapMarket(){
     q5_stair(F,-28.6,27.9,Math.PI/2,18,(H1-S)/18,0.34,1.6,S,M.q5_mWood,[1],M.q5_mLacq);
     for(const [x,z] of [[-25,22],[-20,22],[-25,25.6],[-20,25.6]]){ F.box(x,S,z,1.2,0.75,1.2,M.q5_mWood,true); for(const [dx,dz] of [[-0.9,0],[0.9,0]]) nx_cyl(F,M.q5_mWood,x+dx,S,z+dz,0.2,0.45,true); nx_cyl(F,M.q5_mPorcelain,x,S+0.75,z,0.12,0.12,false); }
     for(const [x,z] of [[-25,22],[-20,24]]){ F.box(x,H1,z,1.2,0.75,1.2,M.q5_mWood,true); }
-    q5_board(F,A,'tea',-23,H1+1.4,18.75,2.4,0.8,Math.PI,0.05); for(const x of [-27,-19]) lantern(F,x,H1-0.7,17.4);
+    q5_board(F,A,'tea',-23,H1-0.2,16.98,2.4,0.8,Math.PI,0.05); for(const dx of [-0.9,0.9]) F.vis(-23+dx,H1+0.45,17.01,0.05,0.06,0.16,M.q5_mIron);   // the shop's board, hung on the balcony rail
+    // a lacquered frame round the door out onto the balcony (2 cm into the opening, so no face lies on a face of the wall), a threshold
+    for(const dx of [-0.75,0.75]) F.vis(-23+dx,H1+1.1,19,0.14,2.2,0.54,M.q5_mLacq); F.vis(-23,H1+2.26,19,1.68,0.14,0.56,M.q5_mLacq); F.vis(-23,H1+0.012,19,1.36,0.024,0.5,M.q5_mWood); for(const x of [-27,-19]) lantern(F,x,H1-0.7,17.4);
     for(const x of [-27,-19]) win(F,x,H1+1.6,18.78,Math.PI,1.6,1.2,true);
+    // potted plants: on the balcony's corners, either side of the teahouse's doors
+    for(const [x,y,z] of [[-29.35,H1,17.65],[-16.65,H1,17.65],[-28.25,S,18.45],[-17.75,S,18.45]]){ nx_cyl(F,M.q5_mStone,x,y,z,0.3,0.45,false);
+      pushShape(M.q5_mPlant,G_ICO,F.X(x,z),y+0.85,F.Z(x,z),0.42,0.5,0.42,whash(x,z,4)*6,0); pushShape(M.q5_mPlant,G_ICO,F.X(x+0.1,z-0.05),y+1.15,F.Z(x+0.1,z-0.05),0.28,0.34,0.28,whash(x,z,5)*6,0);
+      q5_col(F,x,y,z,0.6,1.35,0.6); }
     // the courtyard: a little garden, a well
-    nx_cyl(F,M.q5_mStone,-33,S,21,0.8,0.8,true); F.vis(-33,S+0.82,21,1.2,0.04,1.2,M.q5_mWater);
-    for(const [x,z] of [[-36,18],[-36,26],[-11,26]]){ nx_cyl(F,M.q5_mStone,x,S,z,0.5,0.5,true); pushShape(M.q5_mPlant,G_ICO,F.X(x,z),S+1.1,F.Z(x,z),0.7,0.8,0.7,0,0); q5_col(F,x,S+0.5,z,1.3,1.4,1.3); }
+    nx_cyl(F,M.q5_mStone,-33,S,21,0.8,0.8,false); q5_post(F,-33,S,21,0.77,0.8,16); F.vis(-33,S+0.82,21,1.2,0.04,1.2,M.q5_mWater);
+    for(const [x,z] of [[-36,18],[-11,26],[-34.6,29.9]]){ const y=z>29?S+0.9:S; nx_cyl(F,M.q5_mStone,x,y,z,0.5,0.5,true); pushShape(M.q5_mPlant,G_ICO,F.X(x,z),y+1.1,F.Z(x,z),0.7,0.8,0.7,0,0); q5_col(F,x,y+0.5,z,1.3,1.4,1.3); }
+    // a stone terrace in the courtyard's corner (0.9 m), its front corners cut at 45 degrees with steps up them: a look over the
+    // courtyard and the teahouse's door (the back corners stand against the house and the retaining wall)
+    q5_oct(F,-33.9,28.35,4.6,4.9,1.2,S,S+0.9,M.q5_mStone,M.q5_mStoneD,'c',[[1,-1],[-1,-1]],3,0.4,1.2,M.q5_mStone);
     // the retaining wall at the south edge and the houses on the slope above it
     F.box(-26.5,0,31.4,43,S+5.0,1.2,SD,true);
     for(let k=0;k<6;k++){ const x=-44+k*7.2, h=3+((k*5)%3); F.vis(x,S+5+h/2,33.6,5.6,h,3.4,[WD,W1,WB,W2][k%4]); F.vis(x,S+5+h+0.4,33.6,6.2,0.8,4.0,M.q5_mRoof); if(k%2===0) F.vis(x,S+5+h*0.55,31.85,1.0,1.0,0.06,M.q5_mWinGlow); }
@@ -24599,14 +24707,24 @@ function mapMarket(){
     for(const z of [-19.05,-16.95]) nx_rail(F,-5,z,5,z,S+1.4,1.0,M.q5_mWood);
     F.box(-2.5,0,-18,0.3,S+1.2,0.3,M.q5_mWood,true); F.box(2.5,0,-18,0.3,S+1.2,0.3,M.q5_mWood,true);
     for(const zc of [-18,18]){
-      q5_stair(F,-7.3,zc,Math.PI/2,7,0.2,0.33,2.0,S,M.q5_mWood,[],null);
-      for(const z of [zc-1.05,zc+1.05]){ for(let i=0;i<7;i++) addCollider(F.X(-7.3+(i+0.5)*0.33,z),S,F.Z(-7.3+(i+0.5)*0.33,z),0.33,(i+0.5)*0.2+1.0,0.1,F.rot);
-        F.vis(-6.15,S+0.7+0.97,z,2.42,0.06,0.06,M.q5_mWood,0,0,Math.atan2(1.4,2.3));
-        for(const x of [-7.2,-6.2,-5.2]) F.vis(x,S+(x+7.3)*0.606+0.55,z,0.07,1.0,0.07,M.q5_mWood); } }
+      q5_stair(F,-7.3,zc,Math.PI/2,7,0.2,0.33,2.2,S,M.q5_mWood,[-1,1],M.q5_mWood); }   // (its balustrades stand on the treads, in line with the deck's rails)
   });
 
   q5_rain({n:2600,size:34,h:20,len:0.8,speed:14,wind:0.18,col:0xb8c8dc,op:0.38,seed:6211,x0:-49,z0:-33,x1:49,z1:33,
     cover:covers.flatMap(c=>[c,[-c[2],-c[3],-c[0],-c[1],c[4]]])});
+
+  // ===== what moves in the rain (ENVFX): the canal and the harbour flowing, noren in the teahouse doors, the lanterns'
+  //       candles, a cat on the quay's edge, puddles on the street =====
+  { const E=ENVFX; E.wind(0.5,1.3);
+    const wo={speed:0.22,color:0x10232a,shine:0.6,wave:0.015,opacity:0.8};
+    E.water(0,WL+0.025,0,10,64,0,Object.assign({dir:0},wo));
+    for(const s of [1,-1]) E.water(-26.5*s,WL+0.025,-28*s,43,8,0,Object.assign({dir:Math.PI/2},wo));
+    E.flicker(MAT.q5_mLanternGlow,{mode:'candle'}); E.flicker(MAT.q5_mLanternGlowY,{mode:'candle'});
+    for(const s of [1,-1]){
+      for(const x of [-26,-20]){ const rod=new THREE.Mesh(new THREE.BoxGeometry(3.0,0.04,0.04),MAT.q5_mIron); rod.position.set(x*s,S+2.53,18.74*s); E.add(rod,{keep:true});
+        E.cloth((x-1.4)*s,S+2.51,18.74*s,2.8,0.82,s>0?Math.PI/2:-Math.PI/2,{mode:'hang',color:0x1e2c5a,slits:4}); }
+      E.critters('cat',{path:[[-5.45*s,S,3*s],[-5.45*s,S,8*s],[-5.45*s,S,13*s]],pause:7});
+      for(const [x,z,r] of [[-30,-3,1.0],[-14,4,0.9],[-36,12,1.1],[-20,-8,0.8]]) if(Math.abs(E.groundY(x*s,z*s)-S)<0.05) E.puddle(x*s,S+0.005,z*s,r); } }
 
   MAPVIEWS=[
     [[-30,46,36],[0,0,0]],
@@ -24784,9 +24902,13 @@ function mapPark(){
   // ----- small things used on both halves -----
   const lamp=(F,x,z,h)=>{ h=h||3.8; F.box(x,0,z,0.18,h,0.18,M.q5_pIron,true); F.box(x,0,z,0.34,0.6,0.34,M.q5_pIron,true);
     pushShape(M.q5_pLamp,G_ICO,F.X(x,z),h+0.28,F.Z(x,z),0.26,0.3,0.26,0,0); F.vis(x,h+0.62,z,0.4,0.08,0.4,M.q5_pIron); q5_glow(F,M.q5_pGlowW,x,0.03,z,4.4,4.4); };
-  const bench=(F,x,z,r)=>{ const G=nx_at(F,x,z,r); G.box(0,0,0,1.8,0.46,0.5,M.q5_pWood,true); G.vis(0,0.48,0,1.8,0.05,0.5,M.q5_pWood);
-    G.box(0,0.46,-0.22,1.8,0.5,0.08,M.q5_pWood,true); for(const sx of [-0.8,0.8]) G.vis(sx,0.23,0,0.08,0.46,0.5,M.q5_pIron); };
-  const bin=(F,x,z)=>{ nx_cyl(F,M.q5_pTealS,x,0,z,0.3,0.9,true); nx_cyl(F,M.q5_pIron,x,0.9,z,0.33,0.06,false); };
+  // a park bench: slatted seat and back on two cast-iron frames (solid as the seat block and the back)
+  const bench=(F,x,z,r)=>{ const G=nx_at(F,x,z,r);
+    for(let k=0;k<3;k++) G.vis(0,0.445,-0.15+k*0.16,1.8,0.05,0.13,M.q5_pWood);
+    for(let k=0;k<2;k++) G.vis(0,0.62+k*0.17,-0.22,1.8,0.12,0.04,M.q5_pWood);
+    for(const sx of [-0.75,0.75]){ G.vis(sx,0.21,0.02,0.07,0.42,0.42,M.q5_pIron); G.vis(sx,0.66,-0.25,0.06,0.5,0.05,M.q5_pIron); }
+    q5_col(G,0,0,0,1.8,0.47,0.5); q5_col(G,0,0.47,-0.22,1.8,0.42,0.08); };
+  const bin=(F,x,z)=>{ nx_cyl(F,M.q5_pTealS,x,0,z,0.3,0.9,false); q5_post(F,x,0,z,0.27,0.9); nx_cyl(F,M.q5_pIron,x,0.9,z,0.33,0.06,false); };
   const tree=(F,x,z,s)=>{ s=s||1; F.box(x,0,z,0.36,3.4*s,0.36,M.q5_pBark,true);
     pushShape(M.q5_pLeaf,G_ICO,F.X(x,z),3.4*s+1.5,F.Z(x,z),2.2*s,1.9*s,2.2*s,whash(x,z,3)*6,0); pushShape(M.q5_pLeaf,G_ICO,F.X(x+0.6,z-0.4),3.4*s+2.6,F.Z(x+0.6,z-0.4),1.5*s,1.4*s,1.5*s,whash(x,z,4)*6,0); };
   const planter=(F,x,z,w,d,h)=>{ h=h||0.55; F.box(x,0,z,w,h,d,M.q5_pStone,true); F.vis(x,h+0.005,z,w-0.2,0.02,d-0.2,M.q5_pGrass);
@@ -24821,10 +24943,10 @@ function mapPark(){
     nx_decal(F,-55.6,-10,-46.6,10,0,M.q5_pPaveR);
     for(const z of [-8.9,8.9]){ bench(F,-53.5,z,z<0?0:Math.PI); bench(F,-50.2,z,z<0?0:Math.PI); }
     for(const z of [-6.4,6.4]) planter(F,-54.8,z,1.4,2.4,0.6);
-    lamp(F,-55.0,-9.2); lamp(F,-55.0,9.2); lamp(F,-47.6,-9.4); lamp(F,-47.6,9.4);
+    lamp(F,-55.0,-9.2); lamp(F,-55.0,9.2); lamp(F,-47.25,-10.0); lamp(F,-47.25,10.0);   // (in front of the pylons, clear of the wide gate)
     { const G=nx_at(F,-49.6,-7.3,-Math.PI/2+0.5); G.box(-0.7,0,0,0.12,1.9,0.12,M.q5_pIron,true); G.box(0.7,0,0,0.12,1.9,0.12,M.q5_pIron,true);
       G.box(0,1.0,0,1.7,1.3,0.12,M.q5_pWoodD,true); q5_pic(G,A,'map',0,1.04,0.06,1.6,1.2,0,0.006); q5_pic(G,A,'hours',0,1.1,-0.06,1.0,0.75,Math.PI,0.006); }
-    bin(F,-48.6,-8.6); bin(F,-48.6,8.6);
+    bin(F,-51.85,-9.25); bin(F,-51.85,9.25);   // (between the benches)
     // ----- the gate: the ticket office in the middle, turnstiles both sides, two pylons carrying the arch -----
     q5_blk(F,-47.6,-3.6,-44.2,3.6,0,3.3,M.q5_pStucco,'c');
     F.box(-45.9,3.3,0,5.0,0.3,8.0,M.q5_pPurple,true); F.vis(-45.9,3.64,0,5.2,0.06,8.2,M.q5_pGold);
@@ -24834,9 +24956,17 @@ function mapPark(){
     q5_board(F,A,'exit',-44.2,2.4,0,1.2,0.4,Math.PI/2,0.05);
     { const G=nx_at(F,-44.2,1.8,Math.PI/2); G.vis(0,1.3,0.04,1.2,1.0,0.08,M.q5_pWinD); }
     q5_board(F,A,'staff',-44.2,1.9,-2.0,0.9,0.24,Math.PI/2,0.04);
+    // a turnstile's three arms on its post (small, over the post's top: nothing sticks out into the lane)
+    const G_tripod=(x,z)=>{ F.vis(x,1.03,z,0.16,0.1,0.16,M.q5_pIron); for(let k=0;k<3;k++){ const a=k*TAU/3; F.vis(x+Math.cos(a)*0.09,1.1,z+Math.sin(a)*0.09,0.18,0.04,0.04,M.q5_pIron,-a); } };
     for(const sz of [-1,1]){
-      for(const z of [3.9,5.2,6.5,7.8,9.1]){ const zz=sz*z; F.box(-45.9,0,zz,1.4,0.95,0.3,M.q5_pWhiteS,true); F.vis(-45.9,0.97,zz,1.44,0.04,0.34,M.q5_pIron);
-        F.vis(-45.5,1.02,zz,0.16,0.1,0.16,M.q5_pIron); }
+      // two turnstile posts with round ends (the collider stays inside what is drawn), lanes of 1.3 and 1.5 m, and past them
+      // the wide gate (2.5 m), left open the night the park shut
+      for(const z of [5.0,6.7]){ const zz=sz*z, R=0.12;
+        F.vis(-45.9,0.475,zz,1.16,0.95,2*R,M.q5_pWhiteS); F.vis(-45.9,0.97,zz,1.16,0.04,2*R+0.02,M.q5_pIron); q5_col(F,-45.9,0,zz,1.36,0.95,2*R-0.01,0);
+        for(const xe of [-46.48,-45.32]){ nx_cyl(F,M.q5_pWhiteS,xe,0,zz,R,0.95,false); nx_cyl(F,M.q5_pIron,xe,0.95,zz,R+0.01,0.04,false); }
+        G_tripod(-45.5,zz); }
+      { const zz=sz*9.24; F.vis(-46.4,0.52,zz,0.08,1.04,0.08,M.q5_pIron); for(const y of [0.12,0.98]) F.vis(-45.92,y,zz,0.9,0.05,0.05,M.q5_pIron);
+        for(let k=1;k<6;k++) F.vis(-46.37+k*0.15,0.55,zz,0.03,0.86,0.03,M.q5_pIron); q5_col(F,-45.92,0,zz,0.96,1.04,0.1,0); }   // the open gate, folded back to the pylon
       F.box(-45.9,0,sz*10.0,1.6,7.6,1.4,M.q5_pPurple,true); F.vis(-45.9,7.7,sz*10.0,1.8,0.2,1.6,M.q5_pGold);
       pushShape(M.q5_pGold,G_ICO,F.X(-45.9,sz*10),8.35,F.Z(-45.9,sz*10),0.45,0.55,0.45,0,0);
       for(const y of [2.4,4.0,5.6]) F.vis(-45.9,y,sz*10.0,1.64,0.1,1.44,M.q5_pGold); }
@@ -24909,7 +25039,7 @@ function mapPark(){
     q5_pic(F,A,'poster2',-36,0.9,-23.99,1.2,1.8,0,0.006); q5_pic(F,A,'poster1',-33.5,0.9,-23.99,1.2,1.8,0,0.006);
     q5_board(F,A,'tall',-40.6,0.2,-23.99,0.5,1.5,0,0.03,M.q5_pCream);
     // the stair up to the deck, climbing north
-    q5_stair(F,-42.4,-17.1,Math.PI,23,0.2,0.3,2.4,0,M.q5_pConc,[-1,1],M.q5_pStucco);
+    q5_stair(F,-42.4,-17.1,Math.PI,23,0.2,0.3,2.4,0,M.q5_pConc,[-1,1],M.q5_pStucco,null,'wall');
     q5_board(F,A,'queue',-38,1.4,-12.6,1.4,0.52,0,0.05,M.q5_pWoodD);
     // the queue: railings in rows
     for(const [x0,x1,z] of [[-40.2,-33.4,-13.6],[-38.6,-32.2,-16.6],[-40.2,-33.4,-19.6]]) nx_rail(F,x0,z,x1,z,0,1.0,M.q5_pIron);
@@ -24949,7 +25079,7 @@ function mapPark(){
         G.box(0,TY+0.08,0,1.5,0.85,2.1,k===2?M.q5_pYel:M.q5_pRed,true); G.vis(0,TY+0.92,-0.3,1.3,0.02,0.6,M.q5_pRubber); G.vis(0,TY+0.92,0.55,1.3,0.02,0.6,M.q5_pRubber);
         if(k===2) G.box(0,TY+0.08,1.05,1.5,0.6,0.4,M.q5_pYel,true); } }
     // the stair up from the plaza to the last run (climbing east), its landing
-    q5_stair(F,-15.2,-9.6,Math.PI/2,23,0.2,0.3,2.0,0,M.q5_pConc,[-1],M.q5_pStucco);
+    q5_stair(F,-15.2,-9.6,Math.PI/2,23,0.2,0.3,2.0,0,M.q5_pConc,[-1],M.q5_pStucco,null,'wall');
     q5_blk(F,-8.3,-10.74,-6.3,-8.6,0,TY,M.q5_pConc,'c');
     nx_rail(F,-6.36,-10.74,-6.36,-8.66,TY,1.05,M.q5_pIron); nx_rail(F,-8.3,-8.66,-6.36,-8.66,TY,1.05,M.q5_pIron);
     // the stair's north side: a wall up to the deck
@@ -25008,8 +25138,17 @@ function mapPark(){
       q5_pic(nx_at(F,-35.5,z0-0.42,Math.PI),LT,'bumper',0,FY+5.42,0,3.2,0.64,0,0.01);
       q5_glow(F,M.q5_pGlowW,-35.5,FY+0.03,22.7,10,10);
       const cars=[[-39.5,19,0.4,M.q5_pRed],[-37,21.5,2.2,M.q5_pBlue],[-33,19.2,-0.8,M.q5_pYel],[-31.4,25.5,1.4,M.q5_pMint],[-39.8,26.2,-2.6,M.q5_pPink],[-35.4,26.8,0.9,M.q5_pBlue],[-35.0,23.3,-1.9,M.q5_pRed],[-31.6,21.2,2.9,M.q5_pYel]];
-      for(const [x,z,r,mt] of cars){ const G=nx_at(F,x,z,r); G.box(0,FY,0,1.3,0.55,2.0,M.q5_pRubber,true); G.box(0,FY+0.55,0.1,1.1,0.4,1.6,mt,true);
-        G.vis(0,FY+0.9,-0.55,0.9,0.4,0.12,mt); G.box(0,FY+0.95,-0.75,0.06,4.13,0.06,M.q5_pIron,true); }
+      // the cars: an oval rubber bumper all round a steel pan, a tapered tub with a rounded hood, a padded seat and a backrest,
+      // the wheel on a raked column, and the trolley pole from the back of the car up to the grid under the roof (sprung at its foot,
+      // a shoe on top). Solid as three boxes that stay inside the oval.
+      for(const [x,z,r,mt] of cars){ const G=nx_at(F,x,z,r), W=(lx,lz)=>[G.X(lx,lz),G.Z(lx,lz)], p0=W(0,0), p1=W(0,1), yaw=Math.atan2(p1[0]-p0[0],p1[1]-p0[1]);
+        const S=(m,geo,lx,y,lz,sx,sy,sz,rx)=>{ const p=W(lx,lz); pushShape(m,geo,p[0],y,p[1],sx,sy,sz,yaw,rx||0); };
+        S(M.q5_pIron,NX_CYL,0,FY+0.12,0,0.56,0.2,0.88); S(MAT.nx_black,NX_TOR,0,FY+0.2,0,0.5,0.5,0.76);
+        S(mt,NX_FRU,0,FY+0.47,0.02,0.47,0.4,0.72); S(mt,NX_BALL,0,FY+0.68,0.42,0.4,0.22,0.36);
+        S(M.q5_pIron,NX_CYL,0,FY+0.8,0.2,0.025,0.36,0.025,-0.5); S(M.q5_pIron,NX_TOR,0,FY+0.96,0.1,0.13,0.13,0.13,-1.0);
+        G.vis(0,FY+0.64,-0.28,0.7,0.1,0.46,M.q5_pIron); G.vis(0,FY+0.86,-0.56,0.76,0.48,0.12,mt,0,-0.2,0); G.vis(0,FY+1.12,-0.6,0.8,0.06,0.16,M.q5_pIron,0,-0.2,0);
+        S(M.q5_pIron,NX_CYL,0,FY+0.5,-0.78,0.06,0.28,0.06); G.vis(0,FY+2.72,-0.78,0.05,4.72,0.05,M.q5_pIron); G.vis(0,FY+5.02,-0.78,0.08,0.06,0.36,M.q5_pIron);
+        q5_col(G,0,FY,0,1.25,0.7,0.6); q5_col(G,0,FY,0,0.5,0.7,1.84); q5_col(G,0,FY,0,0.93,0.7,1.41); q5_col(G,0,FY+0.7,-0.78,0.05,4.38,0.05); }
     }
     // ----- the food court: the snack shack, tables under umbrellas -----
     { const x0=-26, x1=-21.5, z0=25.5, z1=31;
@@ -25018,11 +25157,25 @@ function mapPark(){
       { const G=nx_at(F,x1,(z0+z1)/2,Math.PI/2); G.vis(0,1.65,0.02,2.4,1.3,0.04,M.q5_pStripeR); G.box(0,0.95,0.25,2.8,0.08,0.5,M.q5_pWood,true); q5_col(G,0,1.03,0.1,2.4,1.27,0.06);
         q5_board(G,A,'snack',0,2.4,0.15,3.4,0.7,0,0.06,M.q5_pWoodD); q5_pic(G,A,'closed',0.0,1.25,0.05,0.9,0.56,0,0.004); }
       { const G=nx_at(F,(x0+x1)/2,z0,Math.PI); q5_board(G,A,'menu',-0.6,1.0,0.15,1.3,1.3,0,0.04,M.q5_pWoodD); G.vis(1.3,1.05,0.17,0.9,2.1,0.06,M.q5_pWood); q5_pic(G,A,'staff',1.3,1.75,0.2,0.7,0.18,0,0.004); }
-      for(const [x,z,um] of [[-18.5,19.2,M.q5_pStripeR],[-14.8,21.6,M.q5_pStripeB],[-19.0,23.8,M.q5_pStripeG],[-15.6,26.6,M.q5_pStripeR],[-18.2,29.6,M.q5_pStripeB]]){
-        nx_cyl(F,M.q5_pWhiteS,x,0,z,0.6,0.75,false); q5_disc(F,x,z,0.6,0,0.77,4); F.box(x,0.75,z,0.06,1.6,0.06,M.q5_pIron,true);
-        F.box(x,2.35,z,2.4,0.06,2.4,um,true); F.vis(x,2.45,z,1.8,0.1,1.8,um); pushShape(M.q5_pGold,G_ICO,F.X(x,z),2.58,F.Z(x,z),0.08,0.08,0.08,0,0);
-        for(let k=0;k<3;k++){ const a=k/3*TAU+x, sx=x+Math.cos(a)*1.05, sz=z+Math.sin(a)*1.05; F.box(sx,0,sz,0.42,0.45,0.42,M.q5_pWhiteS,true); F.box(sx+Math.cos(a)*0.2,0.45,sz+Math.sin(a)*0.2,0.06,0.45,0.06,M.q5_pWhiteS,true); } }
-      bin(F,-13.6,18.2); bin(F,-20.6,31.6); lamp(F,-13.4,24.5,3.4); }
+      // the seating is a wooden terrace 0.9 m up against the shack's service window: a railing round it, steps at three sides
+      { const TH=0.9, tx0=-21.35, tx1=-14.2, tz0=18.0, tz1=31.0;
+        q5_blk(F,tx0,tz0,tx1,tz1,0,TH,M.q5_pWoodD,'w'); nx_decal(F,tx0+0.05,tz0+0.05,tx1-0.05,tz1-0.05,TH,M.q5_pPlank);
+        const par=(ax,az,bx,bz)=>{ const L=Math.hypot(bx-ax,bz-az), G=nx_at(F,(ax+bx)/2,(az+bz)/2,Math.abs(bx-ax)<1e-6?0:Math.PI/2);
+          // a wooden railing: a kick board, posts, balusters, a cap (one collider for the whole height)
+          G.box(0,TH,0,0.12,0.18,L,M.q5_pWoodD,false); q5_col(G,0,TH,0,0.16,1.05,L);
+          const np=Math.max(1,Math.round(L/1.2)); for(let k=0;k<=np;k++) G.vis(0,TH+0.52,-L/2+0.07+k*(L-0.14)/np,0.1,1.04,0.1,M.q5_pWood);
+          const nb=Math.round(L/0.2); for(let k=1;k<nb;k++) if(k%6) G.vis(0,TH+0.6,-L/2+k*L/nb,0.04,0.84,0.04,M.q5_pCream);
+          G.vis(0,TH+0.22,0,0.06,0.05,L,M.q5_pCream); G.vis(0,TH+1.06,0,0.2,0.06,L+0.1,M.q5_pWood); };
+        par(tx1-0.08,tz0,tx1-0.08,tz1); par(tx0+0.08,tz0,tx0+0.08,20.3); par(tx0+0.08,22.7,tx0+0.08,25.35);
+        par(tx0,tz0+0.08,-18.6,tz0+0.08); par(-16.2,tz0+0.08,tx1-0.16,tz0+0.08); par(tx0,tz1-0.08,-18.6,tz1-0.08); par(-16.2,tz1-0.08,tx1-0.16,tz1-0.08);
+        q5_stair(F,-17.4,tz0-1.2,0,3,0.3,0.4,2.4,0,M.q5_pWood,[],null); q5_stair(F,-17.4,tz1+1.2,Math.PI,3,0.3,0.4,2.4,0,M.q5_pWood,[],null);
+        q5_stair(F,tx0-1.2,21.5,Math.PI/2,3,0.3,0.4,2.4,0,M.q5_pWood,[],null);
+        for(const [x,z,um] of [[-18.6,20.2,M.q5_pStripeR],[-16.2,22.6,M.q5_pStripeB],[-18.8,25.0,M.q5_pStripeG],[-16.0,27.4,M.q5_pStripeR],[-18.6,29.4,M.q5_pStripeB]]){
+          nx_cyl(F,M.q5_pWhiteS,x,TH,z,0.6,0.75,false); q5_disc(F,x,z,0.6,TH,0.77,4); F.box(x,TH+0.75,z,0.06,1.6,0.06,M.q5_pIron,true);
+          F.box(x,TH+2.35,z,2.4,0.06,2.4,um,true); F.vis(x,TH+2.45,z,1.8,0.1,1.8,um); pushShape(M.q5_pGold,G_ICO,F.X(x,z),TH+2.58,F.Z(x,z),0.08,0.08,0.08,0,0);
+          for(let k=0;k<3;k++){ const a=k/3*TAU+x, sx=x+Math.cos(a)*1.05, sz=z+Math.sin(a)*1.05; F.box(sx,TH,sz,0.42,0.45,0.42,M.q5_pWhiteS,true); F.box(sx+Math.cos(a)*0.2,TH+0.45,sz+Math.sin(a)*0.2,0.06,0.45,0.06,M.q5_pWhiteS,true); } }
+        lamp(F,-21.6,16.4,3.4); }
+      bin(F,-13.6,18.2); bin(F,-19.6,32.6); }
     // ----- the little open-air stage -----
     { const x0=-44, x1=-34, z0=34.4, z1=39.6;
       q5_blk(F,x0,z0,x1,z1,0,1.2,M.q5_pWoodD,'w'); nx_decal(F,x0,z0,x1,z1,1.2,M.q5_pPlank);
@@ -25039,12 +25192,60 @@ function mapPark(){
     nx_decal(F,-30.6,33.8,-12.6,39.6,0,M.q5_pGrass); nx_decal(F,-45.8,11.2,-43.6,39.6,0,M.q5_pGrass); nx_decal(F,-45.8,-39.6,-44.3,-11.2,0,M.q5_pGrass);
     for(const [x,z] of [[-22,36],[-17,37.6],[-26,38.2]]) planter(F,x,z,1.4,1.4,0.5);
     for(const [x,z] of [[-30,-5.6],[-44.4,-5.2],[-44.4,5.2]]) bin(F,x,z);
-    for(const [x,z,r] of [[-24.5,-6.8,0],[-24.5,6.8,Math.PI],[-13.4,15.2,Math.PI*0.75],[-6.2,-15.3,0]]) bench(F,x,z,r);
+    for(const [x,z,r] of [[-24.5,-6.8,0],[-24.5,6.8,Math.PI],[-12.85,16.6,-Math.PI/2],[-6.2,-15.3,0]]) bench(F,x,z,r);
     for(const [x,z] of [[-16,-6.2],[-16,6.2],[-12.6,13.5]]) lamp(F,x,z);
     // the graveyard before the haunted house: headstones, an iron fence, a bare tree
     for(const [x,z,r] of [[-10.6,16.4,0.1],[-8.4,17.2,-0.15],[-11.2,18.6,0.2],[-7.4,15.4,0.05]]){ const G=nx_at(F,x,z,r); G.box(0,0,0,0.8,0.95,0.22,M.q5_pStone,true); pushShape(M.q5_pStone,G_CYL,G.X(0,0),0.95,G.Z(0,0),0.4,0.11,0.4,G.rot,Math.PI/2); q5_col(G,0,0.95,0,0.8,0.38,0.22); }
     ironFence(F,-12.2,14.2,-6.6,14.2,1.4); ironFence(F,-12.2,14.2,-12.2,19.4,1.4);
     { F.box(-9.6,0,19.0,0.3,3.0,0.3,M.q5_pBark,true); for(let k=0;k<4;k++) F.vis(-9.6+(k%2?0.5:-0.5),3.0+k*0.35,19.0,0.1,1.2,0.1,M.q5_pBark,0,0,(k%2?-1:1)*0.7); }
+    // ----- a parade float left on the avenue the night the park shut: a deck on wheels, steps at its tail, a big bear and gift boxes riding on it -----
+    { const FY=1.2, x0=-25.0, x1=-19.8, zc=-0.4, xm=(x0+x1)/2;
+      q5_col(F,xm,0,zc,x1-x0,FY,2.7);
+      F.vis(xm,FY-0.14,zc,x1-x0,0.28,2.7,M.q5_pPurple); F.vis(xm,(FY-0.28)/2+0.1,zc,x1-x0-0.3,FY-0.38,2.3,M.q5_pPurple);
+      nx_decal(F,x0+0.05,zc-1.3,x1-0.05,zc+1.3,FY,M.q5_pPlank);
+      for(const sz of [-1,1]){ F.vis(xm,FY-0.14,zc+sz*1.36,x1-x0,0.1,0.02,M.q5_pGold); F.vis(xm,FY-0.32,zc+sz*1.36,x1-x0,0.05,0.02,M.q5_pBulbs);
+        for(const x of [x0+0.9,x1-0.9]) pushShape(M.q5_pRubber,G_CYL,F.X(x,zc+sz*1.22),0.42,F.Z(x,zc+sz*1.22),0.42,0.2,0.42,q5_R(F,0),Math.PI/2); }
+      q5_stair(F,x0-1.2,zc,Math.PI/2,3,0.4,0.4,1.6,0,M.q5_pWood,[],null);
+      // the bear: a body, a head with ears and a muzzle, a bow tie (one collider round all of it)
+      { const bx=x1-1.0, by=FY; q5_col(F,bx,by,zc,1.6,2.75,1.7);
+        pushShape(M.q5_pWood,G_ICO,F.X(bx,zc),by+0.85,F.Z(bx,zc),0.78,0.85,0.8,0,0); pushShape(M.q5_pWood,G_ICO,F.X(bx,zc),by+2.05,F.Z(bx,zc),0.62,0.6,0.62,0,0);
+        for(const ez of [-0.45,0.45]) pushShape(M.q5_pWood,G_ICO,F.X(bx,zc+ez),by+2.55,F.Z(bx,zc+ez),0.22,0.22,0.16,0,0);
+        pushShape(M.q5_pCream,G_ICO,F.X(bx-0.5,zc),by+1.95,F.Z(bx-0.5,zc),0.2,0.16,0.24,0,0); pushShape(M.q5_pCream,G_ICO,F.X(bx-0.45,zc),by+0.85,F.Z(bx-0.45,zc),0.36,0.5,0.5,0,0);
+        F.vis(bx-0.5,by+1.48,zc,0.12,0.24,0.6,M.q5_pRed); for(const ez of [-0.2,0.2]) pushShape(M.q5_pIron,G_ICO,F.X(bx-0.56,zc+ez),by+2.18,F.Z(bx-0.56,zc+ez),0.06,0.06,0.06,0,0); }
+      // gift boxes, tied with ribbons: cover on the deck
+      for(const [x,z,w,h,mt] of [[x0+1.8,zc-0.9,0.85,0.95,M.q5_pRed],[x0+3.0,zc+0.55,0.9,1.1,M.q5_pBlue],[x0+1.6,zc+0.8,0.6,0.6,M.q5_pYel]]){
+        F.box(x,FY,z,w,h,w,mt,true); F.vis(x,FY+h/2,z,w+0.02,h+0.02,0.12,M.q5_pGold); F.vis(x,FY+h/2,z,0.12,h+0.02,w+0.02,M.q5_pGold); }
+    }
+    // ----- behind the booths: prize crates and a delivery cart -----
+    nx_crate(F,-40.8,13.2,0.12,1.2,1.1,1.2,M.q5_pWood); nx_crate(F,-40.7,13.2,-0.2,0.85,0.75,0.85,M.q5_pWood,1.1);
+    nx_crate(F,-26.0,13.3,-0.1,1.3,1.2,1.2,M.q5_pWood); nx_crate(F,-24.6,13.1,0.2,1.0,0.9,1.0,M.q5_pWood);
+    // a two-wheeled handcart of prize boxes: a slatted bed with low sides on one axle, legs at the back, the handle bar out front
+    { const G=nx_at(F,-31.0,15.9,0), BY=0.5;
+      G.box(0,BY,0,2.4,0.12,1.1,M.q5_pTealS,true); q5_col(G,0,0,0,2.4,BY,1.1);
+      for(const sz of [-0.52,0.52]) G.vis(0,BY+0.27,sz,2.4,0.3,0.05,M.q5_pTealS); for(const sx of [-1.18,1.18]) G.vis(sx,BY+0.27,0,0.05,0.3,1.0,M.q5_pTealS);
+      for(const sz of [-0.52,0.52]) G.vis(0,BY+0.44,sz,2.44,0.04,0.07,M.q5_pWood);
+      for(const sz of [-0.62,0.62]){ pushShape(M.q5_pRubber,G_CYL,G.X(0.2,sz),0.32,G.Z(0.2,sz),0.32,0.08,0.32,G.rot,Math.PI/2); G.vis(0.2,0.32,sz,0.1,0.1,0.1,M.q5_pIron); }
+      G.vis(0.2,0.32,0,0.05,0.05,1.3,M.q5_pIron);
+      for(const sz of [-0.42,0.42]){ G.vis(-1.02,BY/2,sz,0.06,BY,0.06,M.q5_pIron); G.vis(1.5,BY+0.24,sz,0.7,0.05,0.05,M.q5_pIron,0,0,0.45); }
+      G.vis(1.8,BY+0.4,0,0.06,0.06,0.94,M.q5_pIron); q5_col(G,1.5,BY,0,0.66,0.5,0.94);
+      for(const [x,w,h,mt] of [[-0.6,0.7,0.55,M.q5_pPink],[0.3,0.8,0.7,M.q5_pYel],[0.3,0.5,0.35,M.q5_pBlue]]){ const y=BY+0.12+(mt===M.q5_pBlue?0.7:0);
+        G.box(x,y,0,w,h,0.7,mt,true); G.vis(x,y+h/2,0,w+0.02,h+0.02,0.1,M.q5_pGold); G.vis(x,y+h/2,0,0.1,h+0.02,0.72,M.q5_pGold); } }
+    // ----- round flower beds with clipped hedges flanking the avenue where it opens onto the plaza -----
+    for(const z of [-3.9,3.9]){ nx_cyl(F,M.q5_pStone,-15.6,0,z,1.1,0.6,false); q5_disc(F,-15.6,z,1.1,0,0.6,6);
+      nx_cyl(F,M.hedge,-15.6,0.6,z,0.9,1.0,false); q5_disc(F,-15.6,z,0.9,0.6,1.0,6); pushShape(M.hedge,G_ICO,F.X(-15.6,z),1.75,F.Z(-15.6,z),0.7,0.45,0.7,0,0);
+      for(let k=0;k<6;k++){ const a=k/6*TAU+0.3; pushShape(k%2?M.q5_pPink:M.q5_pYel,G_ICO,F.X(-15.6+Math.cos(a)*0.94,z+Math.sin(a)*0.94),0.68,F.Z(-15.6+Math.cos(a)*0.94,z+Math.sin(a)*0.94),0.1,0.09,0.1,0,0); }
+      q5_disc(F,-15.6,z,1.05,0.6,0.2,6); }
+    // ----- the prize store: a shed against the end of the booth row (it closes the alley's straight line onto the plaza) -----
+    { const x0=-19.6, x1=-17.0, z0=12.2, z1=15.0, H=2.6;
+      q5_blk(F,x0,z0,x1,z1,0,H,M.q5_pStucco); F.box((x0+x1)/2,H,(z0+z1)/2,x1-x0+0.3,0.14,z1-z0+0.3,M.q5_pStripeB,true);
+      F.vis(x1+0.02,1.05,13.6,0.04,2.1,1.0,M.q5_pWoodD); F.vis(x1+0.03,1.05,14.0,0.04,0.08,0.08,M.q5_pGold);
+      q5_board(F,A,'staff',x1,1.9,12.7,0.8,0.22,Math.PI/2,0.03); }
+    // ----- a photo booth under the coaster: a cabin with a curtain, a stool, the price board -----
+    { const G=nx_at(F,-9.0,-16.5,Math.PI/2); G.box(0,0,0,1.8,2.2,1.4,M.q5_pBlue,true); G.vis(0,2.22,0,1.9,0.06,1.5,M.q5_pGold);
+      G.vis(0.35,1.15,0.71,0.9,1.9,0.03,M.q5_pVelvet); G.vis(-0.5,1.5,0.71,0.5,0.6,0.03,M.q5_pCream); G.vis(-0.5,1.5,0.73,0.36,0.44,0.02,M.q5_pWinD); }
+    // ----- a billboard on the coaster walk: cover for whoever is up there -----
+    { const G=nx_at(F,-12,-11.0,0); G.box(0,TY,0,3.0,2.3,0.12,M.q5_pCream,true); G.vis(0,TY+2.33,0,3.1,0.06,0.18,M.q5_pGold);
+      q5_pic(nx_at(F,-12,-10.93,0),LT,'coaster',0,TY+0.85,0,2.8,0.7,0,0.004); q5_pic(nx_at(F,-12,-11.07,Math.PI),LT,'coaster',0,TY+0.85,0,2.8,0.7,0,0.004); }
   });
 
   // ======================= the middle: built once (each is its own mirror image) =======================
@@ -25140,6 +25341,40 @@ function mapPark(){
     q5_glow(C,M.q5_pGlowW,0,0.03,30.5,6,8); q5_glow(C,M.q5_pGlowP,0,0.03,22.5,8,4);
     // the ghost over the ballroom
     pushShape(M.q5_pCloth,G_CONE,0,IH-0.45,32.6,0.5,0.8,0.5,0,Math.PI); }
+
+  // ----- the fountain between the carousel and the haunted house: a basin, a pedestal, the park's mascot on it -----
+  { const fz=15.6, R=2.4, WY=0.62;
+    nx_cyl(C,M.q5_pCream,0,0,fz,R,WY+0.1,false); q5_disc(C,0,fz,R,0,WY,8); nx_cyl(C,M.q5_pTealS,0,WY+0.02,fz,R-0.25,0.01,false);
+    C.box(0,WY,fz,1.2,1.5,1.2,M.q5_pStone,true); C.vis(0,WY+1.52,fz,1.4,0.08,1.4,M.q5_pGold);
+    q5_col(C,0,WY+1.5,fz,1.0,1.7,1.0);
+    pushShape(M.q5_pWood,G_ICO,0,WY+2.05,fz,0.48,0.55,0.48,0,0); pushShape(M.q5_pWood,G_ICO,0,WY+2.85,fz,0.4,0.38,0.4,0,0);
+    for(const ex of [-0.3,0.3]) pushShape(M.q5_pWood,G_ICO,ex,WY+3.18,fz,0.14,0.14,0.1,0,0);
+    pushShape(M.q5_pCream,G_ICO,0,WY+2.78,fz-0.34,0.14,0.11,0.12,0,0); C.vis(0,WY+2.42,fz-0.36,0.4,0.16,0.08,M.q5_pRed);
+    for(let k=0;k<4;k++){ const a=k/4*TAU+Math.PI/4; pushShape(M.q5_pTealS,G_ICO,Math.cos(a)*0.8,WY+0.08,fz+Math.sin(a)*0.8,0.18,0.06,0.18,0,0); }
+    q5_glow(C,M.q5_pGlowW,0,0.03,fz,7,7); }
+  // ----- a bandstand each side between the avenue and the food court: an octagonal stage 0.6 m up (steps up the two cut
+  //       corners on the carousel's side), four slender posts, a pointed roof -----
+  for(const sx of [-1,1]){ const x=sx*14.0, z=9.6, Y=0.6;
+    q5_oct(C,x,z,4.2,4.2,1.2,0,Y,M.q5_pPlank,M.q5_pWhiteS,'w',[[-sx,-1],[-sx,1]],2,0.4,1.2,M.q5_pWood);
+    for(const [px,pz] of [[x-1.85,z],[x+1.85,z],[x,z-1.85],[x,z+1.85]]){ nx_cyl(C,M.q5_pWhiteS,px,Y,pz,0.08,2.7,true); nx_cyl(C,M.q5_pGold,px,Y+2.6,pz,0.11,0.1,false); }
+    C.vis(x,Y+2.78,z,4.0,0.16,4.0,M.q5_pPurple); q5_col(C,x,Y+2.7,z,4.0,0.16,4.0);
+    pushShape(M.q5_pPurple,G_CONE,x,Y+3.45,z,3.0,1.2,3.0,Math.PI/4,0); pushShape(M.q5_pGold,G_ICO,x,Y+4.2,z,0.22,0.3,0.22,0,0); }
+  // ----- hedges in planters round the plaza's edge -----
+  for(const [x,z] of [[-8.63,8.63],[8.63,8.63],[-8.6,-6.0],[8.6,-6.0]]){ C.box(x,0,z,1.8,0.55,1.8,M.q5_pStone,true); C.box(x,0.55,z,1.5,1.4,1.5,M.hedge,true);
+    pushShape(M.hedge,G_ICO,x,1.95,z,0.75,0.25,0.75,0,0); }
+
+  // ===== what moves at dusk (ENVFX): flags on the gate's pylons, the fountain running, bats over the haunted house,
+  //       leaves on the wind, fireflies over the graveyards and the plaza, the float's bulbs =====
+  { const E=ENVFX, WD=1.2; E.wind(WD,1.3);
+    for(const s of [1,-1]) for(const sz of [-1,1]){ const x=-45.9*s, z=sz*10.0;
+      const p=new THREE.Mesh(new THREE.BoxGeometry(0.07,2.3,0.07),MAT.q5_pGold); p.position.set(x,9.75,z); E.add(p,{keep:true});
+      E.cloth(x,10.8,z,1.3,0.75,WD,{mode:'flag',color:sz>0?0xc0283a:0xe0b020}); }
+    { const fz=15.6, WY=0.62, pts=[]; for(let k=0;k<20;k++){ const a=k/20*Math.PI*2; pts.push([Math.cos(a)*2.12,fz+Math.sin(a)*2.12]); }
+      E.pond(pts,WY+0.125,{speed:0.06,color:0x2a7a86,shine:0.9});   // (the basin is a solid drum: the water lies 2.5 cm over its top, inside the rim)
+      for(const [dx,dz,r] of [[0.74,0,Math.PI/2],[-0.74,0,-Math.PI/2],[0,0.74,0],[0,-0.74,Math.PI]]) E.fall(dx,WY+1.5,fz+dz,0.9,1.38,r); }
+    E.critters('bat',{n:6,at:[0,10.5,29],r:[7,5],h:1.2});
+    E.particles('leaf',{density:0.5}); E.particles('firefly',{area:[-13,13,13,20.5]});
+    E.flicker(MAT.q5_pBulbs,{mode:'pulse'}); }
 
   MAPVIEWS=[
     [[-40,48,40],[0,0,0]],
@@ -25308,11 +25543,21 @@ function mapSky(){
     for(let k=0;k<3;k++) pushShape(M.q5_kPuff,G_ICO,G.X((k-1)*w*0.4,1.2),-9.6,G.Z((k-1)*w*0.4,1.2),2.2,1.4,2.0,k,0); };
   /** a spout through a balustrade (a gilded head) feeding a waterfall below it */
   const spout=(F,x,z,y,r)=>{ const G=nx_at(F,x,z,r||0); G.vis(0,y+0.35,0.3,0.3,0.25,0.5,M.q5_kGold); G.vis(0,y+0.36,0.56,0.22,0.04,0.12,M.q5_kWater); G.face(M.q5_kFall,[[-0.12,y-1.2,0.62],[0.12,y-1.2,0.62],[0.12,y+0.34,0.6],[-0.12,y+0.34,0.6]],[0,0,1]); };
-  /** a stone bridge: a deck at IY on a shallow arch, a balustrade each side */
-  const bridge=(F,x0,z0,x1,z1,alongX)=>{ q5_blk(F,x0,z0,x1,z1,IY-0.6,IY,M.q5_kMarble,'t');
-    const w=Math.abs(x1-x0), d=Math.abs(z1-z0), L=alongX?w:d, cx=(x0+x1)/2, cz=(z0+z1)/2;
-    for(let k=0;k<6;k++){ const t=(k+0.5)/6, h=0.6+Math.pow(Math.abs(t-0.5)*2,2)*2.2; F.vis(alongX?x0+t*w:cx,IY-0.6-h/2,alongX?cz:z0+t*d,alongX?w/6+0.02:w-0.3,h,alongX?d-0.3:d/6+0.02,M.q5_kMarbleW); }
-    if(alongX){ bal(F,x0,z0+0.23,x1,z0+0.23,IY); bal(F,x0,z1-0.23,x1,z1-0.23,IY); } else { bal(F,x0+0.23,z0,x0+0.23,z1,IY); bal(F,x1-0.23,z0,x1-0.23,z1,IY); } };
+  /** a stone bridge humped over its arch: the deck rises HB at mid-span (solid in 0.5 m slices under its curve), a balustrade
+      each side follows the hump (solid 1.8 m over the deck all along, posts at its ends and middle), the arch stones under it */
+  const bridge=(F,x0,z0,x1,z1,alongX)=>{
+    const L=alongX?Math.abs(x1-x0):Math.abs(z1-z0), W=alongX?Math.abs(z1-z0):Math.abs(x1-x0), HB=0.32;
+    const G=alongX?nx_at(F,Math.min(x0,x1),(z0+z1)/2,Math.PI/2):nx_at(F,(x0+x1)/2,Math.min(z0,z1),0);
+    const yb=zz=>IY+HB*Math.sin(Math.PI*zz/L), n=Math.max(4,Math.round(L/0.5)), sl=L/n;
+    for(let k=0;k<6;k++){ const t=(k+0.5)/6, h=0.6+Math.pow(Math.abs(t-0.5)*2,2)*2.2; G.vis(0,IY-0.6-h/2,t*L,W-0.3,h,L/6+0.02,M.q5_kMarbleW); }
+    for(let k=0;k<n;k++){ const za=k*sl, zb=za+sl, zc=za+sl/2, ya=yb(za), yz=yb(zb), lo=Math.min(ya,yz), a=Math.atan2(yz-ya,sl), ln=Math.hypot(sl,yz-ya)+0.02, ym=(ya+yz)/2;
+      G.vis(0,(IY-0.6+lo)/2,zc,W,lo-IY+0.6,sl+0.01,M.q5_kMarbleW); G.vis(0,ym-0.06,zc,W+0.04,0.12,ln,M.q5_kMarble,0,-a,0);
+      q5_col(G,0,IY-0.6,zc,W,yb(zc)-IY+0.6,sl,0,'t');
+      for(const sx of [-1,1]){ const px=sx*(W/2-0.23);
+        G.vis(px,ym+0.45,zc,0.4,0.9,ln,M.q5_kMarble,0,-a,0); G.vis(px,ym+0.93,zc,0.5,0.06,ln+0.02,M.q5_kStone,0,-a,0);
+        G.vis(px,ym+0.92+(PH-0.96)/2,zc,0.06,PH-1.04,ln,M.q5_kLattice,0,-a,0); G.vis(px,ym+PH-0.05,zc,0.3,0.1,ln+0.02,M.q5_kStone,0,-a,0);
+        const c=addCollider(G.X(px,zc),lo-0.02,G.Z(px,zc),0.46,PH+0.02,sl,G.rot); c.q5bar=1; BAR.push(c); } }
+    for(const sx of [-1,1]) for(const zp of [0.23,L/2,L-0.23]){ const px=sx*(W/2-0.23), y=yb(zp); G.vis(px,y+PH/2,zp,0.46,PH,0.46,M.q5_kStone); pushShape(M.q5_kGold,G_ICO,G.X(px,zp),y+PH+0.1,G.Z(px,zp),0.12,0.14,0.12,0,0); } };
 
   // ======================= each half (the other is it turned 180 degrees) =======================
   nx_sym((F,s)=>{
@@ -25346,16 +25591,22 @@ function mapSky(){
       F.vis(-33.6,IY+3.0,z,0.8,1.4,0.6,M.q5_kMarble); pushShape(M.q5_kMarble,G_ICO,F.X(-33.6,z),IY+4.0,F.Z(-33.6,z),0.36,0.42,0.36,0,0); F.vis(-33.6,IY+3.2,z+(z<0?0.5:-0.5),0.2,1.6,0.1,M.q5_kGold,0,z<0?-0.3:0.3,0); }
     for(const z of [-2.4,2.4]) lantern(F,-31.9,z,IY);
     // the north and south paths round the sanctum to the small bridges
-    for(const [x,z] of [[-45,-8.2],[-45,8.2]]){ F.box(x,IY,z,1.4,0.45,0.5,M.q5_kStone,true); }
+    for(const [x,z] of [[-45,-8.2],[-45,8.2]]){ F.box(x,IY,z,1.4,0.4,0.5,M.q5_kStone,true); }
     { const G=nx_at(F,-36.0,-8.6,Math.PI/2); G.box(0,IY,0,0.3,2.4,0.8,M.q5_kStone,true); q5_pic(G,A,'map',0,IY+0.9,0.16,0.76,0.76,Math.PI/2,0.004); }
 
     // ----- the small bridges from the spawn island -----
     bridge(F,-34,-15,-31,-10,false); bridge(F,-34,10,-31,15,false);
-    for(const [x,z,r] of [[-33.98,-12.5,-Math.PI/2],[-31.02,12.5,Math.PI/2]]) q5_pic(nx_at(F,x,z,r),A,'bridge',0,IY+0.3,0,1.4,0.35,0,0.004);
+    for(const [x,z,r] of [[-33.98,-12.5,-Math.PI/2],[-31.02,12.5,Math.PI/2]]) q5_pic(nx_at(F,x,z,r),A,'bridge',0,IY+0.66,0,1.4,0.35,0,0.004);
 
     // ----- the long bridge to the temple island -----
-    bridge(F,-31,-1.6,-13,1.6,true);
-    // a gate over its middle (two piers in the balustrades, a lintel well over head)
+    { const x0=-31, x1=-13, CY=1.4; q5_blk(F,x0,-1.6,x1,1.6,IY-0.6,IY,M.q5_kMarble,'t');
+      for(let k=0;k<6;k++){ const t=(k+0.5)/6, h=0.6+Math.pow(Math.abs(t-0.5)*2,2)*2.2; F.vis(x0+t*18,IY-0.6-h/2,0,3.02,h,2.9,M.q5_kMarbleW); }
+      // the arch: seven steps up from each end, the crest under the gate; the parapets stand 1.8 m over the crest all along
+      // (and start the steps far enough from the islands' balustrades that no jump from a step can carry over one)
+      q5_stair(F,-27.5,0,Math.PI/2,7,0.2,0.5,2.26,IY,M.q5_kMarble,[],null); q5_stair(F,-16.5,0,-Math.PI/2,7,0.2,0.5,2.26,IY,M.q5_kMarble,[],null);
+      q5_blk(F,-24,-1.13,-20,1.13,IY,IY+CY,M.q5_kMarble,'t');
+      for(const z of [-1.37,1.37]) bal(F,x0,z,x1,z,IY,PH+CY); }
+    // a gate over the crest (two piers in the parapets, a lintel well over head)
     for(const z of [-1.37,1.37]){ F.box(-22,IY,z,0.9,4.6,0.9,M.q5_kStone,true); pushShape(M.q5_kTeal,G_CONE,F.X(-22,z),IY+5.1,F.Z(-22,z),0.6,1.0,0.6,Math.PI/4,0); }
     F.box(-22,IY+4.0,0,0.7,0.5,3.6,M.q5_kMarble,true); q5_pic(nx_at(F,-22.36,0,-Math.PI/2),A,'bridge',0,IY+4.05,0,2.0,0.4,0,0.004); q5_pic(nx_at(F,-21.64,0,Math.PI/2),A,'bridge',0,IY+4.05,0,2.0,0.4,0,0.004);
 
@@ -25365,7 +25616,7 @@ function mapSky(){
       // the rampart along the north edge
       F.box(-22,IY,-32.5,24,6.4,1.0,M.q5_kMarbleW,true); for(let k=0;k<13;k++) F.box(-33.5+k*1.92,IY+6.4,-32.5,1.0,0.6,1.0,M.q5_kMarbleW,true);
       // balustrades: west, east (open for the suspension bridge), south (open for the two bridges)
-      bal(F,-33.77,-32,-33.77,-15,IY); bal(F,-10.23,-32,-10.23,-19.5,IY); bal(F,-10.23,-16.5,-10.23,-15,IY);
+      bal(F,-33.77,-32,-33.77,-15,IY); bal(F,-10.23,-32,-10.23,-21,IY); bal(F,-10.23,-18,-10.23,-15,IY);
       bal(F,-31,-15.23,-13,-15.23,IY,2.3);
       // the second terrace (+2 m) and the third (+4 m) with the pavilion on it
       q5_blk(F,-27,-32,-17,-22,IY,IY+2,M.q5_kMarbleW,'g'); nx_decal(F,-27,-32,-17,-22,IY+2,M.q5_kGrass);
@@ -25375,9 +25626,9 @@ function mapSky(){
       for(const [x,z] of [[-24.6,-31.5],[-19.4,-31.5],[-24.6,-28.6],[-19.4,-28.6]]) F.box(x,IY+4,z,0.45,3.2,0.45,M.q5_kStone,true);
       F.box(-22,IY+7.2,-30.05,6.0,0.25,3.6,M.q5_kStone,true); pushShape(M.q5_kTeal,G_CONE,F.X(-22,-30.05),IY+8.2,F.Z(-22,-30.05),3.9,1.8,2.7,Math.PI/4,0);
       q5_pic(nx_at(F,-22,-27.96,0),A,'pav',0,IY+6.6,0,3.0,0.5,0,0.004); F.box(-22,IY+6.55,-28.0,5.6,0.62,0.08,M.q5_kStone,false);
-      F.box(-23.3,IY+4,-31.5,1.6,0.45,0.6,M.q5_kStone,true);
+      F.box(-23.3,IY+4,-31.5,1.6,0.4,0.6,M.q5_kStone,true);
       // the spring, its channel down the terraces, the pool on the lowest one, the spout and the fall
-      q5_blk(F,-21,-31.8,-19,-29.8,IY+4,IY+4.45,M.q5_kStone); water(F,-20.8,-31.6,-19.2,-30.0,IY+4.4);
+      q5_blk(F,-21,-31.8,-19,-29.8,IY+4,IY+4.55,M.q5_kStone); water(F,-20.8,-31.6,-19.2,-30.0,IY+4.5);
       q5_blk(F,-20.45,-29.8,-19.55,-28,IY+4,IY+4.35,M.q5_kStone); water(F,-20.3,-29.8,-19.7,-28,IY+4.31);
       F.face(M.q5_kFall,[[-20.4,IY+2,-27.98],[-19.6,IY+2,-27.98],[-19.6,IY+4.3,-27.98],[-20.4,IY+4.3,-27.98]],[0,0,1]);
       q5_blk(F,-20.45,-28,-19.55,-22,IY+2,IY+2.35,M.q5_kStone); water(F,-20.3,-28,-19.7,-22,IY+2.31);
@@ -25389,17 +25640,18 @@ function mapSky(){
       for(const [x,z] of [[-31,-30],[-31,-25],[-13,-30],[-13,-25]]) tree(F,x,z,IY,1.0);
       for(const [x,z] of [[-26.2,-31.2],[-17.8,-31.2]]) cyp(F,x,z,IY+2,3.6);
       for(const [x,z] of [[-26.2,-24],[-17.8,-24]]) cyp(F,x,z,IY+2,3.0);
-      q5_blk(F,-33.3,-23.4,-29.5,-22.6,IY,IY+0.4,M.q5_kStone); q5_blk(F,-14.5,-23.4,-10.7,-22.6,IY,IY+0.4,M.q5_kStone); nx_decal(F,-33.2,-23.3,-29.6,-22.7,IY+0.4,M.q5_kHedgeB); nx_decal(F,-14.4,-23.3,-10.8,-22.7,IY+0.4,M.q5_kHedgeB);
+      q5_blk(F,-33.3,-23.4,-29.5,-22.6,IY,IY+0.4,M.q5_kStone); q5_blk(F,-15.2,-23.4,-11.4,-22.6,IY,IY+0.4,M.q5_kStone); nx_decal(F,-33.2,-23.3,-29.6,-22.7,IY+0.4,M.q5_kHedgeB); nx_decal(F,-15.1,-23.3,-11.5,-22.7,IY+0.4,M.q5_kHedgeB);
       for(const [x,z,k] of [[-29.5,-18.0,'stele1'],[-14.5,-18.0,'stele2']]){ F.box(x,IY,z,0.9,3.4,0.4,M.q5_kStone,true); pushShape(M.q5_kGold,G_CONE,F.X(x,z),IY+3.65,F.Z(x,z),0.5,0.5,0.3,Math.PI/4,0); q5_pic(nx_at(F,x,z+0.21,0),A,k,0,IY+0.8,0,0.8,2.1,0,0.004); }
-      for(const x of [-27.5,-16.5]) F.box(x,IY,-16.6,1.6,0.42,0.5,M.q5_kStone,true);
+      for(const x of [-27.5,-16.5]) F.box(x,IY,-16.6,1.6,0.4,0.5,M.q5_kStone,true);
       // the suspension bridge's tower on this side
-      for(const z of [-20.0,-16.0]){ F.box(-11.4,IY,z,0.9,5.2,0.9,M.q5_kStone,true); pushShape(M.q5_kTeal,G_CONE,F.X(-11.4,z),IY+5.7,F.Z(-11.4,z),0.65,1.0,0.65,Math.PI/4,0); }
-      F.box(-11.4,IY+4.4,-18,0.7,0.5,4.9,M.q5_kStone,true); }
+      // (its piers rise out of the cliff just past the balustrade, either side of the deck: nothing stands on the walk off the short bridge)
+      for(const z of [-21.5,-17.5]){ F.box(-9.7,IY-4.0,z,0.8,9.2,0.8,M.q5_kStone,true); F.vis(-9.7,IY+0.2,z,0.9,0.4,0.9,M.q5_kStone); pushShape(M.q5_kTeal,G_CONE,F.X(-9.7,z),IY+5.7,F.Z(-9.7,z),0.6,1.0,0.6,Math.PI/4,0); }
+      F.box(-9.7,IY+4.4,-19.5,0.6,0.5,4.8,M.q5_kStone,true); }
 
     // ----- the pond garden -----
     { island(F,-35,15,-10,31,IY,M.q5_kGrass,8221);
       nx_decal(F,-34,15,-31,19,IY+0.005,M.q5_kPave); nx_decal(F,-13,15,-10,19.6,IY+0.005,M.q5_kPave); nx_decal(F,-31,16,-10,18.2,IY+0.005,M.q5_kPave);
-      bal(F,-34.77,15,-34.77,31,IY); bal(F,-35,30.77,-10,30.77,IY); bal(F,-10.23,15,-10.23,16.5,IY); bal(F,-10.23,19.5,-10.23,31,IY);
+      bal(F,-34.77,15,-34.77,31,IY); bal(F,-35,30.77,-10,30.77,IY); bal(F,-10.23,15,-10.23,18,IY); bal(F,-10.23,21,-10.23,31,IY);
       bal(F,-35,15.23,-34,15.23,IY); bal(F,-31,15.23,-13,15.23,IY);
       // the moon-gate wall
       { const y=IY, H=3.2; F.box(-32.35,y,18.9,4.3,H,0.5,M.q5_kMarble,true); F.box(-25.4,y,18.9,4.8,H,0.5,M.q5_kMarble,true); F.box(-19.5,y,18.9,3.0,H,0.5,M.q5_kMarble,true);
@@ -25407,22 +25659,31 @@ function mapSky(){
         F.box(-22.0,y+2.6,18.9,2.0,H-2.6,0.5,M.q5_kMarble,true);
         F.vis(-26.25,y+H+0.08,18.9,16.5,0.16,0.7,M.q5_kStone); F.vis(-26.25,y+H+0.3,18.9,16.5,0.3,0.5,M.q5_kTeal); }
       // the lotus pond, its pavilion on the west bank, a little bridge of stones
-      { q5_blk(F,-26,20.4,-14,21.0,IY,IY+0.45,M.q5_kStone); q5_blk(F,-26,27.4,-14,28.0,IY,IY+0.45,M.q5_kStone); q5_blk(F,-14.6,21.0,-14,27.4,IY,IY+0.45,M.q5_kStone);
-        q5_blk(F,-26,21.0,-25.4,23.0,IY,IY+0.45,M.q5_kStone); q5_blk(F,-26,25.4,-25.4,27.4,IY,IY+0.45,M.q5_kStone);
+      { q5_blk(F,-26,20.4,-14,21.0,IY,IY+0.4,M.q5_kStone); q5_blk(F,-26,27.4,-14,28.0,IY,IY+0.4,M.q5_kStone); q5_blk(F,-14.6,21.0,-14,27.4,IY,IY+0.4,M.q5_kStone);
+        q5_blk(F,-26,21.0,-25.4,23.0,IY,IY+0.4,M.q5_kStone); q5_blk(F,-26,25.4,-25.4,27.4,IY,IY+0.4,M.q5_kStone);
         water(F,-25.4,21.0,-14.6,27.4,IY+0.32);
-        for(let k=0;k<14;k++){ const x=-24.5+whash(k,1,7)*9.4, z=21.6+whash(k,2,7)*5.2; F.vis(x,IY+0.34,z,0.7,0.02,0.7,M.q5_kLotus,whash(k,3,7)*3); if(k%3===0) pushShape(M.q5_kPink,G_ICO,F.X(x,z),IY+0.45,F.Z(x,z),0.16,0.14,0.16,0,0); }
-        for(const [x,z] of [[-22.5,24.2],[-20.6,23.6],[-18.7,24.4],[-16.8,23.8]]) nx_cyl(F,M.q5_kStone,x,IY,z,0.55,0.3,true);
+        // a zigzag plank bridge (eight turns' worth, no rails) from the foot of the pavilion's stair to the east rim, 0.4 m up (no step over 0.4 m: a body climbs 0.42 m, the CPU reckons 0.45 m)
+        const ZP=[[-24.15,24.2],[-22.6,22.4],[-20.3,25.6],[-17.9,22.6],[-15.8,24.6],[-14.62,24.6]], YB=IY+0.4;
+        q5_walk(F,ZP,YB,1.1,0.14,M.q5_kPlank,M.q5_kWood,null,()=>true);
+        for(const [i,j] of [[0,1],[ZP.length-1,ZP.length-2]]){ const a=ZP[i], b=ZP[j], l=Math.hypot(b[0]-a[0],b[1]-a[1]), ux=(b[0]-a[0])/l, uz=(b[1]-a[1])/l;
+          F.face(M.q5_kWood,[[a[0]+uz*0.55,YB-0.14,a[1]-ux*0.55],[a[0]-uz*0.55,YB-0.14,a[1]+ux*0.55],[a[0]-uz*0.55,YB,a[1]+ux*0.55],[a[0]+uz*0.55,YB,a[1]-ux*0.55]],[-ux,0,-uz]); }
+        for(let i=1;i<ZP.length-1;i++) for(const sd of [-0.4,0.4]) nx_cyl(F,M.q5_kWood,ZP[i][0]+sd*0.5,IY,ZP[i][1],0.07,0.28,false);
+        const offPath=(x,z)=>{ for(let i=0;i<ZP.length-1;i++){ const a=ZP[i], b=ZP[i+1], dx=b[0]-a[0], dz=b[1]-a[1], t=clamp(((x-a[0])*dx+(z-a[1])*dz)/(dx*dx+dz*dz),0,1);
+          if(Math.hypot(x-a[0]-t*dx,z-a[1]-t*dz)<1.0) return false; } return true; };
+        for(let k=0;k<14;k++){ const x=-24.5+whash(k,1,7)*9.4, z=21.6+whash(k,2,7)*5.2; if(!offPath(x,z)) continue; F.vis(x,IY+0.34,z,0.7,0.02,0.7,M.q5_kLotus,whash(k,3,7)*3); if(k%3===0) pushShape(M.q5_kPink,G_ICO,F.X(x,z),IY+0.45,F.Z(x,z),0.16,0.14,0.16,0,0); }
         // the pavilion: a platform a step up, eight posts, a tiled roof
-        q5_blk(F,-31,21.0,-26,27.4,IY,IY+0.3,M.q5_kMarble,'t'); q5_blk(F,-31.4,22.6,-31,25.8,IY,IY+0.15,M.q5_kMarble,'t');
-        for(const [x,z] of [[-30.7,21.3],[-28.5,21.3],[-26.3,21.3],[-30.7,27.1],[-28.5,27.1],[-26.3,27.1],[-30.7,24.2],[-26.3,24.2]]){ if(z===24.2) continue; F.box(x,IY+0.3,z,0.32,3.0,0.32,M.q5_kTeal,true); }
-        F.box(-28.5,IY+3.3,24.2,5.6,0.25,6.8,M.q5_kStone,true); pushShape(M.q5_kTeal,G_CONE,F.X(-28.5,24.2),IY+4.35,F.Z(-28.5,24.2),4.4,1.9,5.0,Math.PI/4,0);
-        pushShape(M.q5_kGold,G_ICO,F.X(-28.5,24.2),IY+5.4,F.Z(-28.5,24.2),0.3,0.4,0.3,0,0);
-        q5_pic(nx_at(F,-28.5,21.12,Math.PI),A,'pav',0,IY+2.9,0,2.6,0.42,0,0.004); F.box(-28.5,IY+2.85,21.18,4.4,0.5,0.06,M.q5_kStone,false);
-        F.box(-28.5,IY+0.3,24.2,1.6,0.45,0.9,M.q5_kStone,true); F.box(-26.8,IY+0.3,24.2,0.5,0.42,1.4,M.q5_kStone,true); }
+        // the pavilion stands on a stone stage 0.9 m up (kept far enough from the balustrades that no jump off it carries over one)
+        const PP=0.9; q5_blk(F,-29.8,21.0,-26,25.8,IY,IY+PP,M.q5_kMarbleW,'t'); nx_decal(F,-29.75,21.05,-26.05,25.75,IY+PP,M.q5_kMarble);
+        q5_stair(F,-28.4,19.8,0,3,0.3,0.4,2.0,IY,M.q5_kMarble,[],null); q5_stair(F,-24.8,24.2,-Math.PI/2,3,0.3,0.4,2.0,IY,M.q5_kStone,[],null);
+        for(const [x,z] of [[-29.6,21.2],[-26.2,21.2],[-29.6,25.6],[-26.2,25.6]]) F.box(x,IY+PP,z,0.32,3.0,0.32,M.q5_kTeal,true);
+        F.box(-27.9,IY+PP+3.0,23.4,4.6,0.25,5.6,M.q5_kStone,true); pushShape(M.q5_kTeal,G_CONE,F.X(-27.9,23.4),IY+PP+4.05,F.Z(-27.9,23.4),3.7,1.9,4.2,Math.PI/4,0);
+        pushShape(M.q5_kGold,G_ICO,F.X(-27.9,23.4),IY+PP+5.1,F.Z(-27.9,23.4),0.3,0.4,0.3,0,0);
+        q5_pic(nx_at(F,-27.9,20.92,Math.PI),A,'pav',0,IY+PP+2.6,0,2.6,0.42,0,0.004); F.box(-27.9,IY+PP+2.55,20.98,3.6,0.5,0.06,M.q5_kStone,false);
+        }
       // trees, hedges, steles in the south part
-      for(const [x,z] of [[-32.5,29],[-12.5,29],[-12.5,22.5],[-32,19.8]]) tree(F,x,z,IY,0.95);
+      for(const [x,z] of [[-32.5,29],[-12.5,29],[-32,19.8]]) tree(F,x,z,IY,0.95);   // (the way from the short bridge north is kept clear)
       for(const [x,z] of [[-23,29.6],[-17,29.6]]) cyp(F,x,z,IY,3.2);
-      { F.box(-12.4,IY,26.0,0.9,3.4,0.4,M.q5_kStone,true); q5_pic(nx_at(F,-12.4,25.79,Math.PI),A,'stele2',0,IY+0.8,0,0.8,2.1,0,0.004); }
+      { F.box(-10.75,IY,24.6,0.4,3.4,0.9,M.q5_kStone,true); q5_pic(nx_at(F,-10.96,24.6,-Math.PI/2),A,'stele2',0,IY+0.8,0,0.8,2.1,0,0.004); }   // against the east balustrade, facing the walk
       // the pond's overflow: a spout through the south balustrade and its fall
       spout(F,-20,30.98,IY,0); fall(F,-20,31.0,IY-0.3,1.4,0);
       q5_blk(F,-20.45,28.0,-19.55,30.5,IY,IY+0.35,M.q5_kStone); water(F,-20.3,28.0,-19.7,30.5,IY+0.31);
@@ -25439,21 +25700,31 @@ function mapSky(){
     q5_blk(F,-4.45,-10.5,-3.55,-6.0,IY,IY+0.35,M.q5_kStone); water(F,-4.3,-10.5,-3.7,-6.0,IY+0.31);
     for(const [x,z] of [[-10.5,-7.5],[-10.5,7.5]]) cyp(F,x,z,IY,3.4);
     for(const [x,z] of [[-11.6,-4.0],[-11.6,4.0]]) lantern(F,x,z,IY);
+    // ruins: two broken columns still standing (too tall to climb), fallen slabs at their feet (too low to jump from)
+    for(const [x,z] of [[-7.6,-8.6],[-7.6,8.4]]){ nx_cyl(F,M.q5_kMarble,x,IY,z,0.55,2.4,false); q5_disc(F,x,z,0.55,IY,2.4,4); nx_cyl(F,M.q5_kStone,x,IY,z,0.7,0.3,false); q5_disc(F,x,z,0.7,IY,0.3,4);
+      for(let k=0;k<5;k++){ const a=k/5*TAU+x; pushShape(M.q5_kMarble,G_CONE,F.X(x+Math.cos(a)*0.25,z+Math.sin(a)*0.25),IY+2.5,F.Z(x+Math.cos(a)*0.25,z+Math.sin(a)*0.25),0.22,0.3,0.22,a,0); } }
+    for(const [x,z,r] of [[-5.9,-8.9,0.3],[-5.9,8.9,-0.25]]){ const G=nx_at(F,x,z,r); G.box(0,IY,0,1.7,0.36,0.9,M.q5_kMarbleW,true); G.vis(0.2,IY+0.37,0,0.9,0.01,0.6,M.q5_kStone); }
 
     // ----- the suspension bridge across the sky (its turned copy is the other one) -----
-    { const z0=-19.5, z1=-16.5, x0=-10, x1=10, L=x1-x0;
-      for(let k=0;k<Math.round(L/0.5);k++){ const x=x0+0.25+k*0.5; F.vis(x,IY-0.06,(z0+z1)/2,0.46,0.12,z1-z0-0.1,M.q5_kPlank); }
-      q5_col(F,0,IY-0.3,(z0+z1)/2,L,0.3,z1-z0);
-      for(let k=0;k<=Math.round(L/2);k++){ const x=x0+k*2; F.vis(x,IY-0.2,(z0+z1)/2,0.16,0.16,z1-z0+0.5,M.q5_kWood); }
-      for(const z of [z0+0.1,z1-0.1]){ F.vis(0,IY+PH/2,z,L,PH,0.04,M.q5_kRopeNet); F.vis(0,IY+PH,z,L,0.1,0.1,M.q5_kRope); F.vis(0,IY+0.08,z,L,0.12,0.12,M.q5_kRope);
-        const c=addCollider(F.X(0,z),IY-0.02,F.Z(0,z),L,PH+0.02,0.2,F.rot); c.q5bar=1; BAR.push(c);
-        // the main cables from tower top to tower top, sagging, with hangers down to the rope
-        const top=IY+4.6, sag=IY+PH+0.3, cab=t=>top-(top-sag)*(1-Math.pow(2*t-1,2)); const n=10;
-        for(let k=0;k<n;k++){ const t0=k/n, t1=(k+1)/n, xa=x0-1.4+(L+2.8)*t0, xb=x0-1.4+(L+2.8)*t1, ya=cab(t0), yb=cab(t1);
-          F.vis((xa+xb)/2,(ya+yb)/2,z,Math.hypot(xb-xa,yb-ya)+0.05,0.1,0.1,M.q5_kRope,0,0,Math.atan2(yb-ya,xb-xa)); }
-        for(let k=1;k<10;k++){ const x=x0+k*2, t=(x-(x0-1.4))/(L+2.8), y=cab(t); if(y-IY-PH>0.1) F.vis(x,(y+IY+PH)/2,z,0.04,y-IY-PH,0.04,M.q5_kRope); } }
+    // the deck hangs: it sags SG at mid-span (planks laid on the curve, each solid under its own top), the rope nets each side follow
+    // it (solid 1.8 m over the deck all along), hangers from the main cables carry it
+    { const z0=-21.0, z1=-18.0, x0=-10, x1=10, L=x1-x0, zc=(z0+z1)/2, SG=0.45;
+      const yd=x=>IY-SG*(1-Math.pow(2*(x-x0)/L-1,2)), sd=x=>4*SG*(2*(x-x0)/L-1)/L;
+      for(let k=0;k<Math.round(L/0.5);k++){ const x=x0+0.25+k*0.5, y=yd(x), a=Math.atan(sd(x));
+        F.vis(x,y-0.06,zc,0.46,0.12,z1-z0-0.1,M.q5_kPlank,0,0,a); q5_col(F,x,y-0.3,zc,0.5,0.3,z1-z0,0,'w'); }
+      for(let k=0;k<=Math.round(L/2);k++){ const x=x0+k*2; F.vis(x,yd(x)-0.2,zc,0.16,0.16,z1-z0+0.5,M.q5_kWood); }
+      const n=Math.round(L);
+      for(const z of [z0+0.1,z1-0.1]){
+        for(let k=0;k<n;k++){ const xa=x0+k*L/n, xb=xa+L/n, xm=(xa+xb)/2, ya=yd(xa), yb2=yd(xb), a=Math.atan2(yb2-ya,xb-xa), ln=Math.hypot(xb-xa,yb2-ya)+0.01, ym=(ya+yb2)/2;
+          F.vis(xm,ym+PH/2,z,ln,PH,0.04,M.q5_kRopeNet,0,0,a); F.vis(xm,ym+PH,z,ln+0.02,0.1,0.1,M.q5_kRope,0,0,a); F.vis(xm,ym+0.08,z,ln+0.02,0.12,0.12,M.q5_kRope,0,0,a);
+          const c=addCollider(F.X(xm,z),Math.min(ya,yb2)-0.02,F.Z(xm,z),L/n,Math.abs(ya-yb2)+PH+0.02,0.2,F.rot); c.q5bar=1; BAR.push(c); }   // (up to the net's top at its higher end)
+        // the main cables from tower top to tower top, sagging, with hangers down to the top rope
+        const top=IY+4.6, sag=IY-SG+PH+0.35, cab=t=>top-(top-sag)*(1-Math.pow(2*t-1,2)); const m=10;
+        for(let k=0;k<m;k++){ const t0=k/m, t1=(k+1)/m, xa=x0+0.3+(L-0.6)*t0, xb=x0+0.3+(L-0.6)*t1, ya=cab(t0), yb2=cab(t1);
+          F.vis((xa+xb)/2,(ya+yb2)/2,z,Math.hypot(xb-xa,yb2-ya)+0.05,0.1,0.1,M.q5_kRope,0,0,Math.atan2(yb2-ya,xb-xa)); }
+        for(let k=1;k<10;k++){ const x=x0+k*2, t=(x-(x0+0.3))/(L-0.6), y=cab(t), yr=yd(x)+PH; if(y-yr>0.1) F.vis(x,(y+yr)/2,z,0.04,y-yr,0.04,M.q5_kRope); } }
       // the fall of cloud under it
-      for(let k=0;k<4;k++) pushShape(M.q5_kPuff,G_ICO,F.X(-6+k*4,-18),-9.2,F.Z(-6+k*4,-18),4,1.6,3,k,0); }
+      for(let k=0;k<4;k++) pushShape(M.q5_kPuff,G_ICO,F.X(-6+k*4,zc),-9.2,F.Z(-6+k*4,zc),4,1.6,3,k,0); }
   });
 
   // ======================= the temple in the middle (built once: it is its own turned copy) =======================
@@ -25479,6 +25750,18 @@ function mapSky(){
   Q5_SKYBAR=BAR;
   // waterfalls run (one texture for all of them)
   const FT=M.q5_kFall.map; q5_tick(t=>{ FT.offset.y=(t*1.6)%1; });
+
+  // ===== what moves up here (ENVFX): gulls round the islands, petals on the wind, fish and dragonflies in the ponds,
+  //       banners by the sanctums' gates, clouds drifting under the islands =====
+  { const E=ENVFX; E.wind(0.4,1.2);
+    E.critters('gull',{n:8,at:[0,IY+13,0],r:[30,20],h:2});
+    E.particles('petal',{density:0.55});
+    for(const s of [1,-1]){
+      E.critters('fish',{n:4,at:[-20*s,IY+0.2,24.2*s],r:[4,2.2],h:0.03});
+      E.critters('dragonfly',{n:3,at:[-20*s,IY+1.2,24.2*s],r:3});
+      for(const [z0,z1] of [[1.65,2.55],[-2.55,-1.65]]){ const rod=new THREE.Mesh(new THREE.BoxGeometry(0.05,0.05,1.1),MAT.q5_kGold); rod.position.set(-35.7*s,IY+3.32,(z0+z1)/2*s); E.add(rod,{keep:true});
+        E.cloth(-35.69*s,IY+3.3,z0*s,0.9,2.0,s>0?0:Math.PI,{mode:'hang',color:0x2a8a8a}); } }
+    for(let k=0;k<6;k++){ const m=new THREE.Mesh(G_ICO,MAT.q5_kPuff); m.scale.set(7+k%3*2,2.2,4.5); m.position.set(-60+k*24,IY-13+(k%2)*3,-30+((k*37)%60)); E.add(m); E.drift(m,0.7,0.1,140); } }
 
   MAPVIEWS=[
     [[-44,34,38],[0,IY,0]],
@@ -25627,7 +25910,7 @@ function mapEmber(){
   // ----- pieces -----
   const lamp=(F,x,z,h)=>{ F.box(x,0,z,0.16,h,0.16,M.q5_vIron,true); F.vis(x,h+0.06,z,0.5,0.12,0.3,M.q5_vIron); F.vis(x,h-0.06,z,0.34,0.1,0.22,M.q5_vLampOn); };
   const cart=(F,x,z,r,load)=>{ const G=nx_at(F,x,z,r); G.box(0,0.12,0,1.0,0.98,1.5,M.q5_vRust,true); G.vis(0,1.12,0,1.06,0.06,1.56,M.q5_vIron);
-    for(const sx of [-0.42,0.42]) for(const sz of [-0.5,0.5]) G.vis(sx,0.16,sz,0.08,0.3,0.3,M.q5_vIron); if(load) G.vis(0,1.1,0,0.9,0.1,1.4,M.q5_vOre); };
+    for(const sx of [-0.42,0.42]) for(const sz of [-0.5,0.5]) G.vis(sx,0.16,sz,0.08,0.3,0.3,M.q5_vIron); if(load) G.vis(0,1.12,0,0.9,0.1,1.4,M.q5_vOre); };
   const rails=(F,ax,az,bx,bz)=>{ const L=Math.hypot(bx-ax,bz-az), r=Math.atan2(bx-ax,bz-az), G=nx_at(F,(ax+bx)/2,(az+bz)/2,r);
     for(const sx of [-0.4,0.4]) G.vis(sx,0.04,0,0.06,0.08,L,M.q5_vSteel); for(let k=0;k<Math.floor(L/0.7);k++) G.vis(0,0.015,-L/2+0.35+k*0.7,1.1,0.03,0.18,M.q5_vTimber); };
   /** a wall along a line with door/window openings: thin wrapper over wallRun (pieces from y=0) */
@@ -25654,7 +25937,7 @@ function mapEmber(){
       q5_board(G,A,'stollen1',0,3.85,0.4,1.8,0.5,0,0.06,M.q5_vTimber); q5_board(G,A,'glueck',0,4.45,0.2,2.6,0.65,0,0.06,M.q5_vTimber);
       for(const sx of [-3.4,3.4]) G.vis(sx,1.9,0.15,0.18,0.18,0.3,M.q5_vIron); }
     for(const z of [-8.5,8.5]) lamp(F,-48,z,4.2);
-    { const G=nx_at(F,-53.2,6.8,Math.PI/2); G.box(0,0,0,1.8,0.45,0.5,M.q5_vPlank,true); G.box(0,0.45,-0.21,1.8,0.5,0.08,M.q5_vPlank,true); }
+    { const G=nx_at(F,-53.2,6.8,Math.PI/2); G.box(0,0,0,1.8,0.4,0.5,M.q5_vPlank,true); G.box(0,0.4,-0.21,1.8,0.55,0.08,M.q5_vPlank,true); }
     { const G=nx_at(F,-53.4,-6.8,Math.PI/2); G.box(0,0,0,2.4,1.9,0.3,M.q5_vPlank,true); for(let k=0;k<5;k++) G.vis(-0.9+k*0.45,1.0,0.25,0.05,1.5,0.05,M.q5_vIron,0,0,0.1); }
 
     // ----- the wash house (Waschkaue): walk-through, lockers, the clothes on their chains -----
@@ -25669,10 +25952,10 @@ function mapEmber(){
       q5_board(nx_at(F,x1,0,Math.PI/2),A,'kaue',0,3.0,0.15,2.4,0.54,0,0.05,M.q5_vBlue);
       // lockers along the north and south walls, benches, the clothes hung high on chains
       for(const sz of [-1,1]) for(let k=0;k<5;k++){ const x=x0+0.9+k*1.05; F.box(x,0,sz*(z1-0.55),0.95,1.9,0.5,k%2?M.q5_vGreen:M.q5_vBlue,true); }
-      for(const z of [-3.0,3.0]) F.box(-40.5,0,z,4.2,0.45,0.5,M.q5_vPlank,true);
+      for(const z of [-3.0,3.0]) F.box(-40.5,0,z,4.2,0.4,0.5,M.q5_vPlank,true);
       for(let i=0;i<10;i++){ const x=x0+1.2+(i%5)*1.2, z=(i<5?-2.6:2.6)+(whash(i,1,4)-0.5)*0.4; F.vis(x,3.55,z,0.02,1.3,0.02,M.q5_vIron);
         F.vis(x,2.75,z,0.5,0.7,0.06,i%3?M.q5_vClothA:M.q5_vClothB,whash(i,2,4)*2); }
-      { const G=nx_at(F,x1-0.17,-1.8,-Math.PI/2); q5_pic(G,A,'notice',0,1.2,0,0.6,0.8,0,0.006); q5_pic(G,A,'helm',0.9,1.45,0,0.5,0.35,0,0.006); }
+      { const G=nx_at(F,x1-0.17,-1.8,-Math.PI/2); q5_pic(G,A,'notice',0,1.2,0,0.6,0.8,0,0.006); } q5_pic(nx_at(F,x1-0.155,0,-Math.PI/2),A,'helm',0,2.92,0,0.5,0.35,0,0.004);   // (the helmet sign over the door)
       for(const z of [-3,3]) q5_glow(F,M.q5_vGlowL,-40.5,H-0.02,z,1.2,0.4); }
 
     // ----- the camp street: the canteen, the store, a water tank, a notice board -----
@@ -25682,7 +25965,7 @@ function mapEmber(){
       nx_decal(F,x0+0.15,z0+0.15,x1-0.15,z1-0.15,0,M.q5_vPlank);
       nx_gable(F,x0-0.2,z0-0.2,x1+0.2,z1+0.2,H,'x',0.45,M.q5_vRoof,M.q5_vSiding);
       q5_board(nx_at(F,-32,z1,0),A,'kantine',0,2.75,0.15,2.0,0.45,0,0.05,M.q5_vGreen);
-      for(const x of [-34.2,-31.0]){ F.box(x,0,-12.6,1.8,0.75,0.9,M.q5_vPlank,true); for(const dz of [-0.75,0.75]) F.box(x,0,-12.6+dz,1.6,0.45,0.35,M.q5_vPlank,true); }
+      for(const x of [-34.2,-31.0]){ F.box(x,0,-12.6,1.8,0.75,0.9,M.q5_vPlank,true); for(const dz of [-0.75,0.75]) F.box(x,0,-12.6+dz,1.6,0.4,0.35,M.q5_vPlank,true); }
       F.box(-29.0,0,-14.4,1.6,1.0,0.6,M.q5_vPlank,true); q5_pic(nx_at(F,-29.0,-14.68,0),A,'menu',0,1.3,0,0.5,0.6,0,0.006);
       q5_glow(F,M.q5_vGlowL,-32,H-0.02,-12,1.2,0.4); }
     { const x0=-37, x1=-29, z0=8, z1=13.5, H=3.6;
@@ -25696,7 +25979,7 @@ function mapEmber(){
       q5_glow(F,M.q5_vGlowL,-33,H-0.02,10.6,1.2,0.4); }
     // the water tank on its legs, the notice board, the hand cart
     { const x=-31.5, z=-2.5; for(const [dx,dz] of [[-1.2,-1.2],[1.2,-1.2],[-1.2,1.2],[1.2,1.2]]) F.box(x+dx,0,z+dz,0.24,5.2,0.24,M.q5_vTimber,true);
-      nx_cyl(F,M.q5_vPlank,x,5.2,z,1.9,2.4,true); pushShape(M.q5_vRoof,G_CONE,F.X(x,z),8.1,F.Z(x,z),2.1,1.0,2.1,0,0); F.vis(x,6.4,z+1.92,0.2,2.0,0.06,M.q5_vIron); }
+      nx_cyl(F,M.q5_vPlank,x,5.2,z,1.9,2.4,false); q5_post(F,x,5.2,z,1.82,2.4,16); pushShape(M.q5_vRoof,G_CONE,F.X(x,z),8.1,F.Z(x,z),2.1,1.0,2.1,0,0); F.vis(x,6.4,z+1.92,0.2,2.0,0.06,M.q5_vIron); }
     { const G=nx_at(F,-27.6,4.6,-Math.PI/2); G.box(0,0,0,0.12,2.2,0.12,M.q5_vTimber,true); G.box(1.6,0,0,0.12,2.2,0.12,M.q5_vTimber,true);
       G.box(0.8,1.0,0,1.8,1.1,0.08,M.q5_vPlank,true); q5_pic(G,A,'plan',0.8,1.05,0.04,1.3,1.0,0,0.006); }
     { const G=nx_at(F,-34,4.2,0.4); G.box(0,0.3,0,1.0,0.5,1.6,M.q5_vPlank,true); for(const sx of [-0.56,0.56]) G.vis(sx,0.35,0.3,0.08,0.7,0.7,M.q5_vIron); }
@@ -25714,24 +25997,25 @@ function mapEmber(){
       q5_board(nx_at(F,x1,0,Math.PI/2),A,'huette',0,5.95,0.3,4.6,0.86,0,0.06,M.q5_vBrickD);
       q5_board(nx_at(F,x0,0,-Math.PI/2),A,'huette',0,4.45,0.3,3.6,0.68,0,0.06,M.q5_vBrickD);
       // the blast furnace: a round brick tower to the roof, its tap hole glowing, the runner under grates
-      { const fx=-20.5, fz=-3.8; nx_cyl(F,M.q5_vBrickD,fx,0,fz,1.9,H,true); nx_cyl(F,M.q5_vRust,fx,1.6,fz,2.0,0.4,false); nx_cyl(F,M.q5_vRust,fx,4.2,fz,2.0,0.4,false);
+      { const fx=-20.5, fz=-3.8; nx_cyl(F,M.q5_vBrickD,fx,0,fz,1.9,H,false); q5_post(F,fx,0,fz,1.82,H,16); nx_cyl(F,M.q5_vRust,fx,1.6,fz,2.0,0.4,false); nx_cyl(F,M.q5_vRust,fx,4.2,fz,2.0,0.4,false);
         F.vis(fx,0.9,fz+1.92,0.7,0.6,0.08,M.q5_vFireGlow); q5_glow(F,M.q5_vGlowO,fx,0.3,fz+1.98,2.2,1.6,true);
         F.vis(fx,0.008,fz+3.4,0.6,0.016,3.0,M.q5_vFireGlow); q5_blk(F,fx-0.5,fz+1.95,fx+0.5,fz+4.9,0,0.06,M.q5_vGrate,'m');
         for(const sx of [-1,1]) F.box(fx+sx*2.5,0,fz,0.4,6.0,0.4,M.q5_vSteel,true); }
       // the ladle and the ingot stacks
-      nx_cyl(F,M.q5_vRust,-16.6,0,4.6,1.15,1.6,true); nx_cyl(F,M.q5_vSlag,-16.6,1.55,4.6,1.0,0.06,false);
+      nx_cyl(F,M.q5_vRust,-16.6,0,4.6,1.15,1.6,false); q5_post(F,-16.6,0,4.6,1.1,1.6,16); nx_cyl(F,M.q5_vSlag,-16.6,1.55,4.6,1.0,0.06,false);
       for(const [x,z] of [[-23.6,5.6],[-21.6,6.4]]){ F.box(x,0,z,1.6,1.0,1.0,M.q5_vIron,true); F.vis(x,1.06,z,1.5,0.12,0.9,M.q5_vSteel); }
       // the overhead crane (far over head)
       F.vis(-17.5,6.7,0,0.5,0.6,15.4,M.q5_vYel); F.vis(-17.5,6.2,2.0,0.6,0.4,0.6,M.q5_vIron); F.vis(-17.5,5.1,2.0,0.04,2.0,0.04,M.q5_vIron);
       // the catwalk along the north wall at 3.4 m: grate deck, rail, a steel stair from the floor
       q5_blk(F,-25.75,-7.75,-13.25,-6.3,3.2,3.4,M.q5_vGrate,'m');
       for(const x of [-22.8,-13.6]) F.box(x,0,-6.5,0.2,3.2,0.2,M.q5_vSteel,true);
-      nx_rail(F,-24.1,-6.36,-13.3,-6.36,3.4,1.05,M.q5_vYel);
-      q5_stair(F,-24.8,-2.05,Math.PI,17,0.2,0.25,1.2,0,M.q5_vGrate,[-1],M.q5_vSteel);
+      nx_rail(F,-24.26,-6.36,-13.3,-6.36,3.4,1.05,M.q5_vYel);   // (in line with the stair's balustrade)
+      q5_stair(F,-24.8,-2.05,Math.PI,17,0.2,0.25,1.2,0,M.q5_vSteel,[-1],M.q5_vSteel,M.q5_vYel,'wall');   // closed steel treads, yellow noses, a steel guard wall with a yellow handrail
+      // (a balustrade on every tread made a ladder of narrow tops the CPU's map took for ledges: bots waited on the rail and were reset)
       // lights under the roof
       for(const x of [-23,-16]) for(const z of [-3,3]) q5_glow(F,M.q5_vGlowL,x,7.3,z,1.4,0.5);
       // the chimney outside the north-west corner, steam (smoke) from its top
-      nx_cyl(F,M.q5_vBrick,-24.4,0,-10.6,1.3,22,true); nx_cyl(F,M.q5_vBrickD,-24.4,21.6,-10.6,1.45,0.6,false);
+      nx_cyl(F,M.q5_vBrick,-24.4,0,-10.6,1.3,22,false); q5_post(F,-24.4,0,-10.6,1.25,22,16); nx_cyl(F,M.q5_vBrickD,-24.4,21.6,-10.6,1.45,0.6,false);
       vents.push([F.X(-24.4,-10.6),22.4,F.Z(-24.4,-10.6),14,0.12],[F.X(-24.4,-10.6),22.4,F.Z(-24.4,-10.6),14,0.09]);
     }
 
@@ -25758,7 +26042,7 @@ function mapEmber(){
       q5_blk(F,-15.7,-24.7,-13.2,-22.2,TY,TY+2.6,M.q5_vSiding); F.box(-14.45,TY+2.6,-23.45,2.9,0.12,2.9,M.q5_vRoof,true);
       q5_board(nx_at(F,-13.2,-23.45,Math.PI/2),A,'bunker',0,TY+1.6,0.1,2.0,0.38,0,0.04,M.q5_vIron);
       q5_board(nx_at(F,-12.4,-25.0,Math.PI),A,'bahn',0,TY+0.5,0.06,1.6,0.36,0,0.04,M.q5_vIron);
-      q5_stair(F,-26,-18.1,Math.PI/2,25,0.2,0.4,2.0,0,M.q5_vGrate,[],M.q5_vSteel);
+      q5_stair(F,-26,-18.1,Math.PI/2,25,0.2,0.4,2.0,0,M.q5_vSteel,[],null,M.q5_vYel);
       // the stair runs in a closed incline gallery (sided and roofed, open at both ends): nothing to hop over sideways,
       // and no wall tops near the 5 m deck for anyone to stand on
       { const G=nx_at(F,-26,-18.1,Math.PI/2), n=25, rise=0.2, run=0.4, L=n*run, H=n*rise, a=Math.atan2(H,L), sl=Math.hypot(H,L), HR=2.45;
@@ -25768,7 +26052,7 @@ function mapEmber(){
         G.vis(0,H/2+HR+0.05,L/2,2.42,0.1,sl,M.q5_vRoof,0,-a,0);
         for(let i=0;i<n;i++) addCollider(G.X(0,(i+0.5)*run),(i+0.5)*rise+HR,G.Z(0,(i+0.5)*run),2.28,0.1,run+0.02,G.rot);
         for(let k=1;k<5;k++){ const zz=k*L/5; G.vis(0,zz*H/L+HR+0.14,zz,2.5,0.08,0.12,M.q5_vSteel); } }
-      q5_pic(nx_at(F,-26.02,-18.1,-Math.PI/2),A,'helm',0,1.6,0,0.6,0.42,0,0.006);
+      { F.box(-26.36,0,-19.75,0.08,2.0,0.08,M.q5_vSteel,true); F.vis(-26.42,1.81,-19.75,0.03,0.46,0.64,M.q5_vIron); q5_pic(nx_at(F,-26.44,-19.75,-Math.PI/2),A,'helm',0,1.6,0,0.6,0.42,0,0.006); }   // on a post beside the gallery's mouth
       // the siding under the bins, a loaded cart under the chute, the buffer
       rails(F,-48,-22,-12.4,-22); cart(F,-14.3,-22,Math.PI/2,true); F.box(-12.8,0,-22,0.3,0.8,1.2,M.q5_vRed,true);
       cart(F,-30.5,-22,Math.PI/2,true); cart(F,-32.2,-22,Math.PI/2,false); }
@@ -25799,7 +26083,7 @@ function mapEmber(){
       // the top: its walls along the lava side, the stair up the west face, the headframe over the capped shaft
       q5_blk(F,x1-0.3,z0,x1,20.5,TY,TY+BH,M.q5_vStoneW); q5_blk(F,x1-0.3,23.5,x1,z1,TY,TY+BH,M.q5_vStoneW);
       q5_blk(F,-18,z0,x1-0.3,z0+0.3,TY,TY+BH,M.q5_vStoneW);
-      q5_stair(F,-40,27.2,Math.PI/2,25,0.2,0.4,1.6,0,M.q5_vRockR,[-1],M.q5_vStoneW);
+      q5_stair(F,-40,27.2,Math.PI/2,25,0.2,0.4,1.6,0,M.q5_vRockR,[-1],M.q5_vStoneW,null,'wall');
       { const cx=-21, cz=31; q5_blk(F,cx-1.8,cz-1.8,cx+1.8,cz+1.8,TY,TY+0.3,M.q5_vConc,'c'); for(let k=0;k<6;k++) F.vis(cx-1.5+k*0.6,TY+0.33,cz,0.5,0.06,3.2,M.q5_vPlank);
         for(const [dx,dz] of [[-2.2,-2.2],[2.2,-2.2],[-2.2,2.2],[2.2,2.2]]) F.box(cx+dx,TY,cz+dz,0.4,9.0,0.4,M.q5_vSteel,true);
         F.vis(cx,TY+9.2,cz,5.0,0.4,5.0,M.q5_vSteel); for(const sz of [-0.8,0.8]){ nx_ring(F,cx,TY+10.2,cz+sz,1.0,0.12,M.q5_vIron,14); }
@@ -25823,6 +26107,42 @@ function mapEmber(){
       F.vis(x+3.2,8.6,z,7.2,0.3,0.3,M.q5_vTimber,0,0,-0.35); F.vis(x+6.4,6.0,z,0.04,4.6,0.04,M.q5_vIron); F.vis(x+6.4,3.6,z,0.6,0.5,0.6,M.q5_vRust); }
     for(const [x,z] of [[-46,-29],[-25,-29.5]]) nx_rock(F,x,z,1.6,M.q5_vOre,0,0.55);
     for(const [x,z] of [[-20,-30],[-11.5,-30],[-34,-20]]) lamp(F,x,z,4.6);
+
+    // ----- back from the lava (no jump from anything here carries over its wall): the loading dock (1.2 m, steps from the west and the
+    //       east) with a cart and crates on it, ore heaps, a stack of pit props -----
+    { const x0=-12.4, x1=-9.6, z0=-14.9, z1=-11.3, DY=1.2;
+      q5_blk(F,x0,z0,x1,z1,0,DY,M.q5_vConc,'c'); nx_decal(F,x0+0.05,z0+0.05,x1-0.05,z1-0.05,DY,M.q5_vPlank);
+      F.vis((x0+x1)/2,DY-0.08,z0-0.01,x1-x0,0.16,0.02,M.q5_vYel); F.vis((x0+x1)/2,DY-0.08,z1+0.01,x1-x0,0.16,0.02,M.q5_vYel);
+      for(const x of [x0+0.5,x1-0.5]) F.vis(x,DY-0.35,z1+0.02,0.3,0.5,0.06,M.q5_vIron);
+      q5_stair(F,x0-2.1,-13.6,Math.PI/2,6,0.2,0.35,1.6,0,M.q5_vConc,[],null); q5_stair(F,x1+2.1,-12.2,-Math.PI/2,6,0.2,0.35,1.6,0,M.q5_vConc,[],null);
+      { const G=nx_at(F,-11.5,-12.1,0); G.box(0,DY+0.12,0,1.0,0.98,1.5,M.q5_vRust,true); G.vis(0,DY+1.12,0,1.06,0.06,1.56,M.q5_vIron); G.vis(0,DY+1.12,0,0.9,0.1,1.4,M.q5_vOre);
+        for(const sx of [-0.42,0.42]) for(const sz of [-0.5,0.5]) G.vis(sx,DY+0.16,sz,0.08,0.3,0.3,M.q5_vIron); q5_col(G,0,DY,0,1.0,0.12,1.5); }
+      nx_crate(F,-10.4,-14.2,0.1,1.0,1.0,1.0,M.q5_vPlank,DY); nx_crate(F,-10.42,-14.18,-0.12,0.7,0.6,0.7,M.q5_vPlank,DY+1.0); }
+    nx_rock(F,-10.0,-31.4,1.6,M.q5_vOre,0,0.42); nx_rock(F,-12.6,-28.4,1.0,M.q5_vOre,0,0.5);
+    { const G=nx_at(F,-7.0,11.0,0); G.box(0,0,0,1.3,1.1,3.2,M.q5_vTimber,true);
+      for(let i=0;i<9;i++){ const lx=-0.45+(i%3)*0.45, ly=0.19+Math.floor(i/3)*0.36; for(const ez of [-1.61,1.61]) G.vis(lx,ly,ez,0.32,0.32,0.02,M.q5_vPlank); }
+      for(const lz of [-1.0,1.0]) G.vis(0,0.55,lz,1.34,0.06,0.06,M.q5_vIron); }
+    nx_rock(F,-7.2,29.8,1.6,M.q5_vSlag,0,0.04);   // (a crust of spilt slag, 8 cm: too low to jump from)
+    // a slag ladle on its wagon, left on the lava lane
+    { const G=nx_at(F,-6.2,17.5,0); G.box(0,0,0,1.5,0.3,1.86,M.q5_vIron,true); G.box(0,0.3,0,1.72,0.55,1.9,M.q5_vRust,true);   // (each tier covers the one below: no ledge to stand on by the lava)
+      nx_cyl(G,M.q5_vSlag,0,0.85,0,0.95,1.25,false); nx_cyl(G,M.q5_vRust,0,2.05,0,1.0,0.1,false); q5_col(G,0,0.85,0,1.9,1.3,1.9);
+      for(const sz of [-0.66,0.66]) for(const sx of [-0.8,0.8]) G.vis(sx,0.25,sz,0.1,0.4,0.4,M.q5_vIron); G.vis(0,1.5,0,2.2,0.12,0.14,M.q5_vIron); }
+    // ----- a blast wall of slag bricks set at an angle across the yard south of the smelter (1.2 m: cover to crouch behind, far enough
+    //       from the lava that no jump off its top carries over the lava's wall), a buttress at each end -----
+    { const ax=-16.5, az=10.0, bx=-11.5, bz=14.0, r=Math.atan2(bx-ax,bz-az), L=Math.hypot(bx-ax,bz-az), G=nx_at(F,(ax+bx)/2,(az+bz)/2,r);
+      G.box(0,0,0,0.6,1.2,L,M.q5_vBrickD,true); G.vis(0,1.24,0,0.72,0.08,L+0.08,M.q5_vIron);
+      for(const e of [-1,1]) G.box(0,0,e*(L/2-0.39),1.2,0.9,0.66,M.q5_vBrickD,true); }
+    // ----- the cut-stone yard in the quarry: a terrace of dressed blocks (1 m), a higher one (2 m), steps, blocks stacked on them -----
+    { q5_blk(F,-38,-30.2,-28,-25,0,1.0,M.q5_vStoneW,'c'); q5_blk(F,-38,-30.2,-33,-27,1.0,2.0,M.q5_vStoneW,'c');
+      for(const [x0,z0,x1,z1,y] of [[-38,-30.2,-28,-25,1.0],[-38,-30.2,-33,-27,2.0]]){ F.vis((x0+x1)/2,y-0.5,z1+0.01,x1-x0,0.03,0.02,M.q5_vRockR); }
+      q5_stair(F,-30,-23.5,Math.PI,5,0.2,0.3,2.0,0,M.q5_vStoneW,[],null);
+      q5_stair(F,-31.0,-28.6,-Math.PI/2,5,0.2,0.4,1.8,1.0,M.q5_vStoneW,[],null);
+      q5_stair(F,-39.5,-26.0,Math.PI/2,5,0.2,0.3,1.6,0,M.q5_vStoneW,[],null);
+      for(const [x,z,y,w,h,d] of [[-36.6,-29.4,2.0,1.4,1.0,1.0],[-34.0,-27.8,2.0,1.0,0.8,1.0],[-29.4,-29.4,1.0,1.2,1.1,1.2],[-28.7,-27.0,1.0,1.0,0.7,0.9]]){
+        F.box(x,y,z,w,h,d,M.q5_vStoneW,true); F.vis(x,y+h+0.005,z,w-0.1,0.01,d-0.1,M.q5_vRockR); } }
+    // ----- by the face behind the yard: two ore carts on a stub of track, a stack of pit props -----
+    rails(F,-52.2,-18.5,-52.2,-11.5); cart(F,-52.2,-15.8,0,true); cart(F,-52.2,-14.0,0,false); F.box(-52.2,0,-11.9,1.2,0.8,0.3,M.q5_vRed,true);
+    { const G=nx_at(F,-52.4,15.0,0); G.box(0,0,0,1.3,1.1,3.0,M.q5_vTimber,true); for(const lz of [-0.9,0.9]) G.vis(0,0.55,lz,1.34,0.06,0.06,M.q5_vIron); }
   });
 
   // ======================= the middle (built once) =======================
@@ -25859,6 +26179,18 @@ function mapEmber(){
 
   q5_steam(vents.flatMap(v=>{ const o=[]; for(let i=0;i<10;i++) o.push([v[0]+(i%3-1)*0.4,v[1],v[2]+(i%2)*0.4,v[3],v[4]*(0.8+0.05*i)]); return o; }),9171);
   const LT=M.q5_vLava.map; q5_tick(t=>{ LT.offset.y=(t*0.035)%1; LT.offset.x=Math.sin(t*0.2)*0.02; });
+
+  // ===== what moves here (ENVFX): the lava's glow breathing, sparks over the channel, ash on the wind, lizards basking on
+  //       the lava walls, the dry scrub swaying by the spoil heaps =====
+  { const E=ENVFX; E.wind(0.9,1.4);
+    E.flicker(MAT.q5_vLava,{mode:'lava',speed:0.6});
+    E.particles('ember',{area:[-3,3,-34,34],y:[0.6,7]}); E.particles('ash',{density:0.35});
+    const L=[]; for(const s of [1,-1]){ L.push([[-3.3*s,BH,-22*s],[-3.3*s,BH,-16.5*s]],[[3.3*s,BH,-11*s],[3.3*s,BH,-5.5*s]]); }
+    E.critters('lizard',{paths:L,pause:6});
+    const pts=[]; for(const s of [1,-1]) for(const [x,z] of [[-46,-29],[-25,-29.5],[-10.0,-31.4]]) for(const p of E.scatter({circle:[x*s,z*s,3.2],n:4,minD:0.9})) pts.push(p);
+    E.plants('deadbush',pts,{s:[0.7,1.1]});
+    const g=[]; for(const s of [1,-1]) for(const [x,z] of [[-46,-29],[-25,-29.5],[-10.0,-31.4],[-12.6,-28.4]]) for(const p of E.scatter({circle:[x*s,z*s,2.6],n:6,minD:0.5})) g.push(p);
+    E.plants('grassDry',g,{s:[0.6,0.9]}); }
 
   MAPVIEWS=[
     [[-48,40,44],[0,0,0]],
