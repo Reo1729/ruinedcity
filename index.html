@@ -25458,6 +25458,142 @@ function povFrame(){
     if(dk && !$('specdark')){ const d=document.createElement('div'); d.id='specdark'; el.hud.insertBefore(d,el.hud.firstChild); }
     document.body.classList.toggle('specdark',dk); }
 }
+/* ---- FIRST-PERSON BODY (fpb_*): look down and your own body is there - the trunk from under the chest, the belt, both legs, the boots.
+   It is the soldier everybody else sees you as (makeSoldier in your team's colours; dressed in your operator skin where skins
+   exist), less the head, the arms and the gun in its hands: the first-person gun and hands stay the gun layer's, as before.
+   LOOKS ONLY. It is in the scene for the length of your own first-person draw and at no other time (not for a replay, the eyes
+   of a watched mate, the intro, a camera that is not in your eyes, the menu), casts no shadow, has no collider and no hit box,
+   is not an actor, and nothing of the match reads it. It stands a little behind the eye (a camera is not a head: the chest would
+   be in the lens), turns with the yaw only, walks in the third-person model's own step (the numbers of Bot.updateModel), kneels
+   with the crouch, and keeps its boots on the ground its own feet are over (stairs, slopes). Setting: 自分の体の表示 (rc_fpbody). ---- */
+const _fpbK=[0.07,0.27], _fpbS=0.17;   // the middle of the boots and the toes: metres ahead of the body's own centre; a boot's centre line: metres to each side (the model's)
+const FPB={on:true, m:null, team:null, n:0, skT:-9, t:-9, lx:0, lz:0, mvs:0, mvy:undefined, back:false, ph:0, air:0, dy:0, off:0.32, lift:0.09, warm:0, err:0};
+try{ FPB.on=localStorage.getItem('rc_fpbody')!=='0'; }catch(e){}
+/** three.js draws an id for every object it makes from Math.random: while your body is built those ids come from a sequence of
+    their own, so the match's random numbers are the same with the body as without it */
+function fpb_quiet(fn){
+  const R=Math.random; let s=48271+(FPB.n++)*7919;
+  Math.random=function(){ s=(s*16807)%2147483647; return (s-1)/2147483646; };
+  try{ return fn(); } finally{ Math.random=R; }
+}
+/** after the body was built or dressed: no shadow of its own (you had none); how far behind the eye it stands - the front of
+    the chest (whatever a skin has put on it) stays 10 cm behind the lens; and how far it is raised: the soldier model stands
+    with its soles 9 cm under the floor (nobody sees that from the side), and from above your own boots must be ON the floor */
+function fpb_fit(){
+  const F=FPB, m=F.m; let zf=0.2;
+  m.root.traverse(o=>{ if(o.isMesh) o.castShadow=false; });
+  for(const o of m.torso.children){ if(!o.isMesh || !o.geometry || !o.geometry.attributes.position) continue;
+    const P=o.geometry.attributes.position.array;
+    for(let i=0;i<P.length;i+=3) if(P[i+1]>1.15 && P[i+2]>zf) zf=P[i+2]; }
+  let lo=0;
+  for(const o of m.kneeL.children){ if(!o.isMesh || !o.geometry || !o.geometry.attributes.position) continue;
+    const P=o.geometry.attributes.position.array;
+    for(let i=1;i<P.length;i+=3) if(P[i]<lo) lo=P[i]; }
+  F.off=Math.min(0.5,zf+0.10); F.lift=clamp(-(m.legL.position.y+m.kneeL.position.y+lo),0,0.15); F.warm=3;
+}
+function fpb_build(){
+  const F=FPB;
+  if(F.m){ try{ freeSoldier(F.m); }catch(e){} F.m=null; }
+  const tc=TEAM_COL[player.team]||TEAM_COL.A;
+  F.m=fpb_quiet(()=>makeSoldier(tc.cloth,tc.acc));
+  F.m.head.visible=false; F.m.arms.visible=false;          // the camera is where the head is; the arms are the gun layer's
+  F.team=player.team; F.skT=-9; F.t=-9; F.mvs=0; F.mvy=undefined; F.dy=0; F.air=0;
+  fpb_fit();
+}
+/** the operator skin you wear (where the game has skins): the same dressing the others' copies of you get,
+    through the skins' own door (SkinShop.dress / SkinShop.mine) */
+function fpb_dress(){
+  const SS=window.SkinShop; if(!SS || typeof SS.dress!=='function' || typeof SS.mine!=='function') return;
+  const m=FPB.m, k0=m.__skK;
+  try{ fpb_quiet(()=>SS.dress(m,SS.mine(),null)); }catch(e){ if(!FPB.err){ FPB.err=2; try{ console.warn('fpb skin',e); }catch(e2){} } }
+  if(m.__skK!==k0) fpb_fit();
+}
+/** where the body is and how it stands, from the player's own state (read only) */
+function fpb_pose(){
+  const F=FPB, m=F.m, p=player, P=p.pos, yaw=p.yaw;
+  let dt=GAME.time-F.t, fresh=false; F.t=GAME.time;
+  if(!(dt>=0) || dt>0.25){ dt=0; fresh=true; F.lx=P.x; F.lz=P.z; F.mvs=0; F.air=p.grounded?0:1; }      // back after a while (a respawn, a new match, a camera elsewhere): a fresh start
+  if(dt>0){
+    let vx=(P.x-F.lx)/dt, vz=(P.z-F.lz)/dt; if(vx*vx+vz*vz>400){ vx=0; vz=0; }            // a respawn jump, not a step
+    F.lx=P.x; F.lz=P.z;
+    F.mvs=damp(F.mvs,Math.hypot(vx,vz),12,dt);
+    if(F.mvs>0.3 && (vx||vz)) F.mvy=Math.atan2(vx,vz);
+  }
+  const spd=F.mvs;
+  let rel=(F.mvy!==undefined?F.mvy:yaw)-yaw; while(rel>Math.PI) rel-=TAU; while(rel<-Math.PI) rel+=TAU;
+  if(spd<0.4) rel=0;
+  const back=Math.abs(rel)>(F.back?1.75:2.0); F.back=back; if(back) rel-=Math.sign(rel)*Math.PI;
+  m.legs.rotation.y=damp(m.legs.rotation.y,clamp(rel,-1.1,1.1),11,dt);
+  F.air=damp(F.air,p.grounded?0:1,p.grounded?16:9,dt);
+  F.ph+=spd*dt*2.6*(back?-1:1);
+  // the stride, the squat and the kneel are the third-person model's; off the ground the stride fades and the legs tuck a little
+  const cr=clamp(p.crouch||0,0,1), amp=clamp(spd/6,0,1)*0.72*(1-F.air*0.75), kn=clamp(1-spd/1.5,0,1), wa=amp*(1-cr*0.5), s=Math.sin(F.ph), tk=F.air*(1-cr);
+  const aL=cr*(1.2+0.25*kn)+tk*0.30, bL=cr*(1.2+0.25*kn)+tk*0.55, aR=cr*(1.2*(1-kn)+0.15*kn)+tk*0.12, bR=cr*(1.2*(1-kn)+1.55*kn)+tk*0.40;
+  m.legL.rotation.x=s*wa-aL; m.legR.rotation.x=-s*wa-aR;
+  m.kneeL.rotation.x=bL+Math.max(0,-s)*wa*0.9; m.kneeR.rotation.x=bR+Math.max(0,s)*wa*0.9;
+  m.legs.position.y=-cr*0.42; m.torso.position.y=-cr*CROUCH_UP;
+  m.torso.position.x=Math.sin(F.ph*2)*0.02*amp;            // (no lean of the trunk here: the camera is the upper body)
+  // Behind the eye, at the height a body is seen at (pos.y + viewDy, as every model is), and from there onto the ground its OWN boots
+  // are over - it stands 0.3 m behind your centre, on a stair or a slope that is another height. The ground is the highest one under the
+  // front half of the two boots (the part you see from above: it must not be in the floor; the heels are under your own legs), four
+  // samples of the feet's own groundHeight. Only what a body steps (0.45 down - the same as stepView's; up to 0.25: more would bring
+  // the belt to the lens) counts: across a drop, or with nothing in reach, the body stays at the seen height. Eased (quicker up, out of a
+  // tread, than down), and walking forward the toes are asked a little ahead (2 cm for each m/s, 12 cm at most) so the body is on the next
+  // tread when the boots get there, not in it: walking a ramp it moves with the eye, standing still the soles are on the ground under them.
+  const fx=Math.sin(yaw), fz=Math.cos(yaw), bx=P.x-fx*F.off, bz=P.z-fz*F.off, vd=viewDy(p);
+  const ld=clamp(spd*Math.cos((F.mvy!==undefined?F.mvy:yaw)-yaw)*0.02,0,0.12);
+  let hi=-9;
+  if(p.grounded) for(let i=0;i<4;i++){ const k=_fpbK[i>>1]+(i>1?ld:0), sd=(i&1)?_fpbS:-_fpbS, g=groundHeight(bx+fx*k+fz*sd,bz+fz*k-fx*sd,0.08,P.y)-P.y; if(g<=0.25 && g>=-0.45 && g>hi) hi=g; }
+  const tg=hi>-9?clamp(hi-vd,-0.6,0.25):0;
+  F.dy=fresh?tg:damp(F.dy,tg,F.dy<tg?45:12,dt); if(F.dy<1e-4 && F.dy>-1e-4) F.dy=0;
+  m.root.position.set(bx,P.y+vd+F.dy+F.lift,bz); m.root.rotation.y=yaw;
+}
+/** before your own first-person frame is drawn: true when the body went into the scene (fpb_post takes it out again) */
+function fpb_pre(){
+  try{
+    const F=FPB;
+    if(!F.on || typeof player==='undefined' || !player || !player.alive || player.spectator || player.brGlide) return false;
+    const ph=GAME.phase; if(ph==='menu' || ph==='intro' || ph==='replay' || ph==='over') return false;
+    if(GAME.mode==='br' && typeof ROY!=='undefined' && ROY.intro) return false;
+    if(typeof STORY!=='undefined' && STORY && STORY.dlg) return false;                     // a story conversation is on the screen
+    // the camera must be in your own eyes (not a camera of some scene, not somebody else's view)
+    const P=player.pos, ex=camera.position.x-P.x, ey=camera.position.y-(P.y+viewDy(player)+lerp(1.66,1.12,clamp(player.crouch||0,0,1))), ez=camera.position.z-P.z;
+    if(ex*ex+ey*ey+ez*ez>0.09) return false;
+    if(!F.m || F.team!==player.team) fpb_build();
+    if(GAME.time-F.skT>0.5 || GAME.time<F.skT){ F.skT=GAME.time; fpb_dress(); }
+    fpb_pose();
+    const w=player.weapon; if(w && w.scope && player.ads>0.55) return false;               // the scope picture is the view
+    // looking up: nothing of the body can be in the view (its lowest ray is above -20 deg), and the view never turns far enough to show what is behind the eye
+    if(camera.rotation.x-camera.fov*Math.PI/360>-0.35) return false;
+    // sent to the card (in view or not) for its first frames: its shaders are made now, not on the first look down
+    if(F.warm>0){ const end=--F.warm<=0; F.m.root.traverse(o=>{ if(!o.isMesh) return; if(!end){ if(o.frustumCulled){ o.frustumCulled=false; o.__fpbC=1; } } else if(o.__fpbC){ o.frustumCulled=true; o.__fpbC=0; } }); }
+    scene.add(F.m.root);
+    return true;
+  }catch(e){ if(!FPB.err){ FPB.err=1; try{ console.warn('fpb',e); }catch(e2){} } return false; }
+}
+function fpb_post(){ try{ scene.remove(FPB.m.root); }catch(e){} }
+{ const _fpbPf=povFrame;
+  povFrame=function(){ const on=fpb_pre(); try{ return _fpbPf.apply(this,arguments); } finally{ if(on) fpb_post(); } }; }
+/* the row in 設定 (next to 環境の動き): Japanese here; the other languages come from the translation tables under the same fb_ keys */
+const FPB_JA={fb_title:'自分の体の表示', fb_on:'オン', fb_off:'オフ', fb_note:'下を向くと自分の体（腰・脚・足）が見えます。見た目だけで、当たり判定や敵からの見え方は変わりません'};
+try{ if(window.I18N && I18N.add) I18N.add('ja',FPB_JA); }catch(e){}
+function fpb_t(k){ let s=null; try{ s=(window.I18N && I18N.t)?I18N.t(k):null; }catch(e){} return (s==null || s===k)?FPB_JA[k]:s; }
+function fpb_ui(){
+  try{
+    let row=document.getElementById('fpbRow');
+    if(!row){
+      const env=document.getElementById('envSel'), host=env&&env.closest('.setrow'); if(!host || !host.parentNode) return;
+      row=document.createElement('div'); row.id='fpbRow'; row.className='setrow'; row.setAttribute('data-noi18n','');
+      row.innerHTML='<label></label><div class="row" id="fpbSel" style="margin-top:6px"><div class="chip" data-fpb="1"></div><div class="chip" data-fpb="0"></div></div><div class="fpbnote" style="font-size:11px;color:var(--steel);margin-top:8px;line-height:1.6"></div>';
+      host.parentNode.insertBefore(row,host.nextSibling);
+      wireSelRaw('fpbSel','fpb',v=>{ FPB.on=v==='1'; try{ localStorage.setItem('rc_fpbody',FPB.on?'1':'0'); }catch(e){} });
+    }
+    row.querySelector('label').textContent=fpb_t('fb_title');
+    row.querySelectorAll('.chip').forEach(c=>{ const on=c.dataset.fpb==='1'; c.textContent=fpb_t(on?'fb_on':'fb_off'); c.classList.toggle('sel',on===FPB.on); });
+    row.querySelector('.fpbnote').textContent=fpb_t('fb_note');
+  }catch(e){}
+}
+fpb_ui(); try{ addEventListener('i18n:change',fpb_ui); }catch(e){}
 /** where a third-person camera can sit: from (px,py,pz) along (dx,dy,dz) up to len, stopped short of walls */
 function specBoom(px,py,pz,dx,dy,dz,len,out){
   const L=Math.hypot(dx,dy,dz)||1; dx/=L; dy/=L; dz/=L;
