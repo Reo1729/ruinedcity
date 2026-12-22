@@ -1776,9 +1776,6 @@ window.addEventListener('error', function(ev){
               <div class="chip stage" data-stage="9">宇宙ステーション<small>展望ホールの大窓 · 面取りの隔壁 · 環状の通路</small></div>
               <div class="chip stage" data-stage="10">絡繰城<small>奈落 · 吊り橋 · 天守</small></div>
               <div class="chip stage" data-stage="11">豪華客船<small>アトリウム · 客室廊下 · サンデッキ</small></div>
-              <div class="chip stage" data-stage="12">極地の前線基地<small>3層の掘削シャフト · 迷路の基地 · 屋上と雪原</small></div>
-              <div class="chip stage" data-stage="13">荒野の町<small>給水塔の広場 · 酒場と路地 · 岩の高台</small></div>
-              <div class="chip stage" data-stage="14">夢見の回廊<small>パステルの家並み · 水の廊下 · 暗いテレビ部屋</small></div>
             </div>
             <div id="stagePrev">
               <canvas id="prevCanvas" width="640" height="360"></canvas>
@@ -20807,22 +20804,25 @@ const NK_ATMO={sky:0x050206,fogC:0x10040a,fogN:22,fogF:125,sun:0x8a7aa8,sunI:0.5
 /** the hidden stage's slot in MAPS (it sits right before the firing range) */
 function uraStageIdx(){ for(let i=0;i<MAPS.length;i++) if(MAPS[i].ura) return i; return 0; }
 /** the stages a match may be dealt at random: every stage but the firing range (last) and the hidden stage */
-function battleStageList(){ const L=[]; for(let i=0;i<MAPS.length-1;i++) if(!MAPS[i].ura) L.push(i); return L; }
+function battleStageList(){ const L=[]; for(let i=0;i<MAPS.length-1;i++) if(!MAPS[i].ura && !MAPS[i].off) L.push(i); return L; }
 function battleStageRand(){ const L=battleStageList(); return L[randi(0,L.length-1)]; }
 MAPS.splice(MAPS.length-1,0,{id:MAPS.length-1,name:'NULL KERNEL',jp:'零の演算核',ura:1,spawnR:12,build:mapNullKernel,
   desc:'Ω-NULLの内側。赤く脈打つ演算核を八角の段が囲む広い間と、壁沿いの2本の回廊。東の三分の一は高さ2.4mの高台で、斜めに立つ演算架と、Ω-NULLの起動槽を囲む壁が射線を切る。高台へ上がる階段は4本。'});
 ATMO.splice(ATMO.length-1,0,NK_ATMO);
 MAPS[MAPS.length-1].id=MAPS.length-1;
+/* Three stages are held back for the big update (they come back with it): they stay in the file, keep their numbers, and can
+   be neither picked nor dealt - not in the menu, not at random, not in a tournament, not in a room (off:1). */
+for(const n of ['POLAR OUTPOST','FRONTIER JUNCTION','LUCID HALLS']){ const m=MAPS.find(q=>q.name===n); if(m) m.off=1; }
 // the menu clips are moved to the firing range's new number by StageClips.init
 // the hidden battle is always fought here: 1 vs 1 (uraBegin -> uraSetup) and a room's hidden battle (every computer forces it in netBegin)
 { const f=uraBegin; uraBegin=function(){ const r=f.apply(this,arguments); URA.stage=uraStageIdx(); return r; }; }
 { const f=uraSetup; uraSetup=function(){ URA.stage=uraStageIdx(); return f.apply(this,arguments); }; }
 { const f=netBegin; netBegin=function(cfg){ if(cfg && cfg.ura) cfg.stage=uraStageIdx(); return f.apply(this,arguments); }; }
 // an ordinary match never lands here, even from a stale room setting (same answer on every computer: no randomness)
-{ const f=netBegin; netBegin=function(cfg){ if(cfg && !cfg.ura && MAPS[cfg.stage|0] && MAPS[cfg.stage|0].ura){ const L=battleStageList(); cfg.stage=L[(cfg.stage|0)%L.length]; } return f.apply(this,arguments); }; }
+{ const f=netBegin; netBegin=function(cfg){ if(cfg && !cfg.ura && MAPS[cfg.stage|0] && (MAPS[cfg.stage|0].ura || MAPS[cfg.stage|0].off)){ const L=battleStageList(); cfg.stage=L[(cfg.stage|0)%L.length]; } return f.apply(this,arguments); }; }
 // the title card counts the stages people can pick; the hidden one has no number
 { const f=stageTitle; stageTitle=function(on){ const r=f.apply(this,arguments); const e=on&&$('stNo'), M=MAPS[GAME.stage];
-    if(e && M){ const L=MAPS.map((m,i)=>i).filter(i=>!MAPS[i].ura); e.textContent=M.ura?'STAGE Ω':'STAGE '+String(L.indexOf(GAME.stage)+1).padStart(2,'0')+' / '+String(L.length).padStart(2,'0'); }
+    if(e && M){ const L=MAPS.map((m,i)=>i).filter(i=>!MAPS[i].ura && !MAPS[i].off); e.textContent=M.ura?'STAGE Ω':'STAGE '+String(L.indexOf(GAME.stage)+1).padStart(2,'0')+' / '+String(L.length).padStart(2,'0'); }
     return r; }; }
 { const f=buildMap; buildMap=function(){ const r=f.apply(this,arguments); try{ if(BRG.mesh){ BRG.mesh.visible=false; BRG.mesh.count=0; } if(BRG.peb){ BRG.peb.visible=false; BRG.peb.count=0; } BRG.at=null; }catch(e){} return r; }; }   // the battle royale's grass / pebbles never stay behind on a stage
 let BUILT_STAGE=-1, _msGen=0;     // which stage the world currently holds; bumps on every build
@@ -26809,12 +26809,12 @@ function currentBgmTrack(){
   const lic={'CC BY 4.0':'https://creativecommons.org/licenses/by/4.0/','CC BY 3.0':'https://creativecommons.org/licenses/by/3.0/','CC0':'https://creativecommons.org/publicdomain/zero/1.0/'};
   const a=(u,t)=>'<a href="'+esc(u)+'" target="_blank" rel="noopener" style="color:inherit">'+t+'</a>';
   const seen={}; let h='';
-  for(const k in STAGE_BGM){ const r=STAGE_BGM[k], id=r.t+'|'+r.a; if(seen[id]) continue; seen[id]=1;
+  for(const k in STAGE_BGM){ const M0=MAPS.find(m=>m.name===k); if(M0 && M0.off) continue; const r=STAGE_BGM[k], id=r.t+'|'+r.a; if(seen[id]) continue; seen[id]=1;
     h+='<div>&ldquo;'+a(r.u,esc(r.t))+'&rdquo; '+esc(r.a)+' &middot; '+(lic[r.l]?a(lic[r.l],esc(r.l)):esc(r.l))+'</div>'; }
   const d=document.createElement('details'); d.className='setrow'; d.id='bgmCred';
   d.style.cssText='font-size:11px;line-height:1.75;color:#8d979a';
   d.innerHTML='<summary style="cursor:pointer;font-size:12px;letter-spacing:.1em;color:#b9c1c3">BGMクレジット</summary>'
-    +'<div style="margin-top:8px">'+h+'<div style="margin-top:6px">各曲はループ再生用に切り出し、音量を調整しています。夢見の回廊の曲は、同じ曲のオルゴール音源を重ね、残響・テープのゆれ・速さと音程の調整を加えています。</div></div>';
+    +'<div style="margin-top:8px">'+h+'<div style="margin-top:6px">各曲はループ再生用に切り出し、音量を調整しています。'+((MAPS.find(m=>m.name==='LUCID HALLS')||{}).off?'':'夢見の回廊の曲は、同じ曲のオルゴール音源を重ね、残響・テープのゆれ・速さと音程の調整を加えています。')+'</div></div>';
   row.parentNode.insertBefore(d,row); })();
 function fillTeamRows(){
   const rowHtml=(name,flag)=> (flag>=0?flagHTML(flag):'') + '<span>'+name+'</span>';
@@ -29238,7 +29238,7 @@ const netClean=n=>String(n||'').replace(/[^\p{L}\p{N} _\-]/gu,'').trim().slice(0
 function netCleanRules(r){
   r=Object.assign({},NET.rules,r&&typeof r==='object'?r:{});
   const pickV=(v,list,d)=>list.some(x=>x[0]===v)?v:d;
-  return {stage:clamp(r.stage|0,-1,MAPS.length-2), win:pickV(r.win|0,NET_RULES.win,3), time:pickV(r.time|0,NET_RULES.time,0),
+  return {stage:(v=>MAPS[v] && MAPS[v].off ? -1 : v)(clamp(r.stage|0,-1,MAPS.length-2)), win:pickV(r.win|0,NET_RULES.win,3), time:pickV(r.time|0,NET_RULES.time,0),
           diff:clamp(r.diff|0,0,9), diffA:clamp((r.diffA===undefined?r.diff:r.diffA)|0,0,9), diffB:clamp((r.diffB===undefined?r.diff:r.diffB)|0,0,9),
           cpuA:clamp(r.cpuA|0,0,CPU_MAX), cpuB:clamp(r.cpuB|0,0,CPU_MAX),
           wep:pickV(String(r.wep),NET_RULES.wep,'free'), teams:pickV(String(r.teams),NET_RULES.teams,'free'),
@@ -29710,7 +29710,7 @@ function netBuildRulesUI(){
     if(it.t==='stages'){
       const row=document.createElement('div'); row.className='rrow stagerow'; row.dataset.k='stage'; row.dataset.m='match';
       const g=document.createElement('div'); g.className='stgrid'; g.id='onStages';
-      const list=[[-1,'ランダム','毎試合ちがうステージ','']].concat(MAPS.slice(0,MAPS.length-1).map((m,i)=>[i,m.jp,m.name,STAGE_TAG[i]||'']).filter(o=>!MAPS[o[0]].ura));
+      const list=[[-1,'ランダム','毎試合ちがうステージ','']].concat(MAPS.slice(0,MAPS.length-1).map((m,i)=>[i,m.jp,m.name,STAGE_TAG[i]||'']).filter(o=>!MAPS[o[0]].ura && !MAPS[o[0]].off));
       for(const [v,jp,en,tg] of list){
         const b=document.createElement('button'); b.type='button'; b.className='stc'; b.dataset.v=String(v);
         b.innerHTML='<b></b><small></small>'+(tg?'<i class="tg2"></i>':''); b.children[0].textContent=jp; b.children[1].textContent=en; if(tg) b.children[2].textContent=tg;
@@ -29732,7 +29732,7 @@ function netBuildRulesUI(){
       }
     } else if(it.t==='sel'){
       ctl=document.createElement('select'); ctl.className='onsel'; ctl.id='onR_'+it.k;
-      const opts = it.k==='stage' ? [[-1,'ランダム（毎回変わる）']].concat(MAPS.slice(0,MAPS.length-1).map((m,i)=>[i,m.jp]).filter(o=>!MAPS[o[0]].ura)) : DIFF_NAME.map((n,i)=>[i,n]);
+      const opts = it.k==='stage' ? [[-1,'ランダム（毎回変わる）']].concat(MAPS.slice(0,MAPS.length-1).map((m,i)=>[i,m.jp]).filter(o=>!MAPS[o[0]].ura && !MAPS[o[0]].off)) : DIFF_NAME.map((n,i)=>[i,n]);
       for(const [v,l] of opts){ const o=document.createElement('option'); o.value=String(v); o.textContent=l; ctl.appendChild(o); }
       ctl.addEventListener('change',()=>{
         if(NET.role==='guest'){ renderOnline(); return; }
