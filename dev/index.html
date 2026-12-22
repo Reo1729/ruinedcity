@@ -46783,6 +46783,12 @@ body.touch .stuphow{font-size:9.5px;margin-top:1px}
 #stDlg.on{display:block}
 #stDlg.hold{pointer-events:none}
 #stDlg.hold>*{display:none}
+#stDlg.hold.wait{pointer-events:auto}
+#stDlg.hold .stctl{display:none}      /* the log / auto / skip buttons have a display of their own further down: they stayed on the black screen */
+/* a black screen that lasts (the stage or the match being set up) says so: a small bar, moved by the compositor, so it keeps moving while the page is busy */
+#stDlg.hold::after,#stDlg.s3w::after{content:'';position:absolute;z-index:60;right:max(28px,env(safe-area-inset-right));bottom:max(24px,env(safe-area-inset-bottom));width:44px;height:3px;border-radius:2px;
+  background:#ffb062;opacity:0;pointer-events:none;animation:stload 1s ease-in-out .3s infinite alternate}
+@keyframes stload{from{opacity:.85;transform:translateX(-16px) scaleX(.45)}to{opacity:.85;transform:translateX(16px) scaleX(1)}}
 #stDlg .bg{position:absolute;inset:0;background:#050607;transition:opacity .8s}
 #stDlg .bg video,#stDlg .bg img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;filter:saturate(.6) brightness(.42) blur(1.5px);transform:scale(1.04)}
 #stDlg.scene{background:transparent}
@@ -47569,9 +47575,24 @@ const STORY_PT_ID={'岩切':'iwakiri','ハル':'hal','ミナト':'minato','ユ�
 const STORY_TICK={'灯':600,'岩切':300,'ハル':520,'ミナト':430,'ユラ':700};
 /* the small face of a member (menus, the radio in a match): the head cut out of their picture */
 const STORY_PT_CROP={iwakiri:[165,18,250],hal:[200,28,250],minato:[118,18,250],yura:[205,32,250]};
+/* the head is cut out once into a small picture of its own: set from the full-size portrait, every line of a dialogue and every
+   radio call in a match had the browser read a 673 x 900 picture again for a face 64 units wide */
+const STORY_FACE_TH={};
+function storyFaceThumbs(){
+  for(const id in STORY_PT_CROP){ if(STORY_FACE_TH[id]!==undefined) continue;
+    const src=STORY_PT_IMG[id]&&storyPtImg(id,'n'), c=STORY_PT_CROP[id]; if(!src) continue;
+    STORY_FACE_TH[id]='';
+    const im=new Image(); im.onload=()=>{ try{ const cv=document.createElement('canvas'); cv.width=cv.height=192;
+        cv.getContext('2d').drawImage(im,c[0],c[1],c[2],c[2],0,0,192,192); const u=cv.toDataURL('image/webp',0.92); STORY_FACE_TH[id]=u&&u.length>200?u:''; cv.width=cv.height=1; }catch(e){} };
+    im.src=src; }
+}
+setTimeout(()=>{ try{ storyFaceThumbs(); }catch(e){} },4000);
 { const f=storyFace; storyFace=function(id){
     const src=STORY_PT_IMG[id]&&storyPtImg(id,'n'), c=STORY_PT_CROP[id]; if(!src||!c) return f.apply(this,arguments);
     const k=64/c[2], bg={iwakiri:'#1b2328',hal:'#0f2624',minato:'#2b170c',yura:'#16192b'}[id];
+    const th=STORY_FACE_TH[id];
+    if(th) return '<svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="10" fill="'+bg+'"/><image href="'+th+'" x="0" y="0" width="64" height="64"/></svg>';
+    if(th===undefined) storyFaceThumbs();
     return '<svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="10" fill="'+bg+'"/><svg x="0" y="0" width="64" height="64" viewBox="0 0 64 64"><image href="'+src+'" x="'+(-c[0]*k).toFixed(1)+'" y="'+(-c[1]*k).toFixed(1)+'" width="'+(673*k).toFixed(1)+'" height="'+(900*k).toFixed(1)+'"/></svg></svg>';
   }; }
 /* ---------- the lantern: 灯's face. How it burns says how she is (she never shows a face) ---------- */
@@ -48117,9 +48138,23 @@ function storyNoise(on,lvl){
   draw(); _stNoiseT=setInterval(()=>{ if(!STORY.dlg){ clearInterval(_stNoiseT); _stNoiseT=0; return; } draw(); },70);
 }
 /** play a list of lines; resolves when the last one is passed (or the whole thing is skipped) */
+/** the portraits a dialogue will show are read in while its first lines are up: one that is first decoded at the moment it steps in
+    costs a visible hitch on a phone. They are let go when the dialogue ends. */
+function storyWarm(lines){
+  const urls=[], add=u=>{ if(u && urls.indexOf(u)<0 && urls.length<10) urls.push(u); };
+  try{ for(const L of lines||[]){ if(!L||!L.s||L.v) continue;
+      const sp=String(L.s), tap=/^〈傍受〉/.test(sp), name=sp.replace(/^〈傍受〉/,''), copy=tap||/^写し/.test(name), id=STORY_PT_ID[copy?name.replace(/^写し・/,''):name];
+      if(id) add(storyPtImg(id,copy?'n':storyLx(L).e)); } }catch(e){}
+  const keep=[]; STORY.warm=keep; let i=0;
+  const step=()=>{ if(STORY.warm!==keep || i>=urls.length) return;
+    const im=new Image(), nx=()=>setTimeout(step,60); im.decoding='async'; im.src=urls[i++]; keep.push(im);
+    if(im.decode) im.decode().then(nx,nx); else nx(); };
+  setTimeout(step,250);
+}
 function storyPlay(lines,opt){
   opt=opt||{};
   const D=storyDlgEl();
+  storyWarm(lines);
   return new Promise(res=>{
     STORY.dlg={lines,i:-1,res,typing:false,full:'',tt:0,auto:0,seq:null,lock:0,opt,pages:null,pg:0,grip:false,gt:[]};
     D.className='on'+(opt.scene?' scene':'');
@@ -48173,7 +48208,7 @@ function storyDlgNext(){
     storyDirStage(L.d,R);
     if(R.seq){ storySeq(R.seq,L.d); return; }
     if(R.fx) storyDlgSetFx(R,L.d); else if(R.noise) storyNoise(true,R.noise);
-    S.lock=performance.now()+(R.silence?900:450);
+    S.lock=performance.now()+(R.silence?600:280);                  // long enough that one tap cannot run through a direction, short enough that quick taps are not swallowed
     S.auto=setTimeout(()=>{ if(STORY.dlg===S && S.lines[S.i]===L && !S.logOpen){ S.lock=0; storyDlgNext(); } },R.wait||1800);
     return;
   }
@@ -48326,7 +48361,7 @@ function storySeq(kind,d){
 function storyDlgEnd(skipped){
   const S=STORY.dlg; if(!S) return;
   clearTimeout(S.auto); clearTimeout(S.tt); clearTimeout(S.gripT); clearTimeout(S.autoT);
-  STORY.dlg=null; storyNoise(false);
+  STORY.dlg=null; STORY.warm=null; storyNoise(false);
   const D=storyDlgEl(); D.className=S.opt.hold?'on hold':''; const bg=D.querySelector('.bg'); const v=bg.querySelector('video'); if(v){ try{ v.pause(); v.removeAttribute('src'); v.load(); }catch(e){} } bg.innerHTML='';
   D.querySelector('.fx').innerHTML=''; storyStandReset(); storyAkGlow(null); D.querySelector('.stlog').classList.remove('on'); D.querySelector('.stgrip').classList.remove('on','press');
   S.res(!!skipped);
@@ -48415,7 +48450,12 @@ function storyTapLater(){
 }
 
 /* ---------- the match ---------- */
+/** what follows a dialogue (the match being set up: seconds on a phone when the stage has to be built again) waits until the black
+    screen is really on the glass. Run at once, it froze the last picture of the dialogue after a skip or the last tap. */
+function storyAfterPaint(fn){ let ran=false; const go=()=>{ if(ran) return; ran=true; fn(); };
+  requestAnimationFrame(()=>requestAnimationFrame(go)); setTimeout(go,1200); }      // the timer: a tab that is not shown gets no pictures
 function storyGo(retry){
+  if(STORY.launching) return;                                     // the two pictures between a dialogue and its match: nothing starts twice
   const d=storyData(), n=retry?String(STORY.sel||storyDefaultCh(d)):storyGoCh(d);
   if(!storyUnlocked(d,n)){ Audio3D.ui(300); return; }
   STORY.sel=n;
@@ -48423,9 +48463,11 @@ function storyGo(retry){
   Audio3D.init();
   if(GAME.mode==='range') GAME.mode='custom';
   $('menu').classList.add('hide');
-  if(retry){ storyLaunch(n); return; }
+  const launch=()=>{ const D=storyDlgEl(); STORY.launching=true; D.classList.add('wait');      // 'wait': the black screen takes the taps, so none reaches the menu under it
+    storyAfterPaint(()=>{ STORY.launching=false; D.classList.remove('wait'); try{ storyLaunch(n); } finally { storyFade(); } }); };
+  if(retry){ storyDlgEl().className='on hold'; launch(); return; }
   const C=storyCh(n);
-  storyPlay((C.lines&&C.lines.pre)||[],{stage:storyStage(n),hold:true,chap:storyLabel(C)+'<b>'+storyEsc(C.title)+'</b>'}).then(()=>{ try{ storyLaunch(n); } finally { storyFade(); } });
+  storyPlay((C.lines&&C.lines.pre)||[],{stage:storyStage(n),hold:true,chap:storyLabel(C)+'<b>'+storyEsc(C.title)+'</b>'}).then(launch);
 }
 function storyMkOp(name,tag,s,team){ return {n:name,team,tag,jp:tag,desc:'',s:Object.assign({},s)}; }
 function storyBuff(b,u){
@@ -48836,6 +48878,7 @@ const STORY3D={ok:true,on:false,stage:-1,kind:'',key:'',shot:null,t:0,ts:0,last:
   '#stDlg.s3d .vig{background:radial-gradient(ellipse at 50% 42%,transparent 42%,rgba(0,0,0,.62) 100%)}'+
   '#stDlg.s3d.blk .s3g{opacity:0}'+
   'canvas.s3top.s3blur{filter:blur(14px) brightness(1.25)!important;transition:none}'+
+  'body.touch canvas.s3top.s3blur{filter:none!important}'+        // a wide blur over the whole moving picture is too much for a phone: there the black alone lifts
   'canvas.s3top.s3clear{transition:filter 3s ease-out}'+
   '#stDlg.s3d .stwake{background:transparent}#stDlg.s3d .stwake .ceil,#stDlg.s3d .stwake .warm{display:none}'+
   '#stDlg.s3d.wk .s3g{opacity:.35}';
