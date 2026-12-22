@@ -3642,7 +3642,27 @@ const ENVFX=(()=>{
 
   return E;
 })();
+/* The pictures of the stage that was left. Its geometry is thrown away below, but the textures stayed on the graphics card for good:
+   every stage played added its own (phones ran out of memory, and the browser then reloads the page = back to the title in mid-match).
+   After the next stage is built, those that nothing in the scene uses any more are taken off the card. The canvas behind a texture
+   is kept, so a texture that is needed again is simply sent again: nothing looks different. */
+const TEXOLD=new Set();
+function texCollect(root,set){
+  const mat=m=>{ if(!m) return; for(const k in m){ const v=m[k]; if(v&&v.isTexture) set.add(v); }
+    if(m.uniforms) for(const k in m.uniforms){ const u=m.uniforms[k], v=u&&u.value; if(v&&v.isTexture) set.add(v); } };
+  root.traverse(o=>{ if(Array.isArray(o.material)) o.material.forEach(mat); else mat(o.material); });
+}
+function texSweep(){
+  if(!TEXOLD.size) return;
+  const used=new Set(); texCollect(scene,used); if(typeof camera!=='undefined'&&!camera.parent) texCollect(camera,used);
+  for(const v of [scene.background,scene.environment]) if(v&&v.isTexture) used.add(v);
+  for(const t of TEXOLD){ const im=t.image;
+    if(used.has(t)||t.isCubeTexture||t.isVideoTexture||!im||!(im.tagName==='CANVAS'||im.tagName==='IMG'||(im.data&&t.isDataTexture))) continue;
+    t.dispose(); }
+  TEXOLD.clear();
+}
 function clearWorld(){
+  texCollect(world,TEXOLD);
   for(let i=world.children.length-1;i>=0;i--){
     const o=world.children[i];
     o.traverse(c=>{ if(c.geometry&&c.geometry!==BOX) c.geometry.dispose(); });
@@ -20818,6 +20838,7 @@ function buildMap(idx){
   scnBuild(idx);
   if(typeof MINIMAP!=='undefined') MINIMAP.bake();
   zDecalPass();   // signs / pictures in front of their walls (see flushSigns)
+  texSweep();     // the pictures only the last stage used leave the graphics card
 }
 
 /* ---- spawn spots: distinct, walkable, spaced out, and out of sight of the other team ---- */
@@ -26371,17 +26392,18 @@ function updateHud(dt){
     if(acc!==HC.acc){ HC.acc=acc; el.rAcc.textContent=acc; }
   }
 }
-let lockUiState=null, unlockT=0, lockFailed=false, quitArmed=false;
+let lockUiState=null, unlockT=0, lockFailed=false, quitArmed=false, quitArmT=0, pauseShownT=0;
 /** one place decides whether the pause card is up, and what its buttons mean right now */
 function syncLockUi(want){
   if(want===lockUiState) return;
   lockUiState=want;
   el.pausescr.classList.toggle('on',want);
-  if(want) refreshPauseCard();
+  if(want){ pauseShownT=performance.now(); refreshPauseCard(); }
 }
 function refreshPauseCard(){
   quitArmed=false;
   const q=$('quit'), sub=$('pauseSub');
+  sub.style.minHeight=sub.style.color=q.style.background=q.style.borderColor=q.style.color='';
   const myTourMatch = TOUR.active && !player.spectator;
   q.textContent = NET.match ? (NET.role==='host'?'試合を終える（全員部屋に戻る）':'試合を抜ける（部屋に戻る）')
                 : GAME.mode==='range' ? '訓練を終える'
@@ -27438,11 +27460,24 @@ $('replayBar').addEventListener('click',(e)=>{
 $('tomenu').addEventListener('click',toMenu);
 $('resume').addEventListener('click',()=>{ lockPointer(); grabKeyboard(); });
 function quitToContext(){
+  // one stray tap on a phone used to end the match on the spot (and, for the host of a room, everybody's): leaving is asked twice.
+  // The card opens where the aiming thumb works, so a tap in its first 0.6 s is a finger that was already on its way; and taps that
+  // follow each other within half a second are the same finger hammering, not an answer (each one starts the wait again).
+  // The button keeps its words and its place while it asks (it turns red and the line above it says what to do): a button that
+  // grew with a longer text moved the whole row, and the second tap landed on its neighbour.
+  if(GAME.phase!=='menu' && GAME.phase!=='replay' && GAME.mode!=='range' && !GAME.over){
+    const now=performance.now();
+    if(now-pauseShownT<600) return;
+    if(!quitArmed){ quitArmed=true; quitArmT=now; Audio3D.ui(300);
+      const q=$('quit'), sub=$('pauseSub'); sub.style.minHeight=sub.offsetHeight+'px';
+      sub.textContent = !NET.match && TOUR.active && !player.spectator && TOUR.pending ? '棄権すると敗退になります。よければ同じボタンをもう一度。' : 'やめるなら、同じボタンをもう一度押してください。';
+      sub.style.color='#ff6b61'; q.style.background='#ff3b30'; q.style.borderColor='#ff3b30'; q.style.color='#fff'; return; }
+    if(now-quitArmT<500){ quitArmT=now; return; }
+  }
   if(NET.match){ $('pausescr').classList.remove('on'); netQuit(); return; }
   // walking out of your own bracket match is a forfeit (it used to leave the match
   // unplayed, so a losing game could be abandoned and retried forever) - ask twice
   if(TOUR.active && !player.spectator && TOUR.pending && GAME.phase!=='menu' && !GAME.over){
-    if(!quitArmed){ quitArmed=true; $('quit').textContent='本当に棄権する？（もう一度押す）'; Audio3D.ui(300); return; }
     const w = player.team==='A'?'B':'A';
     GAME.matchWinner=w;
     if(GAME.bo3){ if(w==='A') GAME.setsA=2; else GAME.setsB=2; }
