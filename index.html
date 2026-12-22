@@ -24731,7 +24731,7 @@ class Bot extends Actor{
     // over, about the feet, the way that was found free (turning to it on the way down from an edge)
     let dir=D.dir, yaw=(this.aimYaw||0)+D.tw*e;
     if(D.mode===1){ let dd=D.dir-D.dir0; while(dd>Math.PI) dd-=TAU; while(dd<-Math.PI) dd+=TAU; dir=D.dir0+dd*e; }
-    if(sit){ let dd=D.yaw1-(this.aimYaw||0); while(dd>Math.PI) dd-=TAU; while(dd<-Math.PI) dd+=TAU; yaw=(this.aimYaw||0)+dd*ws; }   // its back to the wall
+    if(sit || D.turn){ let dd=D.yaw1-(this.aimYaw||0); while(dd>Math.PI) dd-=TAU; while(dd<-Math.PI) dd+=TAU; yaw=(this.aimYaw||0)+dd*ws+(sit?0:D.tw*e); }   // its back to the wall; kneeling, round to where there is room
     const sx=Math.sin(dir), sz=Math.cos(dir);
     DEAD_Q1.setFromAxisAngle(DEAD_AX.set(sz,0,-sx),th); DEAD_Q2.setFromAxisAngle(DEAD_AX.set(0,1,0),yaw);
     m.root.quaternion.copy(DEAD_Q1).multiply(DEAD_Q2);
@@ -26987,39 +26987,66 @@ function deadMark(t,a,part){
   if(t===player && !player.spectator) deathCamStart();
 }
 /** can a body lie from (x,z) towards dir? null: a wall, a crate or a drop is in the way. Else the angle the floor rises along it */
-const DEAD_G=[0,0,0,0,0,0,0], DEAD_WHY={k:0,d:0,g:0}, DEAD_C=[0,0.75,-0.75,1.5,-1.5,Math.PI,2.3,-2.3];
+const DEAD_N=13, DEAD_G=new Array(DEAD_N).fill(0), DEAD_W=new Array(DEAD_N).fill(0), DEAD_WHY={k:0,d:0,g:0}, DEAD_C=[0,0.75,-0.75,1.5,-1.5,Math.PI,2.3,-2.3];
 function deadMoved(px,pz){ return Math.abs(DEAD_P.x-px)+Math.abs(DEAD_P.z-pz); }
 /** can a body lie from (x,z) towards dir? Else null, and DEAD_WHY says what is in the way (1 a drop, 2 a wall, 3 the floor itself)
     and how far off. Lying, it rests on the highest thing under its upper half: the angle the floor rises along it is returned */
+/** does anything solid stand within r of (x,z) between y and y+h? The same boxes a walking body is stopped by (resolveXZ: what
+    can be stepped onto does not count) - but only asked, not pushed: pushed out of one wall into another and back, a spot in
+    a slot too narrow for it reads as free */
+function deadHit(x,z,y,r,h){
+  if(x<MAP.minx+1 || x>MAP.maxx-1 || z<MAP.minz+1 || z>MAP.maxz-1) return true;   // past the edge of the world (resolveXZ keeps everybody inside it)
+  const L=colsAt(x,z), r2=r*r;
+  for(let i=0;i<L.length;i++){ const c=L[i];
+    if(y+h<=c.miny+0.001 || y>=c.maxy-0.02 || c.maxy<=y+STEP_UP) continue;
+    let px=x-c.cx, pz=z-c.cz; if(c.rot){ const lx=px*c.cos-pz*c.sin; pz=px*c.sin+pz*c.cos; px=lx; }
+    const dx=px-clamp(px,c.minx,c.maxx), dz=pz-clamp(pz,c.minz,c.maxz);
+    if(dx*dx+dz*dz<r2) return true; }
+  return false;
+}
 function deadFit(x,z,g0,dir){
-  const sx=Math.sin(dir), sz=Math.cos(dir), W=DEAD_WHY; let s=-9; W.k=0; W.d=0;
-  for(let i=0;i<7;i++){ const d=0.3*(i+1), g=groundHeight(x+sx*d,z+sz*d,0.16,g0+0.2);   // the floor every 30 cm with no gap between, to past the head (a step up to 0.75 counts as floor)
-    DEAD_G[i]=g; if(i>=2) s=Math.max(s,(g-g0)/d); }
-  if(s>1.26){ W.k=3; return null; }                                    // steeper than 0.9 rad
+  const sx=Math.sin(dir), sz=Math.cos(dir), W=DEAD_WHY; let s=-9, gt=g0; W.k=0; W.d=0;
+  /* the floor every 15 cm to past the head, each sample read from the one before (a stair is followed up; a step up to 0.75
+     counts as floor). DEAD_W: the same as wide as the body - wider where the shoulders and the head come to lie (the head
+     ends up to 0.18 off the line) - so that nothing low BESIDE the line is missed either */
+  for(let i=0;i<DEAD_N;i++){ const d=0.15*(i+1), px=x+sx*d, pz=z+sz*d;
+    gt=groundHeight(px,pz,0.16,gt+0.2); DEAD_G[i]=gt; const gw=groundHeight(px,pz,d<1.2?0.26:0.31,gt+0.2); DEAD_W[i]=gw;
+    if(d>=0.9) s=Math.max(s,(gt-g0)/d); if(d>=1.2) s=Math.max(s,(gw-g0)/d); }     // its shoulders and head rest on the highest thing there
+  if(s>1.0){ W.k=3; return null; }                                     // steeper than 45 degrees: nobody lies on that
   s=Math.max(s,-0.55);
-  for(let i=0;i<7;i++){ const d=0.3*(i+1), px=x+sx*d, pz=z+sz*d, line=g0+d*s;
-    if(line-DEAD_G[i]>0.35){ W.k=1; W.d=d; W.g=DEAD_G[i]; return null; }   // air under it: an edge, a pit, the gap past a crate
-    if(DEAD_G[i]-line>0.3){ W.k=3; W.d=d; return null; }               // something would stick up through it
-    DEAD_P.set(px,line+0.12,pz); resolveXZ(DEAD_P,0.2,0.4);
-    if(deadMoved(px,pz)>0.02){ W.k=2; W.d=d; return null; } }
+  let run=0;
+  for(let i=0;i<DEAD_N;i++){ const d=0.15*(i+1), px=x+sx*d, pz=z+sz*d, line=g0+d*s;
+    /* what holds it up, right under its middle. A crack it bridges is nothing; 30 cm and more of it over air (an edge ahead, a
+       pit, an edge running along beside it with its middle already past) and it would not stay */
+    const gs=groundHeight(px,pz,0.07,line+0.2);
+    if(line-gs>0.35){ if(++run>=2){ W.k=1; W.d=d; W.g=gs; return null; } } else run=0;
+    if(DEAD_W[i]-line>0.3){ W.k=3; W.d=d; return null; }               // something would stick up through it
+    /* anything solid rising through its line, as wide as it is: more than 0.2 under its legs and trunk, anything at all (0.05)
+       where its shoulders and head lie. A wagon bed or a table over it is not in its way. (Thin things - rails, slats - are
+       no floor to groundHeight, so only this sees them) */
+    if(d<1.05?deadHit(px,pz,line-0.22,0.24,0.75):deadHit(px,pz,line-0.37,0.29,0.9)){ W.k=2; W.d=d; return null; } }
   return Math.atan(s);
 }
 /** an edge close by in the way it falls: over it and down to the floor below - unless a rail or a wall holds it up here */
-function deadOff(D,x,z,g0,dir,de){
+function deadOff(D,x,z,g0,dir,de,yaw){
   const sx=Math.sin(dir), sz=Math.cos(dir), dl=de+0.35, lx=x+sx*dl, lz=z+sz*dl;
   for(let d=0.3;;d+=0.3){ const q=Math.min(d,dl), px=x+sx*q, pz=z+sz*q;
-    DEAD_P.set(px,g0+0.25,pz); resolveXZ(DEAD_P,0.2,1.2); if(deadMoved(px,pz)>0.03) return false;
+    if(deadHit(px,pz,g0+0.25,0.17,1.2)) return false;
     if(q>=dl) break; }
-  const g1=groundHeight(lx,lz,0.25,g0+0.2); if(g1>g0-0.6) return false;
-  DEAD_P.set(lx,g1+0.12,lz); resolveXZ(DEAD_P,0.3,0.6); if(deadMoved(lx,lz)>0.01) return false;
+  const g1=groundHeight(lx,lz,0.1,g0+0.2); if(g1>g0-0.6 || groundHeight(lx,lz,0.3,g0+0.2)-g1>0.3) return false;   // the floor right under where it lands, and no ledge beside it there
+  if(deadHit(lx,lz,g1+0.12,0.29,0.6)) return false;
   D.mode=1; D.ox=sx*dl; D.oz=sz*dl; D.g1=g1; D.oT=0.55; D.op=1.3; D.edge=Math.max(0.05,(de-0.1)/dl); D.dir0=dir; D.dir=dir; D.up=0; D.lie=false;
   for(let i=0;i<8;i++){ const up=deadFit(lx,lz,g1,dir+DEAD_C[i]); if(up!==null){ D.dir=dir+DEAD_C[i]; D.up=up; D.lie=true; break; } }
+  if(!D.lie){ let ok=false;                           // no room to lie down there: then at least to go down on one knee - or it does not go over at all
+    for(let i=0;i<8 && !ok;i++) for(const L of DEAD_L) if(deadKnee(lx,lz,g1,yaw+DEAD_C[i],L)){ ok=true; break; }
+    if(!ok){ D.mode=0; D.ox=0; D.oz=0; D.g1=g0; D.oT=0.2; D.op=1; D.lie=true; D.dir=dir; return false; } }
   return true;
 }
 /** how far from (x,z) towards (sx,sz) something stands that a back can lean on; -1: nothing within reach */
 function deadWall(x,z,g0,sx,sz){
   for(let d=0.12;d<1.5;d+=0.06){ const px=x+sx*d, pz=z+sz*d;
-    DEAD_P.set(px,g0+0.15,pz); resolveXZ(DEAD_P,0.05,1.1); if(deadMoved(px,pz)>0.005) return d+0.05; }
+    if(px<MAP.minx+1 || px>MAP.maxx-1 || pz<MAP.minz+1 || pz>MAP.maxz-1) return -1;   // the edge of the world is no wall to lean on
+    if(deadHit(px,pz,g0+0.15,0.045,0.75)) return d+0.05; }
   return -1;
 }
 /** pushed back into a wall, a crate, a post: it hits it and slides down to sit against it, legs out in front.
@@ -27031,20 +27058,41 @@ function deadSit(D,x,z,g0,dir){
     dir=Math.atan2(sx*0.4-sz*dw,sz*0.4+sx*dw); sx=Math.sin(dir); sz=Math.cos(dir); }
   const w=deadWall(x,z,g0,sx,sz); if(w<0) return false;
   const bx=x+sx*(w-0.5), bz=z+sz*(w-0.5);                                                 // where it ends up sitting
-  if(Math.abs(groundHeight(bx,bz,0.25,g0+0.2)-g0)>0.12) return false;
+  if(Math.abs(groundHeight(bx,bz,0.25,g0+0.2)-g0)>0.12 || Math.abs(groundHeight(bx,bz,0.08,g0+0.2)-g0)>0.12) return false;
   for(let i=-1;i<=1;i++){ const px=bx+sz*0.24*i, pz=bz-sx*0.24*i;                        // its hips, shoulders and head clear of everything
-    DEAD_P.set(px,g0+0.12,pz); resolveXZ(DEAD_P,i?0.2:0.3,1.25); if(deadMoved(px,pz)>(i?0.02:0.05)) return false; }
-  for(let d=0.45;d<1.2;d+=0.3){ const px=bx-sx*d, pz=bz-sz*d;                             // room, and floor, for its legs
+    if(deadHit(px,pz,g0+0.12,i?0.18:0.25,1.25)) return false; }
+  for(let d=0.45;d<1.2;d+=0.3){ const px=bx-sx*d, pz=bz-sz*d;                             // room, and floor, for its legs: the knees fall up to 0.32 to either side
     if(Math.abs(groundHeight(px,pz,0.1,g0+0.2)-g0)>0.15) return false;
-    DEAD_P.set(px,g0+0.12,pz); resolveXZ(DEAD_P,0.2,0.4); if(deadMoved(px,pz)>0.03) return false; }
+    if(deadHit(px,pz,g0-0.12,d<0.6?0.44:0.28,0.7)) return false; }
+  { const px=bx+sx*0.16, pz=bz+sz*0.16;                                                   // its head, leant back: nothing juts out of the wall at that height
+    if(deadHit(px,pz,g0+0.42,0.3,0.7)) return false; }
   D.mode=2; D.kind=4; D.dir=dir; D.up=0; D.ox=bx-x; D.oz=bz-z; D.oT=0.3; D.op=1; D.yaw1=dir+Math.PI;
   return true;
 }
+/** down on one knee facing dir: room for the knee it puts forward (0.5 ahead, up to 0.33 to the side), floor under that foot,
+    and room for its head - bowed over the knee (lean 1: 0.75 ahead, 0.7 up) or hardly bowed (0.26 ahead, 1.11 up) */
+const DEAD_L=[1,0.3];
+function deadKnee(x,z,g,dir,lean,headOnly){
+  const sx=Math.sin(dir), sz=Math.cos(dir); let px=x+sx*0.5, pz=z+sz*0.5;
+  if(!headOnly){ if(Math.abs(groundHeight(px,pz,0.1,g+0.2)-g)>0.2) return false;
+    if(deadHit(px,pz,g-0.12,0.45,0.7)) return false; }
+  const hd=lean>0.5?0.75:0.26, hy=lean>0.5?0.7:1.11; px=x+sx*hd; pz=z+sz*hd;
+  return !deadHit(px,pz,g+hy-0.56,lean>0.5?0.18:0.26,0.7);
+}
 function deadPlan(a){
   const D=a.dz={t:0,puff:false,ox:0,oz:0,oT:0.2,op:1,mode:0,off:false,lie:true}, m=a.model, yaw=a.aimYaw||0, W=DEAD_WHY;
-  const x=a.pos.x, z=a.pos.z; let g0=groundHeight(x,z,MOVE.radius,a.pos.y+0.05);
+  let x=a.pos.x, z=a.pos.z, g0=groundHeight(x,z,MOVE.radius,a.pos.y+0.05);
   const gc=groundHeight(x,z,0.1,a.pos.y+0.05);
-  if(g0-gc>0.45) g0=gc;                               // it stood on an edge, its middle already over the drop: down it goes
+  if(g0-gc>0.45){                                     // it stood on an edge, its middle already over the drop
+    let nx=x, nz=z, down=false;
+    for(let i=0;i<2;i++){ DEAD_P.set(nx,gc+0.05,nz); resolveXZ(DEAD_P,MOVE.radius,1.7); nx=DEAD_P.x; nz=DEAD_P.z; }
+    if(!deadHit(nx,nz,gc+0.05,MOVE.radius-0.02,1.7) && Math.abs(groundHeight(nx,nz,0.1,gc+0.2)-gc)<0.12) down=true;   // down it goes, to rest clear of the wall it came down along
+    else { nx=x; nz=z; down=true;                     // no room for it down there (a slot between two things): it stays up, on what it stood on
+      for(let i=0;i<8;i++){ const an=i*Math.PI/4, px=x+Math.sin(an)*0.34, pz=z+Math.cos(an)*0.34;
+        if(Math.abs(groundHeight(px,pz,0.1,g0+0.05)-g0)>0.1) continue;
+        if(!deadHit(px,pz,g0+0.02,0.28,1.2)){ nx=px; nz=pz; down=false; break; } } }
+    if(down) g0=gc; x=nx; z=nz; }
+  const ox0=x-a.pos.x, oz0=z-a.pos.z;
   D.g0=D.g1=g0; D.y=Math.max(a.pos.y+viewDy(a),g0); D.vy=clamp(a.killVy||0,-30,4);
   const head=a.killPart==='head';
   const base=(a.killYaw!=null?a.killYaw:yaw+(deadHash(a,5)<0.5?0:Math.PI))+(deadHash(a,1)-0.5)*(head?0.5:1.1);
@@ -27052,7 +27100,7 @@ function deadPlan(a){
   let up=deadFit(x,z,g0,base), got=up!==null;
   if(got) D.up=up;
   else { const k=W.k, d=W.d, g=W.g;
-    if(k===1 && d<=0.9 && g<g0-0.6) got=deadOff(D,x,z,g0,base,d);
+    if(k===1 && d<=0.9 && g<g0-0.6) got=deadOff(D,x,z,g0,base,d,yaw);
     else if(k===2 && d<=1.2 && Math.cos(base-yaw)<-0.3) got=deadSit(D,x,z,g0,base);
     for(let i=1;i<8 && !got;i++){ up=deadFit(x,z,g0,base+DEAD_C[i]); if(up!==null){ D.dir=base+DEAD_C[i]; D.up=up; got=true; } } }
   if(D.kind!==4 && got && D.lie){ let rel=D.dir-yaw; while(rel>Math.PI) rel-=TAU; while(rel<-Math.PI) rel+=TAU;
@@ -27060,11 +27108,13 @@ function deadPlan(a){
   D.th=Math.PI/2-D.up; D.lean=1;
   D.T=(head?0.5:0.62)+deadHash(a,2)*0.12;
   if(D.mode===1) D.T=Math.min(1.7,Math.max(D.T,D.oT*Math.pow(D.edge,1/D.op)+Math.sqrt(2*(g0-D.g1)/MOVE.gravity)-0.05));   // it comes round as it lands
-  if(D.kind===3){                                     // down on one knee, bowed over it - less bowed with a wall in front of its head
-    const bx=x+D.ox, bz=z+D.oz, px=bx+Math.sin(yaw)*0.8, pz=bz+Math.cos(yaw)*0.8;
-    D.dir=yaw; D.th=0.1; DEAD_P.set(px,D.g1+0.3,pz); resolveXZ(DEAD_P,0.25,0.9);
-    if(deadMoved(px,pz)>0.01){ D.lean=0.3; D.th=0; } }
+  if(D.kind===3){                                     // down on one knee, bowed over it - turned to where there is room for it, less bowed where there is little
+    const bx=x+D.ox, bz=z+D.oz; let fd=yaw, lean=0.3, ok=false;
+    for(let i=0;i<8 && !ok;i++) for(const L of DEAD_L){ if(deadKnee(bx,bz,D.g1,yaw+DEAD_C[i],L)){ fd=yaw+DEAD_C[i]; lean=L; ok=true; break; } }
+    for(let i=0;i<8 && !ok;i++){ if(deadKnee(bx,bz,D.g1,yaw+DEAD_C[i],0.3,true)){ fd=yaw+DEAD_C[i]; ok=true; } }   // a slot too narrow for its knees: its head clear at least
+    D.dir=fd; D.lean=lean; D.th=lean>0.5?0.1:0; if(fd!==yaw){ D.yaw1=fd; D.turn=true; } }
   if(D.kind===4) D.th=0;
+  D.ox+=ox0; D.oz+=oz0;
   D.tw=(deadHash(a,3)-0.5)*0.5; D.hz=(deadHash(a,4)-0.5)*0.9; D.sp=0.1+deadHash(a,6)*0.2; D.lr=deadHash(a,7)<0.5?1:-1;
   D.ax0=m.arms?m.arms.rotation.x:0;
   if(!a.dz0 && m.armL && m.armR) a.dz0=[m.armL.rotation.y,m.armR.rotation.y];
