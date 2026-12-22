@@ -23064,7 +23064,7 @@ class Bot extends Actor{
 
   spawn(pos,yaw){
     this.pos.copy(pos); this.vel.set(0,0,0);
-    this.hp=this.skill.hp; this.alive=true; this.deadT=0; this.fallRot=0;
+    this.hp=this.skill.hp; this.alive=true; this.deadT=0; this.fallRot=0; if(this.dz) deadClear(this);
     this.mag=this.weapon.mag; this.reserve=this.weapon.reserve;
     this.reloading=0; this.fireCd=0; this.crouch=0;
     this.aimYaw=yaw; this.yaw=yaw; this.aimPitch=0;
@@ -24605,6 +24605,7 @@ class Bot extends Actor{
 
   updateModel(dt){
     const m=this.model;
+    if(this.dz && this.alive) deadClear(this);
     m.root.position.set(this.pos.x,this.pos.y+viewDy(this),this.pos.z);
     m.root.rotation.y=this.aimYaw;
     const crouchDrop=this.crouch*0.42;
@@ -24678,12 +24679,50 @@ class Bot extends Actor{
     this.updateModel(dt);
   }
   updateDead(dt){
-    this.deadT+=dt;
-    const m=this.model;
-    this.fallRot=damp(this.fallRot,1,7,dt);
-    m.root.rotation.x = this.fallRot*1.45;
-    m.root.position.y = this.pos.y + Math.max(0,0.1-this.deadT*0.02);
-    m.torso.rotation.z=0;
+    const m=this.model, D=this.dz||deadPlan(this);
+    this.deadT+=dt; D.t+=dt;
+    const t=D.t, f=Math.pow(clamp(t/D.oT,0,1),D.op);                                        // how far along its way (over an edge, back to a wall)
+    if(D.mode===1 && !D.off && f>=D.edge) D.off=true;                                       // its feet are past the edge
+    const floor=(D.mode===1 && !D.off)?D.g0:D.g1;
+    if(D.y>floor){ D.vy-=MOVE.gravity*dt; D.y=Math.max(floor,D.y+D.vy*dt); }                // down to the floor under it
+    const fold=D.kind===3, sit=D.kind===4;
+    const k=clamp(t/(fold?0.38:0.2),0,1), kb=k*k*(3-2*k), u=clamp((t-0.1)/D.T,0,1), e=Math.pow(u,2.2), after=Math.max(0,t-0.1-D.T);
+    const w=clamp(t/0.45,0,1), ws=w*w*(3-2*w), v=clamp((t-0.2)/0.55,0,1), vs=v*v*(3-2*v);   // vs: sliding down the wall
+    const th=sit?0:D.th*(e-(u>=1&&!fold?0.05*Math.exp(-8*after)*Math.abs(Math.sin(17*after)):0));
+    // the knees give way first; lying, the legs are nearly straight again (one knee up on its back, both drawn up on its side)
+    const cr=fold?kb:sit?kb*(1-vs)*0.5:kb*lerp(0.7,0.1,e);
+    let aL=cr*(fold?1.45:1.2), bL=cr*(fold?1.45:1.2), aR=cr*(fold?0.15:1.2), bR=cr*(fold?1.55:1.2), bow=fold?D.lean*kb:0.4*kb*(1-e);
+    let dropL=cr*0.42, dropT=cr*CROUCH_UP;
+    if(D.kind===0){ if(D.lr>0){ aR+=0.42*e; bR+=0.9*e; } else { aL+=0.42*e; bL+=0.9*e; } }
+    else if(D.kind===1){ if(D.lr>0) bR+=0.3*e; else bL+=0.3*e; }
+    else if(D.kind===2){ aL+=0.5*e; bL+=0.85*e; aR+=0.25*e; bR+=0.6*e; }
+    else if(sit){ const s1=D.lr>0?1:0;                                                     // sitting: one leg out, one knee up
+      aL+=vs*(s1?1.52:2.1); bL+=vs*(s1?0.12:1.8); aR+=vs*(s1?2.1:1.52); bR+=vs*(s1?1.8:0.12);
+      dropL+=vs*0.74; dropT+=vs*0.8; bow=0.4*kb*(1-vs)-0.2*vs; }
+    m.legs.position.y=-dropL; m.legs.rotation.y=damp(m.legs.rotation.y,0,10,dt);
+    m.legL.rotation.x=-aL; m.legR.rotation.x=-aR; if(m.kneeL){ m.kneeL.rotation.x=bL; m.kneeR.rotation.x=bR; }
+    const sp=D.sp*(sit?vs:e)*(D.kind===2||fold?0.3:1); m.legL.rotation.z=sp; m.legR.rotation.z=-sp;
+    // the chest bows from the hips (the part's own origin is at the feet)
+    m.torso.rotation.x=bow; m.torso.position.y=-dropT+1-Math.cos(bow); m.torso.position.z=-Math.sin(bow);
+    m.torso.rotation.z=D.tw*0.4*(sit?vs:e); m.torso.position.x=0;
+    m.head.rotation.x=sit?0.55*vs:(D.kind===1?-0.25:0.3)*e+(fold?0.45*kb:0); m.head.rotation.z=D.hz*(sit?vs:e);
+    // the arms let go: along the body on its back, over the head on its face
+    m.arms.rotation.x=lerp(D.ax0,D.kind===0?1.3:D.kind===1?-1.45:D.kind===2?0.85:sit?1.0:1.1,ws);
+    m.gun.rotation.z=0.5*ws;
+    if(this.dz0 && m.armL && m.armR){ m.armL.rotation.y=this.dz0[0]+0.35*ws; m.armR.rotation.y=this.dz0[1]-0.35*ws; }
+    // over, about the feet, the way that was found free (turning to it on the way down from an edge)
+    let dir=D.dir, yaw=(this.aimYaw||0)+D.tw*e;
+    if(D.mode===1){ let dd=D.dir-D.dir0; while(dd>Math.PI) dd-=TAU; while(dd<-Math.PI) dd+=TAU; dir=D.dir0+dd*e; }
+    if(sit){ let dd=D.yaw1-(this.aimYaw||0); while(dd>Math.PI) dd-=TAU; while(dd<-Math.PI) dd+=TAU; yaw=(this.aimYaw||0)+dd*ws; }   // its back to the wall
+    const sx=Math.sin(dir), sz=Math.cos(dir);
+    DEAD_Q1.setFromAxisAngle(DEAD_AX.set(sz,0,-sx),th); DEAD_Q2.setFromAxisAngle(DEAD_AX.set(0,1,0),yaw);
+    m.root.quaternion.copy(DEAD_Q1).multiply(DEAD_Q2);
+    let y=D.y+(fold||sit?0:0.16*Math.sin(Math.min(Math.max(th,0),Math.PI/2)));             // lying ON the floor, not half in it
+    if(this.deadT>6.2) y-=(this.deadT-6.2)*0.55;
+    const px=this.pos.x+D.ox*f, pz=this.pos.z+D.oz*f;
+    m.root.position.set(px,y,pz);
+    if(u>=1 && !D.puff && D.y<=D.g1){ D.puff=true;
+      if(!fold && !sit && m.root.visible) FX.spark(DEAD_P.set(px+sx*0.9,D.g1+0.08,pz+sz*0.9),DEAD_AX.set(0,0.5,0),0x8f8a80,7,0.7,0.07,6); }
     if(this.deadT>7) m.root.visible=false;
   }
 }
@@ -24983,7 +25022,7 @@ class Player extends Actor{
   }
   spawn(pos,yaw){
     this.pos.copy(pos); this.vel.set(0,0,0);
-    this.hp=100; this.alive=true; this.deadT=0;
+    this.hp=100; this.alive=true; this.deadT=0; DCAM.on=false;
     this.mag=this.weapon.mag; this.reserve=this.weapon.reserve;
     this.reloading=0; this.fireCd=0; this.crouch=0;
     this.yaw=yaw; this.pitch=0; this.recoilP=this.recoilY=0;
@@ -25217,7 +25256,7 @@ class Player extends Actor{
     this.specFree=false;
     this.specPos.copy(camera.position);
     this.specYaw=this.yaw; this.specPitch=this.pitch;
-    this.specHold=0.9;
+    this.specHold=(DCAM.on && !this.spectator)?DCAM.T:0.9;   // long enough to see yourself go down
   }
   /** left-click: fly free from here - only from outside the match (observer seat, the match is over) */
   goFreeRoam(){
@@ -25269,11 +25308,12 @@ class Player extends Actor{
         st='味方の視点 — <b>'+t.name+'</b>'+(this.specTargets().length>1?' &nbsp;|&nbsp; <b>'+nextKey+'</b> 次の味方':'');
       } else {
         // right after falling, or nobody of the team left standing: a still camera that fades out
-        camera.position.copy(this.specPos);
-        camera.rotation.order='YXZ'; camera.rotation.set(this.specPitch,this.specYaw+Math.PI,0);
+        const fell=deathCam(GAME.mode==='br'?0:dt);       // your fall (battle royale steps it from its own camera)
+        if(!fell){ camera.position.copy(this.specPos);
+          camera.rotation.order='YXZ'; camera.rotation.set(this.specPitch,this.specYaw+Math.PI,0); }
         camera.fov=damp(camera.fov,SET.fov,8,dt); camera.updateProjectionMatrix();
         camDirFlat.set(Math.sin(this.specYaw),0,Math.cos(this.specYaw));
-        SPOV.dark=this.specHold<=0;
+        SPOV.dark=this.specHold<=0 || (fell && DCAM.t>DCAM.tf+0.35);
         st=this.specHold>0 ? 'やられた — 味方の視点に切り替えます' : '味方は全滅 — ラウンドの終了を待っています';
       }
       if(el.spectext._s!==st){ el.spectext._s=st; el.spectext.innerHTML=st; }
@@ -25484,7 +25524,7 @@ const SPEC={free:false,
     SPEC.free=true;
     $('endcard').classList.remove('on');
     el.hud.classList.add('on');
-    player.alive=false;
+    player.alive=false; DCAM.on=false;
     // start from wherever the camera already is
     player.specFree=true; player.spectate=null; player.specIdx=-1;
     player.specPos=(player.specPos||new V3()).copy(camera.position);
@@ -26911,8 +26951,148 @@ function teamHp(t){
   return n;
 }
 
+/* =====================================================================
+   GOING DOWN — what a kill looks like.
+   A body: it drops to the floor under it (one killed in the air used to hang there), buckles at the knees and falls away from the
+   shot - onto its back, its face or its side - and comes to rest along the floor it lands on (a stair, a slope, a low crate).
+   The way it falls is checked against the walls and the floor first. Near an edge it goes over and falls to the floor below;
+   pushed back into a wall or a crate it hits it and slides down to sit against it; with no room at all it goes down on one knee.
+   Your own death: the view drops to the floor and rolls over before it moves into a mate's eyes.
+   Drawing only: nothing here is read by the game's rules, the CPUs or the network.
+   ===================================================================== */
+const DEAD_Q1=new THREE.Quaternion(), DEAD_Q2=new THREE.Quaternion(), DEAD_AX=new V3(), DEAD_P=new V3();
+const DCAM={on:false,thud:false,t:0,T:0,tf:0,x0:0,y0:0,z0:0,x1:0,y1:0,z1:0,yaw:0,pitch:0,pitch1:0,roll:0,drop:0};
+function deadHash(a,k){ const s=Math.sin((a.id||1)*12.9898+(a.deaths||0)*78.233+k*37.719)*43758.5453; return s-Math.floor(s); }
+function deadMark(t,a,part){
+  t.killYaw=(a && a!==t && a.pos)?Math.atan2(t.pos.x-a.pos.x,t.pos.z-a.pos.z):null;      // the way the shot travelled
+  t.killPart=part; t.killVy=(t.vel && t.grounded===false)?t.vel.y:0; t.dz=null;
+  if(t===player && !player.spectator) deathCamStart();
+}
+/** can a body lie from (x,z) towards dir? null: a wall, a crate or a drop is in the way. Else the angle the floor rises along it */
+const DEAD_G=[0,0,0,0,0,0,0], DEAD_WHY={k:0,d:0,g:0}, DEAD_C=[0,0.75,-0.75,1.5,-1.5,Math.PI,2.3,-2.3];
+function deadMoved(px,pz){ return Math.abs(DEAD_P.x-px)+Math.abs(DEAD_P.z-pz); }
+/** can a body lie from (x,z) towards dir? Else null, and DEAD_WHY says what is in the way (1 a drop, 2 a wall, 3 the floor itself)
+    and how far off. Lying, it rests on the highest thing under its upper half: the angle the floor rises along it is returned */
+function deadFit(x,z,g0,dir){
+  const sx=Math.sin(dir), sz=Math.cos(dir), W=DEAD_WHY; let s=-9; W.k=0; W.d=0;
+  for(let i=0;i<7;i++){ const d=0.3*(i+1), g=groundHeight(x+sx*d,z+sz*d,0.16,g0+0.2);   // the floor every 30 cm with no gap between, to past the head (a step up to 0.75 counts as floor)
+    DEAD_G[i]=g; if(i>=2) s=Math.max(s,(g-g0)/d); }
+  if(s>1.26){ W.k=3; return null; }                                    // steeper than 0.9 rad
+  s=Math.max(s,-0.55);
+  for(let i=0;i<7;i++){ const d=0.3*(i+1), px=x+sx*d, pz=z+sz*d, line=g0+d*s;
+    if(line-DEAD_G[i]>0.35){ W.k=1; W.d=d; W.g=DEAD_G[i]; return null; }   // air under it: an edge, a pit, the gap past a crate
+    if(DEAD_G[i]-line>0.3){ W.k=3; W.d=d; return null; }               // something would stick up through it
+    DEAD_P.set(px,line+0.12,pz); resolveXZ(DEAD_P,0.2,0.4);
+    if(deadMoved(px,pz)>0.02){ W.k=2; W.d=d; return null; } }
+  return Math.atan(s);
+}
+/** an edge close by in the way it falls: over it and down to the floor below - unless a rail or a wall holds it up here */
+function deadOff(D,x,z,g0,dir,de){
+  const sx=Math.sin(dir), sz=Math.cos(dir), dl=de+0.35, lx=x+sx*dl, lz=z+sz*dl;
+  for(let d=0.3;;d+=0.3){ const q=Math.min(d,dl), px=x+sx*q, pz=z+sz*q;
+    DEAD_P.set(px,g0+0.25,pz); resolveXZ(DEAD_P,0.2,1.2); if(deadMoved(px,pz)>0.03) return false;
+    if(q>=dl) break; }
+  const g1=groundHeight(lx,lz,0.25,g0+0.2); if(g1>g0-0.6) return false;
+  DEAD_P.set(lx,g1+0.12,lz); resolveXZ(DEAD_P,0.3,0.6); if(deadMoved(lx,lz)>0.01) return false;
+  D.mode=1; D.ox=sx*dl; D.oz=sz*dl; D.g1=g1; D.oT=0.55; D.op=1.3; D.edge=Math.max(0.05,(de-0.1)/dl); D.dir0=dir; D.dir=dir; D.up=0; D.lie=false;
+  for(let i=0;i<8;i++){ const up=deadFit(lx,lz,g1,dir+DEAD_C[i]); if(up!==null){ D.dir=dir+DEAD_C[i]; D.up=up; D.lie=true; break; } }
+  return true;
+}
+/** how far from (x,z) towards (sx,sz) something stands that a back can lean on; -1: nothing within reach */
+function deadWall(x,z,g0,sx,sz){
+  for(let d=0.12;d<1.5;d+=0.06){ const px=x+sx*d, pz=z+sz*d;
+    DEAD_P.set(px,g0+0.15,pz); resolveXZ(DEAD_P,0.05,1.1); if(deadMoved(px,pz)>0.005) return d+0.05; }
+  return -1;
+}
+/** pushed back into a wall, a crate, a post: it hits it and slides down to sit against it, legs out in front.
+    It sits square to the wall (the wall is measured left and right of it); in a corner or with no room it does not sit */
+function deadSit(D,x,z,g0,dir){
+  let sx=Math.sin(dir), sz=Math.cos(dir);
+  const wl=deadWall(x-sz*0.2,z+sx*0.2,g0,sx,sz), wr=deadWall(x+sz*0.2,z-sx*0.2,g0,sx,sz);
+  if(wl>=0 && wr>=0){ const dw=wr-wl; if(Math.abs(dw)>0.35) return false;
+    dir=Math.atan2(sx*0.4-sz*dw,sz*0.4+sx*dw); sx=Math.sin(dir); sz=Math.cos(dir); }
+  const w=deadWall(x,z,g0,sx,sz); if(w<0) return false;
+  const bx=x+sx*(w-0.5), bz=z+sz*(w-0.5);                                                 // where it ends up sitting
+  if(Math.abs(groundHeight(bx,bz,0.25,g0+0.2)-g0)>0.12) return false;
+  for(let i=-1;i<=1;i++){ const px=bx+sz*0.24*i, pz=bz-sx*0.24*i;                        // its hips, shoulders and head clear of everything
+    DEAD_P.set(px,g0+0.12,pz); resolveXZ(DEAD_P,i?0.2:0.3,1.25); if(deadMoved(px,pz)>(i?0.02:0.05)) return false; }
+  for(let d=0.45;d<1.2;d+=0.3){ const px=bx-sx*d, pz=bz-sz*d;                             // room, and floor, for its legs
+    if(Math.abs(groundHeight(px,pz,0.1,g0+0.2)-g0)>0.15) return false;
+    DEAD_P.set(px,g0+0.12,pz); resolveXZ(DEAD_P,0.2,0.4); if(deadMoved(px,pz)>0.03) return false; }
+  D.mode=2; D.kind=4; D.dir=dir; D.up=0; D.ox=bx-x; D.oz=bz-z; D.oT=0.3; D.op=1; D.yaw1=dir+Math.PI;
+  return true;
+}
+function deadPlan(a){
+  const D=a.dz={t:0,puff:false,ox:0,oz:0,oT:0.2,op:1,mode:0,off:false,lie:true}, m=a.model, yaw=a.aimYaw||0, W=DEAD_WHY;
+  const x=a.pos.x, z=a.pos.z; let g0=groundHeight(x,z,MOVE.radius,a.pos.y+0.05);
+  const gc=groundHeight(x,z,0.1,a.pos.y+0.05);
+  if(g0-gc>0.45) g0=gc;                               // it stood on an edge, its middle already over the drop: down it goes
+  D.g0=D.g1=g0; D.y=Math.max(a.pos.y+viewDy(a),g0); D.vy=clamp(a.killVy||0,-30,4);
+  const head=a.killPart==='head';
+  const base=(a.killYaw!=null?a.killYaw:yaw+(deadHash(a,5)<0.5?0:Math.PI))+(deadHash(a,1)-0.5)*(head?0.5:1.1);
+  D.dir=base; D.up=0; D.kind=3;
+  let up=deadFit(x,z,g0,base), got=up!==null;
+  if(got) D.up=up;
+  else { const k=W.k, d=W.d, g=W.g;
+    if(k===1 && d<=0.9 && g<g0-0.6) got=deadOff(D,x,z,g0,base,d);
+    else if(k===2 && d<=1.2 && Math.cos(base-yaw)<-0.3) got=deadSit(D,x,z,g0,base);
+    for(let i=1;i<8 && !got;i++){ up=deadFit(x,z,g0,base+DEAD_C[i]); if(up!==null){ D.dir=base+DEAD_C[i]; D.up=up; got=true; } } }
+  if(D.kind!==4 && got && D.lie){ let rel=D.dir-yaw; while(rel>Math.PI) rel-=TAU; while(rel<-Math.PI) rel+=TAU;
+    const c=Math.cos(rel); D.kind=c<-0.45?0:c>0.45?1:2; }               // 0 onto its back, 1 onto its face, 2 onto its side, 3 down on one knee, 4 sitting against a wall
+  D.th=Math.PI/2-D.up; D.lean=1;
+  D.T=(head?0.5:0.62)+deadHash(a,2)*0.12;
+  if(D.mode===1) D.T=Math.min(1.7,Math.max(D.T,D.oT*Math.pow(D.edge,1/D.op)+Math.sqrt(2*(g0-D.g1)/MOVE.gravity)-0.05));   // it comes round as it lands
+  if(D.kind===3){                                     // down on one knee, bowed over it - less bowed with a wall in front of its head
+    const bx=x+D.ox, bz=z+D.oz, px=bx+Math.sin(yaw)*0.8, pz=bz+Math.cos(yaw)*0.8;
+    D.dir=yaw; D.th=0.1; DEAD_P.set(px,D.g1+0.3,pz); resolveXZ(DEAD_P,0.25,0.9);
+    if(deadMoved(px,pz)>0.01){ D.lean=0.3; D.th=0; } }
+  if(D.kind===4) D.th=0;
+  D.tw=(deadHash(a,3)-0.5)*0.5; D.hz=(deadHash(a,4)-0.5)*0.9; D.sp=0.1+deadHash(a,6)*0.2; D.lr=deadHash(a,7)<0.5?1:-1;
+  D.ax0=m.arms?m.arms.rotation.x:0;
+  if(!a.dz0 && m.armL && m.armR) a.dz0=[m.armL.rotation.y,m.armR.rotation.y];
+  return D;
+}
+/** back on its feet: every part the fall moved is put back */
+function deadClear(a){
+  const m=a.model; a.dz=null; a.killYaw=null; a.killPart=null; a.killVy=0; if(!m) return;
+  m.root.rotation.set(0,a.aimYaw||0,0);
+  m.legs.position.y=0; m.legs.rotation.y=0; m.torso.position.y=0; m.torso.position.z=0; m.torso.rotation.x=0; m.torso.rotation.z=0;
+  m.legL.rotation.x=0; m.legR.rotation.x=0; m.legL.rotation.z=0; m.legR.rotation.z=0;
+  if(m.kneeL){ m.kneeL.rotation.x=0; m.kneeR.rotation.x=0; }
+  m.head.rotation.x=0; m.head.rotation.z=0; m.arms.rotation.x=0; m.gun.rotation.z=0;
+  if(a.dz0 && m.armL && m.armR){ m.armL.rotation.y=a.dz0[0]; m.armR.rotation.y=a.dz0[1]; }
+}
+/** you went down: where the view comes to rest, and how it gets there */
+function deathCamStart(){
+  const D=DCAM, p=player;
+  D.on=true; D.thud=false; D.t=0; D.x0=D.x1=camera.position.x; D.y0=camera.position.y; D.z0=D.z1=camera.position.z; D.yaw=p.yaw; D.pitch=p.pitch;
+  const g=groundHeight(p.pos.x,p.pos.z,MOVE.radius,p.pos.y+0.05);
+  D.y1=Math.min(D.y0,g+0.3); D.drop=Math.max(0,D.y0-D.y1);
+  D.tf=clamp(Math.sqrt(2*D.drop/13),0.42,1.3); D.T=D.tf+1.0;
+  let rel=p.killYaw!=null?p.killYaw-p.yaw:(deadHash(p,3)-0.5)*5; while(rel>Math.PI) rel-=TAU; while(rel<-Math.PI) rel+=TAU;
+  const s=Math.sin(rel), c=Math.cos(rel);
+  D.roll=(Math.abs(s)>0.25?Math.sign(s):(deadHash(p,4)<0.5?-1:1))*lerp(0.6,1.2,Math.abs(s));   // over to the side the shot pushed
+  D.pitch1=clamp(D.pitch+0.2+(c<0?-c*0.45:-c*0.15),-0.6,0.95);                               // lying, the eyes end a little up; hit from the front: further back
+  // a short way along the push, only where the floor is the same and nothing stands there (a kerb or a step included)
+  if(p.killYaw!=null){ const tx=D.x0+Math.sin(p.killYaw)*0.3, tz=D.z0+Math.cos(p.killYaw)*0.3;
+    DEAD_P.set(tx,g+0.05-STEP_UP,tz); resolveXZ(DEAD_P,0.32,STEP_UP+0.5);
+    if(Math.abs(DEAD_P.x-tx)+Math.abs(DEAD_P.z-tz)<0.01 && Math.abs(groundHeight(tx,tz,0.3,p.pos.y+0.05)-g)<0.06){ D.x1=tx; D.z1=tz; } }
+}
+/** draws your fall for this frame; false when there is none to draw (you are up, or never fell) */
+function deathCam(dt){
+  const D=DCAM; if(!D.on) return false;
+  if(player.alive || player.spectator){ D.on=false; return false; }   // up again, or only watching: no fall left to show
+  D.t+=dt;
+  if(!D.thud && D.t>=D.tf){ D.thud=true; if(D.drop>0.3) Audio3D.land(); }
+  const u=clamp(D.t/D.tf,0,1), s=u*u*(3-2*u), a=Math.max(0,D.t-D.tf), hit=D.drop>0.3?Math.exp(-7*a):0;
+  camera.position.set(lerp(D.x0,D.x1,s), lerp(D.y0,D.y1,u*u)+(a>0?0.04*hit*Math.abs(Math.sin(15*a)):0), lerp(D.z0,D.z1,s));
+  camera.rotation.order='YXZ';
+  camera.rotation.set(lerp(D.pitch,D.pitch1,s), D.yaw+Math.PI, D.roll*Math.pow(u,1.6)+(a>0?0.03*hit*Math.sin(22*a):0));
+  return true;
+}
 function killActor(target,attacker,part){
   if(!target.alive) return;
+  deadMark(target,attacker,part);
   if(target.isDemo){                                  // the menu's demo battle: fall, then come back
     target.alive=false; target.hp=0; target.deadT=0; target.fallRot=0; target.respawnT=rand(3,5);
     if(attacker) attacker.kills++; target.chestPos(_tmp); FX.spark(_tmp,new V3(0,0.4,0),0x8c1010,14,1.0,0.08,12);
@@ -28428,6 +28608,7 @@ function lineupStart(){
   if(!P) return false;
   const tags=$('vsTags'); tags.innerHTML='';
   for(const t of ['A','B']) rows[t].forEach((a,i)=>{ const p=P.pts[t][i]; if(!p) return;
+    if(a.dz) deadClear(a);                            // a body still lying from the last match stands up straight
     let m=a.model, sv=null;
     if(!m){ const cc=TEAM_COL[a.team]||TEAM_COL.A; m=makeSoldier(cc.cloth,cc.acc); scene.add(m.root); L.own.push(m); }
     else sv={v:m.root.visible,p:m.root.position.clone(),ry:m.root.rotation.y};
@@ -33352,7 +33533,7 @@ class BRBot extends Bot{
   }
   spawn(pos,yaw){
     this.pos.copy(pos); this.vel.set(0,0,0);
-    this.hp=100; this.shield=0; this.alive=true; this.deadT=0; this.fallRot=0;
+    this.hp=100; this.shield=0; this.alive=true; this.deadT=0; this.fallRot=0; if(this.dz) deadClear(this);
     this.reloading=0; this.fireCd=0; this.crouch=0; this.swapT=0; this.brUse=null; this.brReg=null; this.brExp=0; this.brChainT=0;
     this.aimYaw=yaw; this.yaw=yaw; this.aimPitch=0; this.target=null; this.visible=false; this.hasInfo=false; this.seenT=99;
     this.path.length=0; this.repathT=0; this.state='glide'; this.ai_look=null; this.ai_dY=0; this.ai_dP=0; this.ai_driftT=0; this.ai_burstN=0;
@@ -34132,6 +34313,7 @@ function brPlayerGlide(dt,inp){
 }
 function brSpecCam(dt){
   SPOV.live=false;
+  if(DCAM.on && DCAM.t<DCAM.T && deathCam(dt)){ camera.fov=damp(camera.fov,SET.fov,8,dt); camera.updateProjectionMatrix(); return; }   // first, your own fall
   if(player.spectate && player.spectate.alive && player.spectate!==ROY.spec) ROY.spec=player.spectate;   // right-click: the next one
   let t=ROY.spec;
   if(!t || !t.alive){ t=(ROY.teams[0]?ROY.teams[0].members:[]).find(m=>m!==player&&m.alive)||null; if(!t){ let bk=-1; for(const a of actors) if(a!==player && a.alive && a.kills>bk){ bk=a.kills; t=a; } } ROY.spec=t; }
