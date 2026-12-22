@@ -4106,7 +4106,7 @@ function rubblePile(x,z,r,h){
         MAT.rubble,true,rand(0,TAU));
   }
 }
-function crate(x,z,s,rot){ box(x,0,z,s,s,s,MAT.wood,true,rot||0); }
+function crate(x,z,s,rot){ o9_crate(x,0,z,s,s,s,rot||0,MAT.wood); }
 function crateStack(x,z,rot){
   crate(x,z,1.5,rot); crate(x+lx_(0.35,1.4,rot),z+lz_(0.35,1.4,rot),1.2,rot+0.4);
   box(x+lx_(-0.1,0,rot),1.44,z+lz_(-0.1,0,rot),1.1,1.1,1.1,MAT.wood,true,rot+0.25);  // sinks slightly into the crate below it
@@ -4698,6 +4698,239 @@ function ocean_envfx(){ if(typeof ENVFX==='undefined') return; const E=ENVFX;
   { const mq=E.marquee('与圧 1.0 atm　・　水深 412 m　・　O2 20.9%　・　外部ハッチ 閉鎖中　・　潜水艇 係留中　・　',{h:48,view:Math.round(48*3.0/0.26),color:'#5fe0ff'});
     for(const qx of [-1,1]){ const m=new THREE.Mesh(new THREE.PlaneGeometry(3.0,0.26),mq.mat); m.position.set(qx*41.57,4.84,0); m.rotation.y=qx>0?-Math.PI/2:Math.PI/2; E.add(m,{keep:true}); } }
 }
+/* =====================================================================
+   o9: props built from parts, to stand where a plain block used to stand. Each takes the block's own box
+   (x, y = its base, z, w, h, d, rot) and keeps exactly that box as its collider (nc = true: draw only),
+   so nothing about movement or the walking graph changes. No random numbers: every part is placed by rule.
+   ===================================================================== */
+Object.assign(MAT,{
+  o9_woodL: new THREE.MeshStandardMaterial({color:0xa88458, roughness:.9}),
+  o9_woodD: new THREE.MeshStandardMaterial({color:0x4b3622, roughness:.92}),
+  o9_steel: new THREE.MeshStandardMaterial({color:0x7a8389, roughness:.5, metalness:.55}),
+  o9_steelD:new THREE.MeshStandardMaterial({color:0x2c3135, roughness:.6, metalness:.5}),
+  o9_white: new THREE.MeshStandardMaterial({color:0xe4e7ea, roughness:.6}),
+  o9_card:  new THREE.MeshStandardMaterial({color:0xb48d5e, roughness:.96}),
+  o9_tape:  new THREE.MeshStandardMaterial({color:0xe2d2a4, roughness:.7}),
+  o9_rubber:new THREE.MeshStandardMaterial({color:0x17181a, roughness:.96}),
+  o9_paper: new THREE.MeshStandardMaterial({color:0xf1efe6, roughness:.9}),
+  o9_screen:new THREE.MeshStandardMaterial({color:0x0b1a22, emissive:0x2fb4d6, emissiveIntensity:.6, roughness:.4}),
+  o9_led:   new THREE.MeshStandardMaterial({color:0x1c3a22, emissive:0x46e070, emissiveIntensity:.9}),
+  o9_amber: new THREE.MeshStandardMaterial({color:0x3a2a10, emissive:0xffa030, emissiveIntensity:.9}),
+  o9_brass: new THREE.MeshStandardMaterial({color:0xb08a3c, roughness:.45, metalness:.7}),
+  o9_red:   new THREE.MeshStandardMaterial({color:0xb23a30, roughness:.75}),
+  o9_blue:  new THREE.MeshStandardMaterial({color:0x3f6f9e, roughness:.8}),
+  o9_green: new THREE.MeshStandardMaterial({color:0x4f7a52, roughness:.85}),
+  o9_cream: new THREE.MeshStandardMaterial({color:0xe6dcc0, roughness:.9}),
+  o9_yellow:new THREE.MeshStandardMaterial({color:0xe2b93a, roughness:.7}),
+  o9_stone: new THREE.MeshStandardMaterial({color:0x8a8c88, roughness:.95}),
+  o9_sackD: new THREE.MeshStandardMaterial({color:0x6f6644, roughness:1}),
+});
+/** a local frame at (x, y, z) turned by rot. b: a part with its base at y0; t: a (tilted) part with its centre at yc; c: a collider */
+function o9_F(x,y,z,rot){ rot=rot||0; const c=Math.cos(rot), s=Math.sin(rot);
+  return { rot,
+    b(m,lx,y0,lz,w,h,d,ry){ pushBox(m,x+lx*c+lz*s,y+y0+h/2,z-lx*s+lz*c,w,h,d,rot+(ry||0),0,0); },
+    t(m,lx,yc,lz,w,h,d,ry,rx,rz){ pushBox(m,x+lx*c+lz*s,y+yc,z-lx*s+lz*c,w,h,d,rot+(ry||0),rx||0,rz||0); },
+    c(lx,y0,lz,w,h,d,mat){ const k=addCollider(x+lx*c+lz*s,y+y0,z-lx*s+lz*c,w,h,d,rot); if(mat) k.fk=footKindOf(mat); return k; } }; }
+/** the long side along local x: props that have a "length" turn themselves when the block is deeper than wide */
+function o9_long(x,y,z,w,h,d,rot){ return d>w ? [o9_F(x,y,z,(rot||0)+Math.PI/2),d,w] : [o9_F(x,y,z,rot||0),w,d]; }
+/** a table: top with a lip, apron, four legs, stretchers */
+function o9_table(x,y,z,w,h,d,rot,top,leg,nc){ const [G,W,D]=o9_long(x,y,z,w,h,d,rot), M=MAT; top=top||M.wood; leg=leg||M.o9_woodD;
+  const t=Math.min(0.055,h*0.1), lg=Math.min(0.08,D*0.13), ix=W/2-lg/2-0.04, iz=D/2-lg/2-0.04, ap=Math.min(0.1,h*0.16);
+  G.b(top,0,h-t,0,W,t,D); G.b(leg,0,h-t-0.012,0,W-0.05,0.012,D-0.05);
+  for(const sx of [-1,1]) for(const sz of [-1,1]) G.b(leg,sx*ix,0,sz*iz,lg,h-t-0.012,lg);
+  for(const sz of [-1,1]) G.b(leg,0,h-t-0.012-ap,sz*iz,ix*2-lg,ap,0.03);
+  for(const sx of [-1,1]) G.b(leg,sx*ix,h-t-0.012-ap,0,0.03,ap,iz*2-lg);
+  if(h>0.55){ for(const sx of [-1,1]) G.b(leg,sx*ix,h*0.2,0,0.035,0.045,iz*2-lg); G.b(leg,0,h*0.2+0.005,0,ix*2-0.035,0.035,0.035); }
+  if(!nc) o9_F(x,y,z,rot).c(0,0,0,w,h,d,top); }
+/** a low table (a chabudai, a coffee table): thick top, short square legs set in, a shelf board */
+function o9_lowtable(x,y,z,w,h,d,rot,top,leg,nc){ const [G,W,D]=o9_long(x,y,z,w,h,d,rot), M=MAT; top=top||M.wood; leg=leg||M.o9_woodD;
+  const t=Math.min(0.07,h*0.22), lg=0.09, ix=W/2-lg/2-0.07, iz=D/2-lg/2-0.07;
+  G.b(top,0,h-t,0,W,t,D); G.b(leg,0,h-t-0.02,0,W-0.1,0.02,D-0.1);
+  for(const sx of [-1,1]) for(const sz of [-1,1]) G.b(leg,sx*ix,0,sz*iz,lg,h-t-0.02,lg);
+  if(h>0.3) G.b(leg,0,h*0.3,0,ix*2-lg,0.025,iz*2-lg);
+  if(!nc) o9_F(x,y,z,rot).c(0,0,0,w,h,d,top); }
+/** a stool: eight-sided seat, four legs, a foot ring */
+function o9_stool(x,y,z,w,h,d,rot,seat,leg,nc){ const G=o9_F(x,y,z,rot), M=MAT; seat=seat||M.o9_steel; leg=leg||M.o9_steelD;
+  const s=Math.min(w,d), t=Math.min(0.06,h*0.14), lg=0.035, i=s/2-0.07;
+  G.b(seat,0,h-t,0,s*0.7,t,s*0.7); G.b(seat,0,h-t,0,s*0.7,t,s*0.7,Math.PI/4); G.b(leg,0,h-t-0.02,0,s*0.5,0.02,s*0.5);
+  for(const sx of [-1,1]) for(const sz of [-1,1]) G.b(leg,sx*i,0,sz*i,lg,h-t-0.02,lg);
+  if(h>0.3){ for(const sz of [-1,1]) G.b(leg,0,h*0.3,sz*i,i*2,0.025,0.025); for(const sx of [-1,1]) G.b(leg,sx*i,h*0.3,0,0.025,0.025,i*2); }
+  if(!nc) G.c(0,0,0,w,h,d,seat); }
+/** a bench: slats on leg frames with a stretcher; back>0 adds a backrest that tall (on local -z) */
+function o9_bench(x,y,z,w,h,d,rot,slat,frame,back,nc){ const [G,W,D]=o9_long(x,y,z,w,h,d,rot), M=MAT; slat=slat||M.wood; frame=frame||M.o9_steelD;
+  const t=0.045, n=Math.max(2,Math.round(D/0.17)), sw=(D-0.02*(n-1))/n, nf=W>2.4?3:2, fx=W/2-Math.min(0.28,W*0.12);
+  for(let i=0;i<n;i++) G.b(slat,0,h-t,-D/2+sw/2+i*(sw+0.02),W,t,sw);
+  for(let k=0;k<nf;k++){ const px=nf===1?0:-fx+k*2*fx/(nf-1);
+    for(const sz of [-1,1]) G.b(frame,px,0,sz*(D/2-0.06),0.06,h-t,0.06); G.b(frame,px,h-t-0.05,0,0.06,0.05,D-0.12); G.b(frame,px,0,0,0.07,0.03,D-0.02);
+    if(back) { G.b(frame,px,h-t,-D/2+0.03,0.05,back+t,0.05); } }
+  G.b(frame,0,h*0.3,0,fx*2,0.035,0.035);
+  if(back){ for(let i=0;i<2;i++) G.b(slat,0,h+back-0.14-i*0.19,-D/2+0.065,W,0.13,0.03); }
+  if(!nc) o9_F(x,y,z,rot).c(0,0,0,w,h,d,slat); }
+/** a wooden crate: boarded body inside a frame of battens, a brace on the two long faces, lid battens */
+function o9_crate(x,y,z,w,h,d,rot,body,frame,nc){ const [G,W,D]=o9_long(x,y,z,w,h,d,rot), M=MAT; body=body||M.wood; frame=frame||M.o9_woodD;
+  const b=Math.min(0.09,Math.min(W,D,h)*0.14), p=0.022;
+  G.b(body,0,p,0,W-2*p,h-2*p,D-2*p);
+  for(const sx of [-1,1]) for(const sz of [-1,1]) G.b(frame,sx*(W/2-b/2),0,sz*(D/2-b/2),b,h,b);
+  for(const yy of [0,h-b]){ for(const sz of [-1,1]) G.b(frame,0,yy,sz*(D/2-p/2),W-2*b,b,p); for(const sx of [-1,1]) G.b(frame,sx*(W/2-p/2),yy,0,p,b,D-2*b); }
+  { const L=W-2*b, Hh=h-2*b, a=Math.atan2(Hh,L), len=Math.hypot(L,Hh)-b*0.6; for(const sz of [-1,1]) G.t(frame,0,h/2,sz*(D/2-p/2),len,b*0.8,p,0,0,sz*a); }
+  { const L=D-2*b, Hh=h-2*b, n=Math.max(1,Math.round(L/0.34)); for(const sx of [-1,1]) for(let i=1;i<=n;i++) if(n>1&&i<n) G.b(frame,sx*(W/2-p/2),b,-L/2+i*L/n,p,Hh,0.018); }
+  for(const sz of [-1,1]) G.b(frame,0,h-0.004,sz*(D/2-b/2),W,0.014,b); for(const sx of [-1,1]) G.b(frame,sx*(W/2-b/2),h-0.004,0,b,0.014,D-2*b);
+  { const n=Math.max(1,Math.round(W/0.3)); for(let i=1;i<n;i++) G.b(frame,-W/2+i*W/n,h-0.004,0,0.014,0.008,D-2*b); }
+  if(!nc) o9_F(x,y,z,rot).c(0,0,0,w,h,d,body); }
+/** a cardboard carton: flaps taped shut, tape down two sides, a label, a hand hole */
+function o9_carton(x,y,z,w,h,d,rot,body,nc){ const [G,W,D]=o9_long(x,y,z,w,h,d,rot), M=MAT; body=body||M.o9_card;
+  G.b(body,0,0,0,W-0.01,h-0.006,D-0.01); G.b(body,0,h-0.01,-D/4,W,0.01,D/2-0.004); G.b(body,0,h-0.01,D/4,W,0.01,D/2-0.004);
+  G.b(M.o9_tape,0,h-0.004,0,W+0.004,0.008,0.07); for(const sx of [-1,1]) G.b(M.o9_tape,sx*(W/2-0.002),h-0.16,0,0.008,0.16,0.07);
+  G.b(M.o9_paper,-W*0.2,h*0.5,D/2-0.002,Math.min(0.3,W*0.34),Math.min(0.2,h*0.3),0.006); G.b(M.o9_rubber,-W*0.2,h*0.5+0.02,D/2,Math.min(0.22,W*0.24),0.02,0.006);
+  for(const sx of [-1,1]) G.b(M.o9_rubber,sx*(W/2-0.001),h*0.68,0,0.006,0.035,0.12);
+  G.b(M.o9_woodD,0,0.0,0,W-0.03,0.012,D-0.03);
+  if(!nc) o9_F(x,y,z,rot).c(0,0,0,w,h,d,body); }
+/** a steel cabinet / plant box: plinth, body, two doors with a seam and handles on the face(s), louvres, a cap, a plate.
+    face: 1 = doors on local +z, -1 = on -z, 2 = both, 3 = on +x, -3 = on -x, 4 = both x faces */
+function o9_cabinet(x,y,z,w,h,d,rot,body,face,nc){ const G0=o9_F(x,y,z,rot), M=MAT; body=body||M.o9_steel; face=face||1;
+  const onX=Math.abs(face)>=3, G=onX?o9_F(x,y,z,(rot||0)+Math.PI/2):G0, W=onX?d:w, D=onX?w:d, pl=Math.min(0.08,h*0.08), cap=0.03;
+  G.b(M.o9_steelD,0,0,0,W-0.06,pl,D-0.06); G.b(body,0,pl,0,W,h-pl-cap,D); G.b(M.o9_steelD,0,h-cap,0,W+0.03,cap,D+0.03);
+  const sides=(face===2||face===4)?[1,-1]:[(face===-1||face===-3)?-1:1];
+  for(const s of sides){ const zf=s*(D/2+0.004), hh=h-pl-cap-0.1, nd=W>0.75?2:1, dw=(W-0.08-(nd-1)*0.015)/nd;
+    for(let k=0;k<nd;k++){ const px=-W/2+0.04+dw/2+k*(dw+0.015);
+      G.b(body,px,pl+0.05,zf,dw,hh,0.012); G.b(M.o9_steelD,px,pl+0.05,zf-s*0.003,dw+0.012,hh+0.012,0.006);
+      G.b(M.o9_steelD,px+(nd===2?(k?-1:1):1)*(dw/2-0.05),pl+0.05+hh*0.5,zf+s*0.012,0.022,Math.min(0.2,hh*0.2),0.02);
+      if(hh>0.7) for(let j=0;j<4;j++) G.b(M.o9_steelD,px,pl+0.05+hh*0.78+j*0.035,zf+s*0.008,dw*0.6,0.012,0.008); }
+    G.b(M.o9_yellow,-W/2+0.04+Math.min(0.11,dw*0.3),pl+0.05+hh*0.22,zf+s*0.008,Math.min(0.16,dw*0.4),Math.min(0.11,hh*0.14),0.006); }
+  if(!nc) G0.c(0,0,0,w,h,d,body); }
+/** a counter: recessed kick, panelled front and ends, a worktop that overhangs; face as o9_cabinet (which side the public stands on) */
+function o9_counter(x,y,z,w,h,d,rot,body,top,nc){ const [G,W,D]=o9_long(x,y,z,w,h,d,rot), M=MAT; body=body||M.o9_white; top=top||M.o9_woodD;
+  const k=Math.min(0.1,h*0.1), t=Math.min(0.045,h*0.06);
+  G.b(M.o9_steelD,0,0,0,W-0.08,k,D-0.08); G.b(body,0,k,0,W-0.03,h-k-t,D-0.03); G.b(top,0,h-t,0,W,t,D);
+  const n=Math.max(1,Math.round(W/0.7)), pw=(W-0.03-0.03*(n+1))/n;
+  for(const s of [-1,1]) for(let i=0;i<n;i++){ const px=-W/2+0.015+0.03+pw/2+i*(pw+0.03); G.b(body,px,k+0.05,s*(D/2-0.012),pw,h-k-t-0.1,0.012); G.b(M.o9_steelD,px,k+0.045,s*(D/2-0.016),pw+0.01,h-k-t-0.09,0.006); }
+  for(const s of [-1,1]) G.b(body,s*(W/2-0.012),k+0.05,0,0.012,h-k-t-0.1,D-0.12);
+  if(!nc) o9_F(x,y,z,rot).c(0,0,0,w,h,d,body); }
+/** a sofa: base on feet, seat cushions, a back with cushions (on local -z), arms. back = how high the back stands above the seat box (0: the block is the whole sofa) */
+function o9_sofa(x,y,z,w,h,d,rot,fab,back,nc){ const [G,W,D]=o9_long(x,y,z,w,h,d,rot), M=MAT; fab=fab||M.o9_blue; back=back||0;
+  const ft=0.07, seat=back?h:h*0.52, bt=Math.min(0.2,D*0.26), top=back?h+back:h, arm=Math.min(0.16,W*0.1), sd=D-bt, n=Math.max(1,Math.round((W-2*arm)/0.75)), cw=(W-2*arm-0.02*(n-1))/n;
+  for(const sx of [-1,1]) for(const sz of [-1,1]) G.b(M.o9_woodD,sx*(W/2-0.08),0,sz*(D/2-0.08),0.07,ft,0.07);
+  G.b(fab,0,ft,0,W,seat-ft-0.11,D); G.b(fab,0,ft,-D/2+bt/2,W,top-ft-0.03,bt);
+  for(let i=0;i<n;i++){ const px=-W/2+arm+cw/2+i*(cw+0.02); G.b(fab,px,seat-0.11,bt/2,cw,0.11,sd-0.03); G.t(fab,px,seat+(top-seat)*0.5,-D/2+bt+0.045,cw,top-seat-0.06,0.09,0,-0.12,0); }
+  for(const sx of [-1,1]){ G.b(fab,sx*(W/2-arm/2),ft,bt/2,arm,Math.min(top-ft-0.08,seat-ft+0.16),sd); }
+  G.b(M.o9_woodD,0,ft-0.012,0,W-0.03,0.012,D-0.03);
+  if(!nc) o9_F(x,y,z,rot).c(0,0,0,w,h,d,fab); }
+/** a pay / ticket machine: base, body, a hooded screen, keypad, slot, coin tray, a lit strip */
+function o9_kiosk(x,y,z,w,h,d,rot,body,nc){ const G=o9_F(x,y,z,rot), M=MAT; body=body||M.o9_yellow; const zf=d/2;
+  G.b(M.o9_steelD,0,0,0,w-0.06,0.1,d-0.06); G.b(body,0,0.1,0,w,h-0.16,d); G.b(M.o9_steelD,0,h-0.06,0.02,w+0.04,0.06,d+0.06);
+  G.b(M.o9_steelD,0,h*0.62,zf+0.004,w*0.72,h*0.2,0.012); G.b(M.o9_screen,0,h*0.635,zf+0.012,w*0.62,h*0.17,0.006);
+  for(let r=0;r<3;r++) for(let c=0;c<3;c++) G.b(M.o9_steel,-w*0.16+c*w*0.09,h*0.44+r*0.045,zf+0.006,0.035,0.03,0.012);
+  G.b(M.o9_rubber,w*0.2,h*0.5,zf+0.006,w*0.2,0.02,0.012); G.b(M.o9_led,w*0.2,h*0.54,zf+0.006,0.03,0.02,0.01);
+  G.b(M.o9_steelD,0,h*0.26,zf+0.02,w*0.5,0.08,0.05); G.b(M.o9_rubber,0,h*0.275,zf+0.03,w*0.42,0.05,0.035);
+  G.b(M.o9_paper,0,h*0.8,zf+0.004,w*0.6,h*0.07,0.006);
+  if(!nc) G.c(0,0,0,w,h,d,body); }
+/** a hard equipment case: two shells with ribs, a seam, latches, a handle, feet */
+function o9_case(x,y,z,w,h,d,rot,body,nc){ const [G,W,D]=o9_long(x,y,z,w,h,d,rot), M=MAT; body=body||M.o9_steel;
+  const sm=h*0.62;
+  G.b(M.o9_rubber,0,0,0,W-0.12,0.03,D-0.12); G.b(body,0,0.03,0,W-0.03,sm-0.04,D-0.03); G.b(body,0,sm+0.01,0,W-0.03,h-sm-0.01,D-0.03);
+  G.b(M.o9_steelD,0,sm-0.012,0,W,0.024,D);
+  const n=Math.max(2,Math.round(W/0.32)); for(let i=0;i<n;i++){ const px=-W/2+(i+0.5)*W/n; G.b(body,px,0.03,0,0.06,h-0.03,D); G.b(body,px,h-0.004,0,0.06,0.016,D-0.06); }
+  for(const sx of [-1,1]) G.b(body,sx*(W/2-0.02),0.03,0,0.04,h-0.03,D);
+  for(const s of [-1,1]) for(const px of (W>0.9?[-W*0.28,W*0.28]:[0])){ G.b(M.o9_steelD,px,sm-0.07,s*(D/2+0.006),0.07,0.12,0.014); G.b(M.o9_brass,px,sm-0.02,s*(D/2+0.012),0.05,0.03,0.012); }
+  for(const sx of [-1,1]){ G.b(M.o9_steelD,sx*(W/2+0.006),sm*0.55,0,0.014,0.05,Math.min(0.26,D*0.4)); G.b(M.o9_rubber,sx*(W/2+0.022),sm*0.55+0.008,0,0.02,0.03,Math.min(0.2,D*0.3)); }
+  G.b(M.o9_paper,W*0.22,sm+ (h-sm)*0.3,D/2-0.012,Math.min(0.2,W*0.2),Math.min(0.12,(h-sm)*0.5),0.006);
+  if(!nc) o9_F(x,y,z,rot).c(0,0,0,w,h,d,body); }
+/** open shelving with goods: uprights, boards, a back, rows of boxes / tins (placed by rule, not by chance) */
+function o9_shelf(x,y,z,w,h,d,rot,frame,nc){ const [G,W,D]=o9_long(x,y,z,w,h,d,rot), M=MAT; frame=frame||M.o9_steelD;
+  const n=Math.max(2,Math.round(h/0.42)), cols=[M.o9_red,M.o9_card,M.o9_blue,M.o9_cream,M.o9_green,M.o9_yellow,M.o9_white];
+  for(const sx of [-1,1]) for(const sz of [-1,1]) G.b(frame,sx*(W/2-0.02),0,sz*(D/2-0.02),0.04,h,0.04);
+  G.b(frame,0,0.06,0,W-0.06,h-0.08,0.012);
+  for(let k=0;k<=n;k++){ const yy=0.06+k*(h-0.09)/n; G.b(M.o9_steel,0,yy,0,W-0.02,0.025,D-0.02);
+    if(k<n){ const gh=(h-0.09)/n-0.06, m=Math.max(2,Math.round(W/0.34)); for(let i=0;i<m;i++){ const q=(i*7+k*3)%5; if(q===4) continue; const bw=W/m*(0.6+q*0.08), bh=gh*(0.55+((i+k)%3)*0.18);
+        for(const s of [-1,1]) G.b(cols[(i*3+k*2+(s>0?0:1))%cols.length],-W/2+(i+0.5)*W/m,yy+0.025,s*D/4,bw,bh,D/2-0.07); } } }
+  if(!nc) o9_F(x,y,z,rot).c(0,0,0,w,h,d,frame); }
+/** a locker bank: plinth, doors with vents, handles and number plates, a sloped cap */
+function o9_lockers(x,y,z,w,h,d,rot,body,face,nc){ const G0=o9_F(x,y,z,rot), M=MAT; body=body||M.o9_steel; face=face||1;
+  const onX=Math.abs(face)>=3, G=onX?o9_F(x,y,z,(rot||0)+Math.PI/2):G0, W=onX?d:w, D=onX?w:d, s=(face<0)?-1:1, n=Math.max(1,Math.round(W/0.4)), dw=W/n;
+  G.b(M.o9_steelD,0,0,0,W-0.04,0.08,D-0.04); G.b(body,0,0.08,0,W,h-0.1,D); G.b(M.o9_steelD,0,h-0.02,0,W+0.02,0.02,D+0.02);
+  for(let i=0;i<n;i++){ const px=-W/2+(i+0.5)*dw, zf=s*(D/2+0.004); G.b(body,px,0.12,zf,dw-0.03,h-0.2,0.012); G.b(M.o9_steelD,px,0.115,zf-s*0.004,dw-0.012,h-0.19,0.006);
+    for(let j=0;j<3;j++) G.b(M.o9_steelD,px,h-0.24-j*0.035,zf+s*0.008,dw*0.5,0.012,0.008); G.b(M.o9_steelD,px+dw*0.3,h*0.5,zf+s*0.012,0.02,0.1,0.02); G.b(M.o9_paper,px,h-0.36,zf+s*0.008,0.07,0.035,0.006); }
+  if(!nc) G0.c(0,0,0,w,h,d,body); }
+/** a planter: boarded box with a rim, soil, a clipped shrub */
+function o9_planter(x,y,z,w,h,d,rot,body,nc){ const [G,W,D]=o9_long(x,y,z,w,h,d,rot), M=MAT; body=body||M.o9_woodD; const ph=Math.min(h,0.55);
+  G.b(body,0,0.03,0,W-0.04,ph-0.07,D-0.04); G.b(body,0,ph-0.04,0,W,0.04,D); for(const sx of [-1,1]) for(const sz of [-1,1]) G.b(M.o9_steelD,sx*(W/2-0.06),0,sz*(D/2-0.06),0.08,0.03,0.08);
+  G.b(M.dirt||M.o9_woodD,0,ph-0.035,0,W-0.1,0.04,D-0.1);
+  const n=Math.max(1,Math.round(W/0.5)); for(let i=0;i<n;i++){ const px=-W/2+(i+0.5)*W/n, bh=Math.max(0.1,h-ph)*(0.78+0.06*((i*2)%3)); G.b(M.o9_green,px,ph,0,W/n*0.86,bh*0.8,D*0.78); G.b(M.o9_green,px,ph+bh*0.5,0,W/n*0.6,bh*0.6,D*0.56,Math.PI/4); }
+  if(!nc) o9_F(x,y,z,rot).c(0,0,0,w,h,d,body); }
+/** a stair rail from the foot (ax,ay,az) to the head (bx,by,bz) of a flight (y = the tread the rail stands on at each end):
+    newel posts, pickets, a sloping handrail and a sloping foot rail. o: {h rail height, mat, gap between newels, pick picket spacing (0 = none),
+    mid: a knee rail instead of pickets, seg collider length, drop: how far the posts run below the tread, nc: no colliders, cap: taller newel by}.
+    Colliders: upright strips, each in two parts with a slit under its top. buildNav takes a row of stepped tops for a staircase
+    unless something starts just above each top, and the part above the slit is that something, so nobody is routed along the rail. */
+function o9_rail(ax,ay,az,bx,by,bz,o){ o=o||{}; const M=MAT, H=o.h||0.95, mat=o.mat||M.o9_steel, dx=bx-ax, dz=bz-az, L=Math.hypot(dx,dz), rise=by-ay, a=Math.atan2(rise,L), sl=Math.hypot(L,rise), rot=Math.atan2(dx,dz);
+  const G=o9_F((ax+bx)/2,(ay+by)/2,(az+bz)/2,rot), pw=o.post||0.06, drop=o.drop||0, yAt=s=>rise*(s/L);     // local z runs up the flight, 0 at mid-length
+  const n=Math.max(1,Math.round(L/(o.gap||1.2)));
+  for(let i=0;i<=n;i++){ const s=-L/2+i*L/n, end=(i===0||i===n); G.b(mat,0,yAt(s)-drop,s,pw,H+drop+(end?(o.cap===undefined?0.07:o.cap):0),pw); if(end) G.b(mat,0,yAt(s)+H+(o.cap===undefined?0.07:o.cap),s,pw+0.03,0.025,pw+0.03); }
+  G.t(mat,0,H,0,0.07,0.055,sl+0.04,0,-a,0);
+  if(o.mid){ G.t(mat,0,H*0.52,0,0.04,0.04,sl,0,-a,0); }
+  else if(o.pick!==0){ const sp=o.pick||0.13, m=Math.max(1,Math.round(L/sp)); for(let i=0;i<m;i++){ const s=-L/2+(i+0.5)*L/m; G.b(o.pmat||mat,0,yAt(s)+0.1,s,0.022,H-0.12,0.022); } }
+  G.t(mat,0,0.11,0,0.04,0.04,sl,0,-a,0);
+  if(o.str) G.t(o.str,0,-0.02,0,0.08,0.26,sl+0.06,0,-a,0);
+  if(!o.nc){ const m=Math.max(1,Math.round(L/(o.seg||0.4))), cw=o.cw||0.1; for(let i=0;i<m;i++){ const s=-L/2+(i+0.5)*L/m, top=yAt(s)+H+0.03, base=o.cb!==undefined?yAt(s)-o.cb:yAt(s-L/m/2)-drop-0.02; G.c(0,base,s,cw,top-0.1-base,L/m); G.c(0,top-0.04,s,cw,0.04,L/m); } } }
+/** a level rail (landing, gallery edge) from (ax,az) to (bx,bz) at floor height y: the same parts as o9_rail, one collider */
+function o9_rail0(ax,az,bx,bz,y,o){ o=o||{}; const H=o.h||1.0; o9_rail(ax,y,az,bx,y,bz,Object.assign({},o,{nc:true}));
+  if(!o.nc){ const L=Math.hypot(bx-ax,bz-az); addCollider((ax+bx)/2,y,(az+bz)/2,0.1,H+0.03,L,Math.atan2(bx-ax,bz-az)); } }
+/** a wheeled waste container: four castors, a ribbed tub, a rim, a two-part lid with a grab bar, lifting trunnions on the ends */
+function o9_bin(x,y,z,w,h,d,rot,body,nc){ const [G,W,D]=o9_long(x,y,z,w,h,d,rot), M=MAT; body=body||M.o9_green;
+  const wh=0.14, th=h*0.8;
+  for(const sx of [-1,1]) for(const sz of [-1,1]){ G.b(M.o9_rubber,sx*(W/2-0.16),0,sz*(D/2-0.12),0.06,wh,wh); G.b(M.o9_steelD,sx*(W/2-0.16),wh-0.03,sz*(D/2-0.12),0.1,0.05,0.1); }
+  G.b(body,0,wh,0,W-0.1,th-wh,D-0.08); G.b(body,0,th-0.06,0,W,0.07,D);
+  { const n=Math.max(2,Math.round(W/0.36)); for(let i=0;i<=n;i++) for(const sz of [-1,1]) G.b(body,-W/2+0.07+i*(W-0.14)/n,wh+0.04,sz*(D/2-0.03),0.05,th-wh-0.12,0.03); }
+  G.t(M.o9_steelD,0,th+(h-th)/2-0.01,-D*0.24,W-0.04,0.035,D*0.5,0,0.1,0); G.t(M.o9_steelD,0,th+(h-th)/2-0.01,D*0.24,W-0.04,0.035,D*0.5,0,-0.1,0);
+  G.b(M.o9_steelD,0,th+(h-th)*0.5,0,W-0.02,(h-th)*0.5,0.05); G.b(M.o9_steel,0,th+0.02,D/2+0.02,W*0.5,0.03,0.03);
+  for(const sx of [-1,1]){ G.b(M.o9_steelD,sx*(W/2+0.01),th*0.62,0,0.05,0.09,0.09); G.b(M.o9_steelD,sx*(W/2-0.02),th*0.5,0,0.03,th*0.3,D*0.4); }
+  G.b(M.o9_paper,-W*0.22,th*0.5,D/2-0.036,0.24,0.16,0.006);
+  if(!nc) o9_F(x,y,z,rot).c(0,0,0,w,h,d,body); }
+/** a bale (hay, wool, fodder): a slightly rounded block, two twine bands, loose ends on top */
+function o9_bale(x,y,z,w,h,d,rot,body,nc){ const [G,W,D]=o9_long(x,y,z,w,h,d,rot), M=MAT; body=body||M.o9_card;
+  G.b(body,0,0.02,0,W-0.02,h-0.04,D-0.06); G.b(body,0,0,0,W-0.1,h,D-0.14); G.b(body,0,0.05,0,W-0.08,h-0.1,D);
+  for(const sx of [-1,1]){ G.b(M.o9_tape,sx*W*0.24,-0.002,0,0.025,h+0.008,D+0.008); }
+  { const n=Math.max(3,Math.round(W/0.22)); for(let i=0;i<n;i++){ const px=-W/2+(i+0.5)*W/n; G.t(body,px,h+0.012,((i*5)%7-3)*D/9,0.16,0.03,0.05,i*1.3,0,0.25*((i%3)-1)); } }
+  if(!nc) o9_F(x,y,z,rot).c(0,0,0,w,h,d,body); }
+/** a stack of logs along the long side: eight-sided logs in rows, paler cut ends, two stakes that hold the pile */
+function o9_logs(x,y,z,w,h,d,rot,bark,nc){ const [G,W,D]=o9_long(x,y,z,w,h,d,rot), M=MAT; bark=bark||M.o9_woodD;
+  const rows=Math.max(1,Math.round(h/0.34)), r=h/rows, e=r*0.414/0.5*0.5+r*0.5;
+  for(let k=0;k<rows;k++){ const n=Math.max(1,Math.floor((D-(k%2?r:0))/r)), off=-((n-1)*r)/2;
+    for(let i=0;i<n;i++){ const pz=off+i*r, yc=k*r+r/2, len=W-0.04-((i+k)%3)*0.07;
+      G.t(bark,0,yc,pz,len,r*0.92,r*0.4,0,0,0); G.t(bark,0,yc,pz,len,r*0.4,r*0.92,0,0,0); G.t(bark,0,yc,pz,len,r*0.66,r*0.66,0,0,0);
+      for(const sx of [-1,1]){ G.t(M.o9_woodL,sx*(len/2+0.002),yc,pz,0.006,r*0.8,r*0.34); G.t(M.o9_woodL,sx*(len/2+0.002),yc,pz,0.006,r*0.34,r*0.8); G.t(M.o9_woodL,sx*(len/2+0.002),yc,pz,0.006,r*0.58,r*0.58); } } }
+  for(const sx of [-1,1]) for(const sz of [-1,1]) G.b(bark,sx*W*0.3,0,sz*(D/2-0.03),0.06,h*0.8,0.06);
+  if(!nc) o9_F(x,y,z,rot).c(0,0,0,w,h,d,bark); }
+/** a toy building block: a coloured cube with a raised frame on every edge and a pale inset panel on each face */
+function o9_block(x,y,z,w,h,d,rot,body,panel,nc){ const G=o9_F(x,y,z,rot), M=MAT; body=body||M.o9_red; panel=panel||M.o9_cream;
+  const b=Math.min(w,h,d)*0.14, p=0.02;
+  G.b(body,0,p,0,w-2*p,h-2*p,d-2*p);
+  for(const sx of [-1,1]) for(const sz of [-1,1]) G.b(body,sx*(w/2-b/2),0,sz*(d/2-b/2),b,h,b);
+  for(const yy of [0,h-b]){ for(const sz of [-1,1]) G.b(body,0,yy,sz*(d/2-b/2),w-2*b,b,b); for(const sx of [-1,1]) G.b(body,sx*(w/2-b/2),yy,0,b,b,d-2*b); }
+  for(const sz of [-1,1]) G.b(panel,0,h*0.26,sz*(d/2-p+0.004),w*0.48,h*0.48,0.008); for(const sx of [-1,1]) G.b(panel,sx*(w/2-p+0.004),h*0.26,0,0.008,h*0.48,d*0.48);
+  G.b(panel,0,h-p-0.004,0,w*0.48,0.008,d*0.48);
+  if(!nc) G.c(0,0,0,w,h,d,body); }
+/** one sandbag (drawn only; the wall's collider is the caller's): a slumped sack - a flat belly, a taller core, a stitched seam, tied ends.
+    Same outer size as the block it replaces: (x, yc = centre, z, w, h, d, ry). */
+function o9_sandbag(mat,x,yc,z,w,h,d,ry){ const c=Math.cos(ry), s=Math.sin(ry), M=MAT;
+  pushBox(mat,x,yc-h*0.14,z,w,h*0.6,d,ry,0,0); pushBox(mat,x,yc,z,w*0.9,h,d*0.8,ry,0,0); pushBox(mat,x,yc-h*0.05,z,w*0.96,h*0.84,d*0.92,ry,0,0);
+  pushBox(M.o9_sackD,x,yc+h/2+0.001,z,w*0.78,0.008,0.028,ry,0,0,false);
+  for(const e of [-1,1]){ const lx=e*(w/2+0.002); pushBox(M.o9_sackD,x+lx*c,yc-h*0.1,z-lx*s,0.012,h*0.4,d*0.62,ry,0,0,false); } }
+/** a solid sloping side wall for a stair (boarded parapet): from the foot (ax,ay,az) to the head (bx,by,bz), y = the pitch line through
+    the tread centres. One flat face with a sloping top edge (a tilted panel over stepped infill of the same material, end posts), a cap rail.
+    o: {h height above the pitch line, t thickness, mat, cap (material of the cap rail, false = none), floor (absolute y the wall stands on), seg}.
+    Colliders: upright strips as wide as the wall, their tops following the sloping edge (cseg long each). solid: plain strips;
+    otherwise as in o9_rail, with a slit under the top so that the stepped tops are not taken for a staircase. */
+function o9_parapet(ax,ay,az,bx,by,bz,o){ o=o||{}; const M=MAT, H=o.h||0.9, t=o.t||0.12, mat=o.mat||M.o9_woodL, dx=bx-ax, dz=bz-az, L=Math.hypot(dx,dz), rise=by-ay, a=Math.atan2(rise,L), sl=Math.hypot(L,rise);
+  const ym=(ay+by)/2, G=o9_F((ax+bx)/2,ym,(az+bz)/2,Math.atan2(dx,dz)), yAt=s=>rise*(s/L), fl=(o.floor===undefined?Math.min(ay,by):o.floor)-ym;
+  const hp=0.5, e=hp*Math.sin(a), ca=Math.cos(a), m=Math.max(1,Math.round(L/(o.seg||0.45))), sg=L/m;
+  // the tilted panel: its top edge runs from the foot to e short of the head, so that nothing pokes out past the head
+  { const s0=-L/2, s1=L/2-e, len=(s1-s0)/ca, sc=(s0+s1)/2+(hp/2)*Math.sin(a); G.t(mat,0,yAt((s0+s1)/2)+H-(hp/2)*ca,sc,t,hp,len,0,-a,0); }
+  for(let i=0;i<m;i++){ const s=-L/2+(i+0.5)*sg, top=yAt(s-sg/2)+H-0.05; G.b(mat,0,fl,s,t,top-fl,sg+0.004); }
+  G.b(mat,0,fl,-L/2+(e+0.04)/2,t+0.02,yAt(-L/2+e)+H+0.05-fl,e+0.04); G.b(mat,0,fl,L/2-(e+0.04)/2,t+0.02,yAt(L/2)+H+0.05-fl,e+0.04);
+  if(o.cap) G.t(o.cap,0,H+0.03,0,t+0.06,0.06,sl+0.06,0,-a,0);
+  if(!o.nc){ const k=Math.max(1,Math.round(L/(o.cseg||o.seg||0.45))), cg=L/k; for(let i=0;i<k;i++){ const s=-L/2+(i+0.5)*cg, top=yAt(s)+H;
+      if(o.solid) G.c(0,fl,s,t,top-fl,cg,mat); else { G.c(0,fl,s,t,top-0.1-fl,cg,mat); G.c(0,top-0.04,s,t,0.04,cg,mat); } } } }
 function mapOcean(){
   MAP.minx=-43.8; MAP.maxx=43.8; MAP.minz=-36.6; MAP.maxz=37.6;
   const PI=Math.PI, T=ocean_T(), anim=[], TOP=41, FP=[], S2=Math.SQRT1_2;
@@ -6264,7 +6497,7 @@ function oldtown_inCafe(I){
   for(let k=0;k<10;k++) F.shape(G_CYL,M.cloth,-w/2+1.0+k*0.3,y+2.0,-d/2+0.1,0.06,0.12,0.06,0);
   F.quad(w/2-0.6,y+1.6,-d/2+0.02,0.75,1.0,M.menu,0,0,1,1);
   oldtown_table(F.X(w/2-1.6,d/2-1.4),F.Z(w/2-1.6,d/2-1.4),F.rot,2,y); oldtown_table(F.X(-0.4,d/2-1.3),F.Z(-0.4,d/2-1.3),F.rot+0.5,2,y);
-  F.solid(w/2-0.35,y,-0.6,0.5,0.45,2.2,M.wood); F.vis(w/2-0.06,y+0.9,-0.6,0.1,0.6,2.2,M.clothR);
+  o9_bench(F.X(w/2-0.35,-0.6),y,F.Z(w/2-0.35,-0.6),0.5,0.45,2.2,F.rot,M.wood,MAT.o9_woodD,0,true); F.col(w/2-0.35,y,-0.6,0.5,0.45,2.2); F.vis(w/2-0.06,y+0.9,-0.6,0.1,0.6,2.2,M.clothR);
   F.vis(0,y+0.012,0.2,2.2,0.02,1.6,M.clothR);
 }
 function oldtown_inBakery(I){
@@ -6283,7 +6516,7 @@ function oldtown_inBooks(I){
   const case_=(ox,oz,len,r)=>{ F.tsolid(ox,y,oz,len,I.yC-y,0.4,M.wood,1|2,2,r); F.tex(ox,y+1.2,oz,len,2.3,0.42,M.books,16,2.0,r); F.tex(ox,y+3.55,oz,len,2.3,0.42,M.books,16,2.0,r); };
   case_(0,-d/2+0.25,w-0.8,0); case_(-w/2+0.25,-0.6,d-2.4,Math.PI/2);
   // island double case in the middle, reading table, stacks
-  F.tsolid(0.6,y,-0.3,2.2,1.5,0.7,M.wood,1|2|4,2); F.tex(0.6,y+0.75,-0.3,2.2,1.4,0.72,M.books,16|32,2.0);
+  { const ix=I.o9_isl===undefined?0.6:I.o9_isl; F.tsolid(ix,y,-0.3,2.2,1.5,0.7,M.wood,1|2|4,2); F.tex(ix,y+0.75,-0.3,2.2,1.4,0.72,M.books,16|32,2.0); }
   oldtown_table(F.X(w/2-1.3,d/2-1.4),F.Z(w/2-1.3,d/2-1.4),F.rot,2,y);
   for(let k=0;k<4;k++) F.vis(w/2-1.3+0.1*k,y+0.8+k*0.07,d/2-1.45,0.3,0.06,0.22,[M.clothR,MAT.cloth3,M.clothG,M.cloth][k],k*0.4);
   F.solid(-w/2+1.2,y,d/2-0.9,0.7,0.5,0.5,MAT.ply); F.vis(-w/2+1.2,y+0.56,d/2-0.9,0.5,0.12,0.36,M.clothR);
@@ -6308,15 +6541,15 @@ function oldtown_inPharm(I){
   for(let k=0;k<5;k++) F.vis(-w/2+1+k*0.6,y+2.95,0.3,0.12,0.5,0.12,[M.leaf,MAT.vine,M.flowerW][k%3]);
   F.vis(-w/2+2.2,y+3.21,0.3,2.8,0.02,0.02,M.iron); for(const e of [-1,1]) F.vis(-w/2+2.2+e*1.3,(y+3.21+I.yC)/2,0.3,0.015,I.yC-y-3.21,0.015,M.iron);
   F.solid(w/2-0.6,y,d/2-1.4,0.8,1.4,0.6,M.wood,Math.PI/2); F.vis(w/2-0.6,y+1.0,d/2-1.4,0.82,0.6,0.5,M.glass,Math.PI/2);
-  F.solid(-w/2+0.9,y,d/2-0.8,1.4,0.45,0.45,M.wood);
+  o9_bench(F.X(-w/2+0.9,d/2-0.8),y,F.Z(-w/2+0.9,d/2-0.8),1.4,0.45,0.45,F.rot,M.wood,MAT.o9_woodD,0,true); F.col(-w/2+0.9,y,d/2-0.8,1.4,0.45,0.45);
 }
 function oldtown_inAntiques(I){
   const M=OLDTOWN.m, F=I.F, y=I.yFl, w=I.w, d=I.d;
   for(let k=0;k<3;k++){ const ox=-w/2+0.6+k*0.9; F.solid(ox,y,-d/2+0.35,0.6,1.7,0.45,MAT.woodDark); F.quad(ox,y+1.7,-d/2+0.58,0.4,0.4,M.clock,0,0,1,1); F.vis(ox,y+0.8,-d/2+0.58,0.3,0.6,0.02,M.brass); }
   F.solid(w/2-1.1,y,-d/2+0.55,1.6,1.7,0.8,M.wood); F.vis(w/2-1.1,y+1.25,-d/2+0.96,1.4,0.75,0.02,M.glass);
-  for(const [ox,oz,r] of [[-0.6,0.3,0.4],[0.9,0.9,-0.6]]){ F.solid(ox,y,oz,0.85,0.5,0.85,M.clothR,r); F.vis(ox+Math.sin(r)*-0.35,y+0.85,oz-Math.cos(r)*0.35,0.85,0.7,0.18,M.clothR,r); }
+  for(const [ox,oz,r] of [[-0.6,0.3,0.4],[0.9,0.9,-0.6]]){ o9_sofa(F.X(ox,oz),y,F.Z(ox,oz),0.85,0.5,0.85,F.rot+r,M.clothR,0.62,true); F.col(ox,y,oz,0.85,0.5,0.85,r); }
   F.vis(0.2,y+0.012,0.6,2.6,0.02,1.8,MAT.cloth2);
-  F.solid(w/2-0.9,y,d/2-1.2,1.0,0.75,0.6,MAT.woodDark); F.shape(G_CONE,M.brass,w/2-0.9,y+1.15,d/2-1.2,0.18,0.5,0.18,0,0.9); F.col(w/2-0.9,y+0.75,d/2-1.2,0.5,0.62,0.5);
+  o9_table(F.X(w/2-0.9,d/2-1.2),y,F.Z(w/2-0.9,d/2-1.2),1.0,0.75,0.6,F.rot,MAT.woodDark,MAT.o9_woodD,true); F.col(w/2-0.9,y,d/2-1.2,1.0,0.75,0.6); F.shape(G_CONE,M.brass,w/2-0.9,y+1.15,d/2-1.2,0.18,0.5,0.18,0,0.9); F.col(w/2-0.9,y+0.75,d/2-1.2,0.5,0.62,0.5);
   for(let k=0;k<3;k++){ const fz=[-2.55,-1.55,1.55][k]; F.vis(-w/2+0.04,y+1.9,fz,0.04,0.8,0.9,M.brass); F.vis(-w/2+0.07,y+1.9,fz,0.02,0.7,0.8,[MAT.cloth3,M.clothG,MAT.cloth2][k]); }   /* r3: flat on the wall, either side of the side door */
 }
 /* ---- the arcade on the south side of the clock square (s = side), its houses face the river ---- */
@@ -6378,7 +6611,7 @@ function oldtown_side(s){
   }
   // ---- plateau: the little square with the shop, the well, houses ----
   oldtown_shop({x:X(25),z:-28,ry:0,stoop:true,w:6,d:7,st:E?'stSage':'stSky',doors:[{side:'f',at:0},{side:LR,at:0}],wins:[{side:'f',at:E?2.0:-2.0,w:1.4}],
-    kind:E?oldtown_inAntiques:oldtown_inBooks,board:E?M.signs.bAnt:M.signs.bLib,boardAt:0,balc:true,backWin:false});
+    kind:E?oldtown_inAntiques:(I=>{ I.o9_isl=0.2; oldtown_inBooks(I); }),board:E?M.signs.bAnt:M.signs.bLib,boardAt:0,balc:true,backWin:false});
   oldtown_hang(E?M.signs.hAnt:M.signs.hLib,X(22.0),2.9+K.LPL,-25.6,R(-Math.PI/2));
   oldtown_plate(E?M.signs.sPos:M.signs.sLib,X(27.7),K.LPL+2.6,-24.47,0,1.2);
   oldtown_row(X(17.45),-31.5,X(31.5),-31.5,{side:E?1:-1,d:4.5,set:0.001,wAvg:4.7,hMin:6.5,hMax:8.5,seed:50+s,noShops:true,each:i=>i===1?{win:false,door:null,balc:false,lamp:undefined}:i===2?{door:E?1.4:-1.4}:{}});
@@ -6612,9 +6845,9 @@ function oldtown_relief3(){ const g0=GY; GY=0; const PI=Math.PI, K=OLDTOWN_K, M=
         F.vis(ox,yb+1.72,zp+1.36,0.03,1.3,0.03,MAT.sandbag); F.shape(G_CYL,M.iron,ox,yb+2.38,zp+1.36,0.07,0.05,0.07,0,PI/2);
         F.shape(G_ICO,MAT.sandbag,ox,yb+0.86,zp+1.36,0.3,0.36,0.3,0.6); F.vis(ox,yb+1.1,zp+1.36,0.14,0.05,0.14,M.iron); }
       F.shape(G_CYL,MAT.sandbag,s*1.05,y+h+0.07,-0.55,0.27,0.12,0.27,0); F.shape(G_CYL,MAT.woodDark,s*1.05,y+h+0.075,-0.55,0.12,0.125,0.12,0); }
-    /* (3) the main street: a raised flower bed lying askew on the slope - a stone seat all round (0.4 m), the bed above it (0.8 m).
-           Cover, and a step up */
-    { const F=oldtown_F(s*-17.6,0.2,s*0.5), t=terrainH(s*-17.6,0.2), lo=oldtown_tr(F,3.8,1.8)[0];
+    /* (3) the main street: a raised flower bed set square across the slope (its long sides run level along the contour, so the ground
+           meets each long face at one height) - a stone seat all round (0.4 m), the bed above it (0.8 m). Cover, and a step up */
+    { const F=oldtown_F(s*-18.4,-0.4,PI/2), t=terrainH(s*-18.4,-0.4), lo=oldtown_tr(F,3.8,1.8)[0];
       F.tsolid(0,lo-0.2,0,3.6,t+0.4-lo+0.2,1.6,A,ALL,1.8); F.tsolid(0,t+0.4,0,2.0,0.4,1.0,A,ALL,1.8);
       for(const e of [-1,1]){ F.vis(0,t+0.413,e*0.72,3.7,0.026,0.26,SL); F.vis(e*1.72,t+0.413,0,0.26,0.026,1.18,SL); }
       for(const e of [-1,1]){ F.vis(0,t+0.83,e*0.44,2.06,0.07,0.16,SL); F.vis(e*0.95,t+0.83,0,0.16,0.07,0.72,SL); }
@@ -7149,7 +7382,7 @@ function mapRange(){
   station('flick',-7.6,-51.4,1.4,2.2); hdr('flick','フリック','30秒 · 次々に出る標的へ照準','#6fe39a',-51.4);
   for(const [a,r,y] of [[-55,9,0],[-42,10.5,0.9],[-30,10,0],[-18,15,0],[-7,11,0.9],[4,16,0],[15,10,0],[25,14,0.9],[36,11,0],[46,9.8,0],[55,9,0.9]]){
     const ar=a*PI/180, x=-7.6+Math.cos(ar)*r, z=-51.4+Math.sin(ar)*r, f=Math.atan2(x+7.6,z+51.4);
-    if(y>0) box(x,0,z,0.9,0.9,0.7,MAT.range_olive,true,f);
+    if(y>0) o9_case(x,0,z,0.9,0.9,0.7,f,MAT.range_olive);
     makeTarget(x,z,0,{grp:'flick',face:f,y,base:y===0}); }
   // ---- recoil bay: a paper-faced wall 15 m from the bay pad, 25 m from the hall pad ----
   wallZ(33.9,-6.6,10.6,3.6);
@@ -7185,14 +7418,14 @@ function mapRange(){
   // hall furniture: gear benches, lockers, a water cooler, bins
   for(const z of [-17,17]){ box(-23.6,0,z,1.2,0.8,3.0,MAT.range_bench,true); pushBox(MAT.metal,-23.6,0.82,z,1.3,0.04,3.1,0,0,0,false);
     for(let k=0;k<4;k++) pushBox(k%2?MAT.dark:MAT.cargoB,-23.6,0.95,z-1.1+k*0.73,0.3,0.22,0.5,0,0,0,false); }
-  for(let k=0;k<5;k++) box(-24.45,0,-29+k*0.62,0.6,2.0,0.58,k%2?MAT.metal:MAT.range_olive,true);
+  for(let k=0;k<5;k++) o9_lockers(-24.45,0,-29+k*0.62,0.6,2.0,0.58,0,k%2?MAT.metal:MAT.range_olive,3);
   box(-24.3,0,7.6,0.5,1.2,0.5,MAT.range_line,true); pushShape(MAT.range_padB,G_CYL,-24.3,1.41,7.6,0.17,0.42,0.17);
   for(const [x,z] of [[-23.9,-22],[-23.9,30],[-23.9,-46]]){ pushShape(MAT.dark,G_CYL,x,0.4,z,0.28,0.8,0.28); addCollider(x,0,z,0.56,0.8,0.56); }
   // ---- south walk, waiting yard and the kill house ----
   pushSign(range_sign('house','キルハウス','赤=敵を倒す · 青=民間人は撃たない · 東の出口でゴール','#e8503a',1024,256),-0.15,2.78,44,1.7,0.42,0.04,HALF,[4]);
   station('house',-2,44,1.6,2.2);
-  for(const z of [52,56]){ box(-10,0,z,3.0,0.45,0.5,MAT.wood,true); }
-  box(-23.9,0,46,1.2,1.0,3.0,MAT.range_bench,true);
+  for(const z of [52,56]){ o9_bench(-10,0,z,3.0,0.45,0.5,0,MAT.wood); }
+  o9_table(-23.9,0,46,1.2,1.0,3.0,0,MAT.range_bench,MAT.o9_steelD);
   { const F=lframe(0,0,0), H=3.6, t=0.25, op=(at)=>({at,w:2.1,y0:0,y1:2.4});
     wallRun(F,0,38.4,26,38.4,H,t,MAT.range_ply,[],null);
     wallRun(F,0,38.4,0,62.4,H,t,MAT.range_ply,[op(5.6)],MAT.range_trim);
@@ -7204,13 +7437,13 @@ function mapRange(){
     wallRun(F,19,38.4,19,55,H,t,MAT.range_ply,[op(4.3),op(12.6)],MAT.range_trim);
     wallRun(F,12,55,26,55,H,t,MAT.range_ply,[op(10.5)],MAT.range_trim); }
   // furniture (all solid cover)
-  box(5.2,0,38.85,1.8,1.0,0.5,MAT.wood,true); box(8.3,0,45.5,0.5,0.45,1.6,MAT.wood,true);
-  box(5.0,0,56.6,2.2,0.45,0.9,MAT.cargoB,true); box(5.0,0,57.0,2.2,0.85,0.25,MAT.cargoB,true); box(5.0,0,54.8,1.2,0.45,0.6,MAT.wood,true);
+  o9_counter(5.2,0,38.85,1.8,1.0,0.5,0,MAT.wood,MAT.o9_woodD); o9_bench(8.3,0,45.5,0.5,0.45,1.6,0,MAT.wood);
+  o9_sofa(5.0,0,56.6375,2.2,0.45,0.975,Math.PI,MAT.cargoB,0.4,true); o9_F(5.0,0,56.6,0).c(0,0,0,2.2,0.45,0.9,MAT.cargoB); o9_F(5.0,0,57.0,0).c(0,0,0,2.2,0.85,0.25,MAT.cargoB); o9_lowtable(5.0,0,54.8,1.2,0.45,0.6,0,MAT.wood);
   box(5.0,0,62.05,1.6,0.5,0.45,MAT.woodDark,true); pushBox(MAT.dark,5.0,0.82,62.1,1.2,0.64,0.06,0,0,0,false);
-  box(14.6,0,38.85,4.0,0.92,0.6,MAT.range_line,true); box(15.3,0,43.2,1.6,0.9,0.9,MAT.wood,true); box(18.3,0,46.3,0.7,1.8,0.7,MAT.range_line,true);
-  box(15.2,0,52.6,1.6,0.55,2.0,MAT.cargoB,true); pushBox(MAT.range_line,15.2,0.62,53.35,1.4,0.12,0.4,0,0,0,false); box(18.55,0,48.6,0.6,1.9,1.4,MAT.woodDark,true);
-  box(25.55,0,43.6,0.5,1.8,2.4,MAT.metal,true); crate(21.5,45,1.0,0.3); box(22,0,50.2,1.4,0.75,0.8,MAT.wood,true);
-  box(15.5,0,55.45,3.0,1.8,0.5,MAT.metal,true); crate(18.5,61.5,1.0,0); crate(19.6,61.4,0.8,0.4);
+  o9_counter(14.6,0,38.85,4.0,0.92,0.6,0,MAT.range_line,MAT.o9_woodD); o9_crate(15.3,0,43.2,1.6,0.9,0.9,0,MAT.wood); o9_cabinet(18.3,0,46.3,0.7,1.8,0.7,0,MAT.range_line,-3);
+  box(15.2,0,52.6,1.6,0.55,2.0,MAT.cargoB,true); pushBox(MAT.range_line,15.2,0.62,53.35,1.4,0.12,0.4,0,0,0,false); o9_cabinet(18.55,0,48.6,0.6,1.9,1.4,0,MAT.woodDark,-3);
+  o9_lockers(25.55,0,43.6,0.5,1.8,2.4,0,MAT.metal,-3); crate(21.5,45,1.0,0.3); o9_table(22,0,50.2,1.4,0.75,0.8,0,MAT.wood);
+  o9_lockers(15.5,0,55.45,3.0,1.8,0.5,0,MAT.metal,-1); crate(18.5,61.5,1.0,0); crate(19.6,61.4,0.8,0.4);
   // targets: room id, position, the door they watch; roles shuffle per run (5 civilians)
   const HT=[['A',7.2,40.3,0,44,'host'],['A',2.0,47.2,4,43,'civ'],['B',2.0,60.3,4.5,49,'host'],['B',7.3,54.5,2,50,'host'],['C1',10.5,61.0,10.5,40,'civ'],
     ['C',17.6,39.9,12,42.7,'host'],['C',13.6,45.6,12,42.7,'civ'],['D',17.6,53.6,12,51,'host'],['D',13.6,48.6,12,51,'host'],
@@ -8042,7 +8275,7 @@ function ruin_shrine(s,z0,y,kind){
     ruin_quad(A.lit,cx,y+1.8,z0+T+0.03,2.4,2.4,0,A.r.glyph1); ruin_torch(x0+T,y+2.2,cz-2.2,Math.PI/2); ruin_torch(x1-T,y+2.2,cz+2.2,-Math.PI/2); }
   else { pushBox(MAT.wood,cx,y+1.08,cz,1.7,0.06,1.7,0,0,0,false); for(let i=0;i<5;i++) ruin_shape(i%2?MAT.ruin_red:MAT.ruin_stoneLt,RUIN_G.dode,cx-0.5+i*0.25,y+1.2,cz+(i%3-1)*0.35,0.1,0.08,0.12,i,0,0,false);
     ruin_quad(A.dim,cx,y+1.12,cz,0.5,0.25,0,A.r.tag,-Math.PI/2,0); ruin_quad(A.dim,cx,y+1.8,z0+T+0.03,1.6,1.2,0,A.r.map);
-    box(x0+1.3,y,z1-1.2,1.0,0.8,0.9,MAT.wood,true,0.1); pushBox(MAT.ruin_lamp,cx,y+2.6,cz,0.16,0.16,0.16,0,0,0,false); ruin_beam(MAT.dark,cx,y+2.6,cz,x1-T,y+3.1,cz,0.02,0.02,false); }
+    o9_crate(x0+1.3,y,z1-1.2,1.0,0.8,0.9,0.1,MAT.wood); pushBox(MAT.ruin_lamp,cx,y+2.6,cz,0.16,0.16,0.16,0,0,0,false); ruin_beam(MAT.dark,cx,y+2.6,cz,x1-T,y+3.1,cz,0.02,0.02,false); }
   for(let i=0;i<6;i++) ruin_fern(x0+0.9+R()*(x1-x0-1.8),z0+0.9+R()*(z1-z0-1.8),0.6,y);
 }
 /** an expedition wall tent: 2.3 m canvas side walls, a pitched roof to the ridge at h, door flap tied open
@@ -9136,7 +9369,7 @@ function edo_fitCloth(F,I,east){ const y=0.4, d=I.dr;
   F.shape(MAT.edo_beam,G_CYL,I.fxm+d*1.3,1.1,cz+0.3,0.09,2.2,0.09,0,-0.15); F.shape(MAT.canal_terra,G_ICO,I.fxm+d*1.5,2.3,cz+0.2,0.9,0.5,0.8,0.2,0,false);
   // the back house: the storeroom (chests, boxes, bales of cotton)
   edo_tansu(F,I.fxm-d*1.2,I.D-0.6,0,y,1.6,1.2,false); F.box(MAT.edo_wood,I.fxm+d*0.9,y,I.D-0.8,1.4,0.6,0.8,1.0,true);
-  edo_crates(F,I.fxm+d*0.3,I.bz0+1.6,0.1,y,true); }
+  edo_crates(F,I.fxm+d*(I.o9_cr||0.3),I.bz0+1.6,0.1,y,true); }
 function edo_fitSoba(F,I){ const y=0.4, d=I.dr;
   // the wide earth floor: benches along the wall, the range at the back; the raised floor: tray tables and the counter
   edo_bench(F,d>0?I.dx1-0.45:I.dx0+0.45,2.1,Math.PI/2,false); edo_bench(F,d>0?I.dx1-0.45:I.dx0+0.45,4.3,Math.PI/2,false);
@@ -9335,7 +9568,7 @@ function mapFrontline(){
       edo_fitInn(F,I); for(const cxh of [-3.0,3.0]) F.vis(cxh,3.54,-0.62,0.03,0.44,0.03,MAT.edo_beam); edo_chochin(F,-3.0,3.0,-0.62,1.1,false); edo_chochin(F,3.0,3.0,-0.62,1.1,false); edo_tate(F,'yado',-1.1,1.45,-0.06,Math.PI,0.26,false); }
     edo_closed(edo_F(23,-4,Math.PI,s),6,16,{back:true,key:E?'ogi':'koma',E:5.3});
     { const F=edo_F(30,-4,Math.PI,s), I=edo_house(F,8,16,{doma:1,court:[7.5,10.5],front:'shop',key:E?'kusuri':'gofuku',wall:E?MAT.edo_plaster:MAT.edo_earthW,mat1:MAT.edo_tatami,E:5.0});
-      edo_fitCloth(F,I,E); edo_tate(F,E?'kusuri':'gofuku',1.1,1.45,-0.06,Math.PI,0.26,false); }
+      I.o9_cr=1.75; edo_fitCloth(F,I,E); edo_tate(F,E?'kusuri':'gofuku',1.1,1.45,-0.06,Math.PI,0.26,false); }
     { const F=edo_F(37.5,-4,Math.PI,s); edo_closed(F,7,16,{back:true,side:-1,key:E?'shoyu':'sake',E:5.6}); if(!E){ edo_sugidama(F,1.8,3.0,-0.9); edo_tate(F,'sake',-2.6,1.45,-0.2,Math.PI,0.26,false); }
       for(let i=0;i<2;i++) edo_taru(F,-2.6+i*0.72,-0.6,0,0.85,true); }
     // --- block south of the main street (fronts at z=4 face north, backs on the canal street at z=13)
@@ -10889,7 +11122,7 @@ function bunker(cx,cz,rot,mat){
   F.box(0,h,0,w+0.5,0.35,d+0.5,m,true);
   for(let i=0;i<5;i++){ F.vis(-w/2+0.6+i*1.05,h+0.5,d/2-0.1,0.95,0.3,0.5,MAT.sandbag,rr(-0.1,0.1)); F.vis(-w/2+0.9+i*1.0,h+0.5,-d/2+0.2,0.95,0.3,0.5,MAT.sandbag,rr(-0.1,0.1)); }
   v70Berm(F,-w/2-0.75,w/2+0.75,d/2+0.25,2.1,0.95,MAT.dirt);                        // earth bank against the front
-  F.box(0,0,d/2-0.75,2.2,0.75,0.5,MAT.wood,true);                            // firing step / ammo boxes
+  o9_crate(F.X(0,d/2-0.75),0,F.Z(0,d/2-0.75),2.2,0.75,0.5,F.rot,MAT.wood);                            // firing step / ammo boxes
   F.vis(-1.6,0.2,-0.4,0.6,0.4,0.4,MAT.cargoC); F.vis(-1.5,0.5,-0.45,0.5,0.25,0.36,MAT.cargoA);
   GY=0;
   return {x:F.X(1.5,-0.6), z:F.Z(1.5,-0.6)};
@@ -10938,8 +11171,8 @@ function qa1_wFoot(cx,cz,rot){ let g=terrainH(cx,cz); for(const a of [-0.48,0.48
 function qa1_wSandbags(x,z,rot,len){
   len=len||4; const n0=Math.max(2,Math.round(len/1.0)), g0=GY;
   for(let i=0;i<n0;i++){ const o=(i-(n0-1)/2)*1.0, cx=x+lx_(o,0,rot), cz=z+lz_(o,0,rot), g=qa1_wFoot(cx,cz,rot)-0.06;
-    GY=g; pushBox(MAT.sandbag,cx,0.22,cz,0.96,0.5,0.7,rot+(whash(cx,cz,71)-0.5)*0.2);
-    if(i<n0-1){ const o2=o+0.5, c2x=x+lx_(o2,0,rot), c2z=z+lz_(o2,0,rot); GY=Math.min(g,qa1_wFoot(x+lx_(o+1,0,rot),z+lz_(o+1,0,rot),rot)-0.06); pushBox(MAT.sandbag,c2x,0.7,c2z,0.96,0.5,0.7,rot+(whash(c2x,c2z,72)-0.5)*0.2); }
+    GY=g; o9_sandbag(MAT.sandbag,cx,0.22,cz,0.96,0.5,0.7,rot+(whash(cx,cz,71)-0.5)*0.2);
+    if(i<n0-1){ const o2=o+0.5, c2x=x+lx_(o2,0,rot), c2z=z+lz_(o2,0,rot); GY=Math.min(g,qa1_wFoot(x+lx_(o+1,0,rot),z+lz_(o+1,0,rot),rot)-0.06); o9_sandbag(MAT.sandbag,c2x,0.7,c2z,0.96,0.5,0.7,rot+(whash(c2x,c2z,72)-0.5)*0.2); }
     GY=0; addCollider(cx,g-0.3,cz,1.0,1.3,0.72,rot); }
   GY=g0;
 }
@@ -12054,7 +12287,7 @@ function sweep_factory_cart(x,z,ry){ const F=lframe(x,z,ry);
   F.vis(0,1.2,-0.6,0.06,0.5,0.06,MAT.metal,0,0.5); pushShape(MAT.dark,G_CYL,F.X(0,-0.75),1.42,F.Z(0,-0.75),0.17,0.03,0.17,ry,0.5,false);
   for(const [ox,oz] of [[0.48,0.5],[-0.48,0.5],[0.48,-0.5],[-0.48,-0.5]]) pushShape(MAT.tire,G_CYL,F.X(ox,oz),0.2,F.Z(ox,oz),0.2,0.14,0.2,ry+Math.PI/2,Math.PI/2);
   F.vis(0,0.45,1.0,0.1,0.06,0.5,MAT.metal);
-  F.box(0,0.22,2.4,1.1,0.12,2.0,MAT.metal,true); for(const oz of [1.9,2.9]) F.box(0,0.34,oz,0.95,0.7,0.8,oz<2?MAT.wood:MAT.cargoE,true);
+  F.box(0,0.22,2.4,1.1,0.12,2.0,MAT.metal,true); o9_crate(F.X(0,1.9),0.34,F.Z(0,1.9),0.95,0.7,0.8,F.rot,MAT.wood); o9_case(F.X(0,2.9),0.34,F.Z(0,2.9),0.95,0.7,0.8,F.rot,MAT.cargoE);
   for(const [ox,oz] of [[0.5,1.7],[-0.5,1.7],[0.5,3.1],[-0.5,3.1]]) pushShape(MAT.tire,G_CYL,F.X(ox,oz),0.16,F.Z(ox,oz),0.16,0.1,0.16,ry+Math.PI/2,Math.PI/2);
 }
 /** a shallow standing-water patch: glossy and see-through, never a black hole in the floor */
@@ -12319,7 +12552,7 @@ function mapFactory(){
     V(MAT.lightP,-27.5,4.55,-14.5,1.2,0.05,0.4); BD(12,-28.5,3.5,-19.53,PI,1.6); BD(12,-25.5,3.5,-9.47,0,1.6);
     trash(X(-28),Z(-15),1.0,4); crack(X(-33),2.0,Z(-12),PX+r,1.2);
     // ---------- packing floor (spawn <-> mid, tool room, locker room) ----------
-    sweep_factory_conveyor(X(-26.0),Z(2.8),PX+r,7.0,0.9); B(-26.0,0,-1.25,1.4,1.05,0.9,MAT.sweep_factory_blue);
+    sweep_factory_conveyor(X(-26.0),Z(2.8),PX+r,7.0,0.9); o9_cabinet(X(-26.0),0,Z(-1.25),1.4,1.05,0.9,r,MAT.sweep_factory_blue,2);
     wrap(-31.9,-8.4,0.05,1.35); wrap(-30.5,-8.5,-0.08,1.1); wrap(-21.7,8.3,0.1,1.35); wrap(-23.1,8.4,-0.05,1.1);
     SH(MAT.metal,G_CYL,-29.2,0.15,-3.2,0.85,0.3,0.85); B(-29.2,0,-4.05,0.3,1.6,0.3,MAT.sweep_factory_blue); V(MAT.cloth1,-29.2,0.9,-3.2,1.05,1.2,0.9,0.4); addCollider(X(-29.2),0,Z(-3.2),1.05,1.5,0.9,0.4+r); addCollider(X(-29.2),0,Z(-3.2),1.5,0.3,1.5,r);   /* fb6: the sheeted machine was walk-through */
     addCollider(X(-29.2),0,Z(-3.2),1.5,0.3,1.5,0);
@@ -12345,7 +12578,7 @@ function mapFactory(){
     // ---------- link room (mid <-> site): the control booth ----------
     B(8.05,0,-11.4,0.8,0.85,2.6,MAT.cabinet); for(const dz of [-0.8,0.4]){ S(fac_console(),7.63,1.08,-11.4+dz,0.9,0.45,MX); V(MAT.dark,7.62,1.08,-11.4+dz,0.96,0.5,0.02,MX); }
     S(fac_mimic(),2.53,2.3,-11.25,2.6,1.3,PX); V(MAT.dark,2.52,2.3,-11.25,2.7,1.4,0.02,PX);
-    V(MAT.dark,6.9,0.25,-12.3,0.5,0.5,0.5,0.4); V(MAT.wearPaper,4.2,0.02,-11.0,0.3,0.01,0.21,0.5); V(MAT.wearPaper,4.6,0.02,-10.5,0.3,0.01,0.21,1.4);
+    o9_carton(X(6.9),0,Z(-12.3),0.5,0.5,0.5,0.4+r,null,true); V(MAT.wearPaper,4.2,0.02,-11.0,0.3,0.01,0.21,0.5); V(MAT.wearPaper,4.6,0.02,-10.5,0.3,0.01,0.21,1.4);
     V(MAT.lightP,5.5,4.55,-11.25,1.2,0.05,0.4); BD(A?0:1,4.5,3.55,-12.97,0,1.6); BD(2,6.5,3.55,-9.53,PI,1.6); BD(15,2.53,3.85,-11.25,PX,1.4);
     // ---------- the site: containers, CQB walls, the flag and the 2F deck ----------
     // 2F deck along the back wall with a staircase at each end (solid stairs, plywood side walls)
@@ -12354,7 +12587,7 @@ function mapFactory(){
     V(MAT.yellow,0,HV-0.12,-23.89,10.02,0.24,0.02); B(0,HV,-23.97,10,1.05,0.1,MAT.fac_osb); V(MAT.wood,0,HV+1.08,-23.97,10.1,0.06,0.18);
     for(let o=-4.4;o<=4.4;o+=1.22) V(MAT.wood,o,HV+0.52,-23.9,0.05,1.04,0.03);
     for(const sd of [-1,1]){ stair(X(sd*9.515),Z(-26.2),(sd<0?PX:MX)+r,10,HV/10,0.45,2.6);
-      for(let i=0;i<10;i++){ const x=sd*(9.5-i*0.45-0.225), t=(i+1)*HV/10; B(x,0,-24.83,0.46,t+0.95,0.14,MAT.fac_osb); }
+      o9_parapet(X(sd*9.5),HV/20,Z(-24.83),X(sd*5.0),HV+HV/20,Z(-24.83),{h:0.82,t:0.14,mat:MAT.fac_osb,floor:0,seg:0.45,cseg:0.225,solid:1});
       B(sd*5.0,HV,-24.4,0.1,1.05,0.92,MAT.fac_osb);
       V(MAT.wood,sd*7.25,HV/2+1.0,-24.83,Math.hypot(4.5,HV)+0.1,0.06,0.18,0,0,-sd*Math.atan2(HV,4.5));
       V(MAT.yellow,sd*(9.5-0.3),0.012,-26.2,0.5,0.012,2.6); }
@@ -12387,9 +12620,9 @@ function mapFactory(){
     BD(11,-26.53,3.3,16.0,MX,1.6); leak(X(-36.5),4.2,Z(11.0),PX+r,0.6);
     // ---------- site office: CQB plywood rooms (the short way into the far site) ----------
     wall(-21.75,13.25,PX,6.5,3.0,[0.4,1.2]); wall(-17.25,17.0,PX,7.0,3.0,[-0.8,1.2]);
-    for(const [x,z,ry] of [[-24.2,19.4,0],[-19.4,10.9,PI]]){ B(x,0,z,1.6,0.75,0.75,MAT.desk,ry); V(MAT.screen,x,0.98,z+(ry?0.2:-0.2),0.55,0.34,0.04,ry); V(MAT.dark,x+0.3,0.225,z+(ry?-0.75:0.75),0.45,0.45,0.45,0.4); }
+    for(const [x,z,ry] of [[-24.2,19.4,0],[-19.4,10.9,PI]]){ o9_table(X(x),0,Z(z),1.6,0.75,0.75,ry+r,MAT.desk,MAT.o9_steelD); V(MAT.screen,x,0.98,z+(ry?0.2:-0.2),0.55,0.34,0.04,ry); V(MAT.dark,x,0.78,z+(ry?0.2:-0.2),0.2,0.06,0.14,ry); o9_stool(X(x+0.3),0,Z(z+(ry?-0.75:0.75)),0.45,0.45,0.45,0.4+r,MAT.dark,MAT.o9_steelD); }
     B(-25.6,0,17.6,0.6,1.7,1.6,MAT.shelf); for(let k=0;k<2;k++) V(MAT.dark,-25.6,0.6+k*0.6,17.6,0.62,0.04,1.62);
-    B(-14.1,0,11.2,0.8,1.0,1.6,MAT.cabinet); B(-14.0,0,19.9,0.9,0.9,0.9,MAT.wood,0.3);
+    o9_cabinet(X(-14.1),0,Z(11.2),0.8,1.0,1.6,r,MAT.cabinet,4); o9_crate(X(-14.0),0,Z(19.9),0.9,0.9,0.9,0.3+r,MAT.wood);
     V(MAT.shelf,-19.4,1.7,10.03,2.0,1.0,0.03); V(MAT.dark,-19.4,1.2,10.06,2.0,0.04,0.06);
     V(MAT.wearPaper,-23.4,0.02,16.0,0.3,0.01,0.21,0.4); V(MAT.wearPaper,-15.6,0.02,14.6,0.3,0.01,0.21,1.2); trash(X(-19.5),Z(18.5),1.0,4);
     for(const x of [-23.8,-19.5,-15.4]) V(MAT.lightP,x,4.35,15.25,1.2,0.05,0.4);
@@ -14278,7 +14511,7 @@ function mapStation(){
       m.sh(MAT.station_white,G_CYL,-10.4,2.75,12.9,1.25,5.5,1.25); for(const y of [0.3,2.0,3.8,5.38]) m.sh(MAT.stTrim,G_CYL,-10.4,y,12.9,1.3,0.18,1.3);
       m.col(-10.4,0,12.9,2.3,5.5,2.3,0); m.sh(MAT.station_pipeY,G_CYL,-10.4,7.75,12.9,0.25,4.5,0.25);
       m.sign(station_biohaz(),-10.4,3.0,14.18,1.3,0.65,0); m.vis(MAT.stTrim,-10.4,3.0,14.05,1.36,0.71,0.22);   /* a mounting plate closes the gap between the flat sign and the round tank */ m.vis(MAT.station_alarm,-10.4,5.75,12.9,0.4,0.12,0.4);
-      m.box(-5.5,0,15.2,1.4,1.05,0.9,MAT.stPanel,true); m.signR(station_consoleMat(),-5.5,1.25,15.62,1.2,0.5,0,-0.35);
+      o9_cabinet(m.s*-5.5,0,15.2,1.4,1.05,0.9,0,MAT.stPanel,-1); m.signR(station_consoleMat(),-5.5,1.25,15.62,1.2,0.5,0,-0.35);
       m.sh(MAT.station_pipeY,G_CYL,-7.65,7.6,cz,0.34,10.7,0.34,Math.PI/2,Math.PI/2); m.sh(MAT.station_pipeR,G_CYL,-7.65,8.5,cz+1.2,0.22,10.7,0.22,Math.PI/2,Math.PI/2);
       for(const x of [-5,-9]) m.vis(MAT.stTrim,x,8.9,cz+0.6,0.3,2.2,0.3);
       m.smoke(-3.3,1.4,cz,{n:7,life:3.2,rise:0.9,size:1.0,color:0xdfe6ec,opacity:0.28,drift:0.25});
@@ -14408,7 +14641,7 @@ function mapStation(){
     } else { // storage: shelving with crates, stacked cargo along the wall, a crate stack, drums
       m.vis(MAT.stTrim,-38,0.05,23,6.0,0.1,1.2); for(const x of [-40.95,-38,-35.05]) for(const z of [22.45,23.55]) m.vis(MAT.stTrim,x,1.2,z,0.08,2.4,0.08);
       for(const y of [0.13,1.2,2.35]) m.vis(MAT.stPanel,-38,y,23,6.0,0.06,1.2); for(const x of [-40.95,-38,-35.05]) for(const z of [22.45,23.55]) m.vis(MAT.stTrim,x,2.65,z,0.08,0.5,0.08); m.vis(MAT.stPanel,-38,2.87,23,6.0,0.06,1.2); for(let k=0;k<3;k++) m.vis([MAT.cargoB,MAT.cargoD,MAT.cargoA][k],-40+k*2.1,2.6,23,1.4,0.46,1.0);
-      for(let k=0;k<6;k++){ const mt=[MAT.cargoA,MAT.cargoD,MAT.cargoE,MAT.cargoB][k%4]; m.vis(mt,-40.5+k,0.64,23,0.9,0.95,1.1); m.vis([MAT.cargoE,MAT.cargoA,MAT.cargoC][k%3],-40.5+k,1.72,23,0.9,0.9,1.0); }
+      for(let k=0;k<6;k++){ const mt=[MAT.cargoA,MAT.cargoD,MAT.cargoE,MAT.cargoB][k%4]; o9_case(m.s*(-40.5+k),0.165,23,0.9,0.95,1.1,0,mt,true); o9_case(m.s*(-40.5+k),1.27,23,0.9,0.9,1.0,0,[MAT.cargoE,MAT.cargoA,MAT.cargoC][k%3],true); }
       for(let k=0;k<6;k++){ const x=-43.2+k*1.9; m.vis([MAT.cargoD,MAT.cargoA,MAT.cargoC][k%3],x,0.55,27.7,1.7,1.1,0.6); m.vis([MAT.cargoE,MAT.cargoB][k%2],x,1.65,27.7,1.6,1.1,0.58); m.vis([MAT.cargoA,MAT.cargoC,MAT.cargoD][(k+1)%3],x,2.55,27.7,1.5,0.7,0.56); }
       m.vis(MAT.cargoA,-45,0.5,26.9,2.0,1.0,2.0); m.vis(MAT.cargoE,-45,1.4,26.9,1.9,0.8,1.9,0.1); m.vis(MAT.stTrim,-45,1.82,26.9,1.96,0.04,1.96,0.1);
       for(const [dx,dz] of [[-0.3,-0.3],[0.3,-0.3],[-0.3,0.3],[0.3,0.3]]){ m.sh(dx>0?MAT.cargoB:MAT.cargoD,G_CYL,-37.5+dx,0.5,18.6+dz,0.28,1.0,0.28); m.sh(MAT.stTrim,G_CYL,-37.5+dx,0.986,18.6+dz,0.29,0.04,0.29); }   /* fb6: the lid sits over the drum's top (same plane before) */
@@ -15611,7 +15844,7 @@ function dt_relief3(PV,HB,M){ const g0=GY; GY=0; const PI=Math.PI, asph=dt_aspha
       { const sr=3.0, f0=F.xz(w/2+sr,0); dt_r3slope(MAT.dt_conc,f0[0],f0[1],F.ry-PI/2,h,sr,d,y,{vis:false});
         const P4=[F.p(w/2+sr,y+0.004,-d/2),F.p(w/2+sr,y+0.004,d/2),F.p(w/2,yt,d/2),F.p(w/2,yt,-d/2)]; dt_r4q(pave,P4,P4.map(p=>[p[0]/8,p[2]/8]),[0,1,0]);
         for(const e of [-1,1]){ dt_r4q(CONC,[F.p(w/2+sr,y,e*d/2),F.p(w/2,y,e*d/2),F.p(w/2,yt,e*d/2)],[[0,0],[sr/2.4,0],[sr/2.4,h/2.4]],F.d(0,0,e));
-          const q=F.xz(w/2+sr/2,e*(d/2-0.054)); pushBox(MAT.kerb,q[0],y+h/2+0.05,q[1],Math.hypot(sr,h),0.1,0.12,F.ry,0,Math.atan2(h,sr),false); }
+          const q=F.xz(w/2+sr/2,e*(d/2-0.054)); pushBox(MAT.kerb,q[0],y+h/2+0.05,q[1],Math.hypot(sr,h),0.1,0.12,F.ry,0,-Math.atan2(h,sr),false); }
         dt_r4q(TACT,[F.p(w/2+sr+0.1,y+0.006,-1.2),F.p(w/2+sr+0.1,y+0.006,1.2),F.p(w/2+sr+0.7,y+0.006,1.2),F.p(w/2+sr+0.7,y+0.006,-1.2)],[[0,0],[8,0],[8,2],[0,2]],[0,1,0],false); }
       /* the planted box on the road side: concrete, a coping, earth, a clipped hedge and flowers */
       { const pw=w-1.6, pz=d/2-0.25; sol(F,0,yt,pz,pw,0.75,0.5); tb(F,CONC,0,yt,pz,pw,0.68,0.5,2.4,'nsew'); bx(F,MAT.kerb,0,yt+0.715,pz,pw+0.06,0.07,0.56,0); bx(F,EARTH,0,yt+0.755,pz,pw-0.1,0.012,0.4,0,false);
@@ -15753,8 +15986,8 @@ function dt_mapB(HB,PV,M){
       for(const x of [-75,-67]) dt_wallRun(F,X(x),fz,X(x),bz,H,0.2,MAT.shopWall,[{at:az(-28.4),w:2.0,y0:0,y1:2.6}],MAT.metal);
       for(const x of [-82,-79.5,-77,-72.5,-69.5,-64,-61]) dt_box(MAT.lightP,X(x),H-0.04,Z(-30),1.6,0.05,0.4,0,false);
       // the convenience store: two shelf islands, a fridge wall that runs to the ceiling, the till, a copier and the ATM
-      for(const x of [-81.2,-78.4]){ box(X(x),0,Z(-30.6),0.8,1.5,3.4,MAT.shelf,true,0);
-        [MAT.canvasR,MAT.canvasB,MAT.canvasY].forEach((mm,k)=>{ dt_box(mm,X(x)+0.42,0.45+k*0.48,Z(-30.6),0.03,0.2,3.2,0,false); dt_box(mm,X(x)-0.42,0.45+k*0.48,Z(-30.6),0.03,0.2,3.2,0,false); }); }
+      for(const x of [-81.2,-78.4]){ o9_shelf(X(x),0,Z(-30.6),0.8,1.5,3.4,0,MAT.shelf);
+        }
       box(X(-79.5),0,Z(-33.4),8.6,H,0.8,MAT.shelf,true,0); pushSign(fridgeMat(),X(-79.5),1.2,Z(-33.4)+s*0.41,8.4,2.0,0.02,r,[4]);
       pushSign(dt_board('DRINK','冷たいお飲み物','#0e8a7a','#ffffff',1024,128),X(-79.5),2.75,Z(-33.4)+s*0.41,7.0,0.88,0.02,r,[4]);
       box(X(-76.4),0,Z(-31.6),0.9,1.0,2.8,MAT.wood,true,0); dt_box(MAT.dark,X(-76.4),1.15,Z(-31.2),0.4,0.3,0.4,0,false); dt_box(MAT.dark,X(-76.4),1.1,Z(-32.4),0.5,0.2,0.4,0,false);
@@ -15765,7 +15998,7 @@ function dt_mapB(HB,PV,M){
       box(X(-71.3),0,Z(-31.2),5.4,1.05,0.7,MAT.wood,true,0); box(X(-71.3),0,Z(-33.4),5.4,0.9,0.8,MAT.metal,true,0);
       for(const x of [-73.4,-71.6,-69.8]){ pushShape(MAT.metal,G_CYL,X(x),1.15,Z(-33.4),0.32,0.5,0.32,0,0); addCollider(X(x),0.9,Z(-33.4),0.64,0.5,0.64,0); }
       for(let x=-73.6;x<-68.9;x+=1.15){ pushShape(MAT.dark,G_CYL,X(x),0.36,Z(-30.3),0.2,0.72,0.2,0,0); addCollider(X(x),0,Z(-30.3),0.36,0.72,0.36,0); }
-      box(X(-73.4),0,Z(-27.6),1.2,0.75,0.8,MAT.wood,true,0);
+      o9_table(X(-73.4),0,Z(-27.6),1.2,0.75,0.8,0,MAT.wood);
       box(X(-68.0),0,Z(-26.75),0.9,1.6,0.6,MAT.vendW,true,0); pushSign(dt_board('食券','先に食券をお買い求めください','#f4f4f0','#b01818',256,128),X(-68.0),1.25,Z(-26.75)-s*0.31,0.8,0.4,0.01,r+PI,[4]);
       pushSign(dt_board(s>0?'とんこつ 780 / 醤油 750 / つけ麺 850':'醤油 700 / 塩 720 / 餃子 380','ご注文は食券で','#2a1a10','#ffe8b0',1024,128),X(-71.3),2.9,Z(-33.79)-s*0.045,5.0,0.62,0.01,r,[4]);
       if(typeof ENVFX!=='undefined'&&norenMat(N.noren).map){ ENVFX.cloth(X(-70.6)-Math.cos(r)*1.0,2.6,fo+s*0.06+Math.sin(r)*1.0,2.0,0.7,r,{mode:'hang',map:norenMat(N.noren).map,color:0xffffff,slits:2,amp:0.05}); dt_box(MAT.dark,X(-70.6),2.62,fo+s*0.06,2.24,0.04,0.04,r,false); }
@@ -15774,7 +16007,7 @@ function dt_mapB(HB,PV,M){
       for(const zz of [-30.2,-32.4]){ box(X(-62.5),0,Z(zz),5.4,1.5,1.0,MAT.cabinet,true,0);
         for(let k=0;k<4;k++) pushSign(gameScreenMat(),X(-64.6+k*1.4),1.15,Z(zz),0.9,0.52,1.04,0,[4,5]); }
       for(const x of [-60.4,-64.4]){ box(X(x),0,Z(-27.9),1.4,0.9,1.4,MAT.neonP,true,0); box(X(x),0.9,Z(-27.9),1.4,1.1,1.4,MAT.lobbyGl,true,0); dt_box(MAT.neonY,X(x),2.03,Z(-27.9),1.44,0.06,1.44,0,false); }
-      box(X(-59.2),0,Z(-33.3),1.4,1.0,1.0,MAT.wood,true,0);
+      o9_counter(X(-59.2),0,Z(-33.3),1.4,1.0,1.0,0,MAT.wood,MAT.o9_woodD);
       // ---- the facade: shop fascia boards (3.3-4.2), the LED ticker (4.45-4.95), tenant boards and blades above, all on a grid ----
       const SH=[[-79.5,7.4,N.mart[0],N.mart[1],N.mart[2],'#ffffff'],[-71,6.6,N.ramen[0],N.ramen[1],N.ramen[2],'#fff3c8'],[-62.5,7.4,N.game[0],N.game[1],N.game[2],N.game[3]]];
       for(const [x,w,a,b,bg,fg] of SH) dt_wallBoard(dt_board(a,b,bg,fg,Math.round(128*w/0.9),128),X(x),3.75,fo,w,0.9,r);
@@ -15812,7 +16045,7 @@ function dt_mapB(HB,PV,M){
       for(const [u,v] of [[9,3.5],[15.5,D-3.5],[20.6,3.5]]) car(U(u),V(v),R(H2+(u%2?0.06:-0.05)),[MAT.carA,MAT.carB,MAT.taxi][(u|0)%3]);
       for(const u of [6,22]) dt_lamp(U(u),V(0.7),R(0));
       GY=PV; box(U(rw+1.3),0,V(D-2.2),0.5,1.3,0.5,MAT.vendY||MAT.neonY,true,0); dt_box(MAT.hazard,U(rw+1.3+1.6),1.05,V(D-2.2),3.0,0.1,0.1,0,false);
-      box(U(W-4.5),0,V(D-1.4),0.8,1.4,0.6,MAT.metal,true,0); dt_box(MAT.dt_twin,U(W-4.5),1.05,V(D-1.4)+s*0.31,0.5,0.35,0.02,0,false);
+      o9_kiosk(U(W-4.5),0,V(D-1.4),0.8,1.4,0.6,s>0?0:Math.PI,MAT.metal);
       pushSign(dt_board('P','空車 ・ 24h','#1450a8','#ffffff',256,256),U(W-1.6),3.35,V(D+0.06),1.2,1.2,0.02,s>0?0:Math.PI,[4]); dt_box(MAT.dark,U(W-1.6),3.35,V(D+0.04),1.28,1.28,0.03,0,false);
       for(const du of [-0.45,0.45]) dt_box(MAT.metal,U(W-1.6+du),4.1,V(D+0.04),0.04,0.3,0.04,0,false);
       pushSign(dt_board('立体駐車場','PARKING ・ 24h ・ 2F 屋上','#1450a8','#ffffff',768,128),U(W/2),top+1.75,V(D-0.1),6,1.0,0.02,s>0?0:Math.PI,[4]); dt_box(MAT.dark,U(W/2),top+1.75,V(D-0.12),6.1,1.1,0.03,0,false);
@@ -15833,9 +16066,9 @@ function dt_mapB(HB,PV,M){
     dt_subway(m,s>0?'A1出口':'B2出口');
     GY=PV;
     { // the alley between the shops and the car park: bins, an air-con wall, crates
-      for(const z of [-36,-44]) box(X(-55.2),0,Z(z),1.6,1.3,1.1,MAT.cargoA,true,0.0);
+      for(const z of [-36,-44]) o9_bin(X(-55.2),0,Z(z),1.6,1.3,1.1,0,MAT.cargoA);
       for(let k=0;k<4;k++) dt_box(MAT.metal,X(-57.5),2.2+k*0.9,Z(-40+k*2.3),0.6,0.6,0.8,0,false);
-      trash(X(-55.5),Z(-40),1.2,8); box(X(-57.2),0,Z(-48.6),1.0,0.8,1.2,MAT.wood,true,0); }
+      trash(X(-55.5),Z(-40),1.2,8); o9_crate(X(-57.2),0,Z(-48.6),1.0,0.8,1.2,0,MAT.wood); }
     // ===== SW: the izakaya, the karaoke/mahjong floors stacked above it =====
     { const [x0,x1]=RX(-72,-57), fz=Z(24), bz=Z(36), F=WF(), H=4.6, at=x=>Math.abs(X(x)-x0), ry=r+PI, fo=fz-s*0.15;
       box(X(-64.5),H,Z(30),15.3,0.4,12.3,MAT.concrete2,false,0); addCollider(X(-64.5),H-0.3,Z(30),15.42,34.3-H,12.42,0);
@@ -15849,8 +16082,8 @@ function dt_mapB(HB,PV,M){
       box(X(-66),0,Z(33.6),9,1.05,0.7,MAT.wood,true,0);
       box(X(-66),0,Z(35.5),9,H,0.4,MAT.wood,true,0); for(let k=0;k<3;k++){ dt_box(MAT.winLit,X(-66),1.4+k*0.55,Z(35.5)-s*0.21,8.6,0.04,0.02,0,false); for(let i=0;i<22;i++) pushShape(i%3?MAT.wearCan2:MAT.wearCan,G_CYL,X(-70.2+i*0.4),1.55+k*0.55,Z(35.5)-s*0.12,0.07,0.28,0.07,0,0,false); }
       for(let x=-70;x<-61.9;x+=1.3){ pushShape(MAT.dark,G_CYL,X(x),0.36,Z(32.7),0.2,0.72,0.2,0,0); addCollider(X(x),0,Z(32.7),0.36,0.72,0.36,0); }
-      for(const [x,z] of [[-69.6,27.6],[-61.4,27.6],[-69.6,30.6],[-61.4,30.6]]){ box(X(x),0,Z(z),1.6,0.72,0.9,MAT.wood,true,0);
-        for(const dz of [-0.85,0.85]) box(X(x),0,Z(z+dz),1.4,0.44,0.5,MAT.tatami,true,0); }
+      for(const [x,z] of [[-69.6,27.6],[-61.4,27.6],[-69.6,30.6],[-61.4,30.6]]){ o9_table(X(x),0,Z(z),1.6,0.72,0.9,0,MAT.wood);
+        for(const dz of [-0.85,0.85]) o9_bench(X(x),0,Z(z+dz),1.4,0.44,0.5,0,MAT.tatami,MAT.wood); }
       box(X(-63.4),0,Z(27.4),0.15,1.25,3.0,MAT.wood,true,0); box(X(-67.8),0,Z(27.4),0.15,1.25,3.0,MAT.wood,true,0);
       for(const x of [-69,-65.5,-62]) dt_box(MAT.winLit,X(x),H-0.04,Z(29.5),1.2,0.05,0.4,0,false);
       for(let i=0;i<7;i++){ pushShape(MAT.lanternR,G_CYL,X(-70+i*1.3),3.4,Z(34.4),0.2,0.4,0.2,0,0,false); dt_box(MAT.dark,X(-70+i*1.3),(3.58+H)/2,Z(34.4),0.025,H-3.58,0.025,0,false); }   // each on a cord from the ceiling
@@ -15895,7 +16128,7 @@ function dt_mapB(HB,PV,M){
       for(const a of [6,22]) box(ax(a),0,(z0+z1)/2+s*1.5,0.8,H,0.8,MAT.dt_tile,true,0);
       box(ax(14),0,(z0+z1)/2+s*3.4,4.0,1.05,1.2,MAT.dt_gold,true,0);
       pushSign(dt_board('ご案内','INFORMATION','#1a1a1a','#e8c870',512,128),ax(14),2.1,(z0+z1)/2+s*3.4,1.6,0.4,0.06,0,[4,5]); for(const e of [-0.6,0.6]) dt_box(MAT.metal,ax(14)+e,1.48,(z0+z1)/2+s*3.4,0.05,0.86,0.05,0,false);
-      for(const a of [3,25]) box(ax(a),0,back+fN*1.4,3,0.45,0.7,MAT.wood,true,0);
+      for(const a of [3,25]) o9_bench(ax(a),0,back+fN*1.4,3,0.45,0.7,0,MAT.wood);
       for(const a of [10,13.5]){ dt_box(MAT.metal,ax(a),1.25,back+fN*0.2,1.6,2.5,0.04,0,false); dt_box(MAT.dt_gold,ax(a),2.65,back+fN*0.2,1.7,0.25,0.05,0,false); }
       pushSign(dt_board('フロアガイド',s>0?'B1 食品 / 1F 化粧品 / 2F 婦人服 / 3F 紳士服 / 4F 催事場':'B1 フードコート / 1F コスメ・雑貨 / 2F ファッション / 3F シネマ','#f4f0e6','#3a2a10',1024,192),ax(18.5),2.0,back+fN*0.2,2.6,0.5,0.02,s>0?PI:0,[4]);
       // the entrance: gold canopy, the name in gold on the fascia, flags
@@ -15917,7 +16150,7 @@ function dt_mapB(HB,PV,M){
       const sx0=X(-51.4), sr=(ty)/13; dt_stair(sx0,Z(40.6),R(PI),13,sr,0.6,1.8,0);
       box(sx0,0,Z(31.8),2.0,ty,2.0,MAT.concrete2,true,0);
       GY=PV+ty;
-      for(const [a,b] of [[-44,28],[-29,28.6],[-40,31.2],[-26,31.6]]){ box(X(a),0,Z(b),1.1,0.74,1.1,MAT.wood,true,0); for(const d of [-0.85,0.85]) box(X(a)+d,0,Z(b),0.45,0.45,0.45,MAT.metal,true,0); }
+      for(const [a,b] of [[-44,28],[-29,28.6],[-40,31.2],[-26,31.6]]){ o9_table(X(a),0,Z(b),1.1,0.74,1.1,0,MAT.wood,MAT.o9_steelD); for(const d of [-0.85,0.85]) o9_stool(X(a)+d,0,Z(b),0.45,0.45,0.45,0,MAT.o9_steel,MAT.o9_steelD); }
       for(const a of [-47.5,-33,-24.5]) { box(X(a),0,Z(26.2),1.8,0.7,0.9,MAT.kerb,true,0); pushShape(MAT.leaf,G_ICO,X(a),1.05,Z(26.2),0.9,0.5,0.5,0,0); }
       for(const a of [-42,-30]) pushShape(MAT.dt_white,G_CONE,X(a),2.1,Z(29.8),1.5,0.5,1.5,0,0,false);
       for(const a of [-42,-30]) dt_box(MAT.metal,X(a),1.0,Z(29.8),0.06,2.0,0.06,0,false);
@@ -15930,7 +16163,7 @@ function dt_mapB(HB,PV,M){
       GY=PV+1.2; const fx=(x0+x1)/2, fz=(z0+z1)/2;
       box(fx,0,fz,4,0.6,4,MAT.kerb,true,0); pushShape(MAT.neonC,G_CYL,fx,0.65,fz,1.6,0.1,1.6,0,0,false);
       for(const ox of [-8,8]){ box(fx+ox,0,fz,1.4,0.6,1.4,MAT.kerb,true,0); pushShape(MAT.bark,G_CYL,fx+ox,1.8,fz,0.18,2.4,0.18,0,0); addCollider(fx+ox,0.6,fz,0.36,2.4,0.36,0); pushShape(MAT.leaf,G_ICO,fx+ox,3.6,fz,1.7,1.4,1.7,ox,0); }
-      for(const ox of [-4.5,4.5]) box(fx+ox,0,fz+s*1.8,2.2,0.45,0.6,MAT.wood,true,0);
+      for(const ox of [-4.5,4.5]) o9_bench(fx+ox,0,fz+s*1.8,2.2,0.45,0.6,0,MAT.wood);
       GY=PV; }
     dt_tower(X(-70),Z(50.5),28,15,52,1,{size:12});
     dt_tower(X(-40),Z(53),32,14,40,3,{size:12});
@@ -15939,7 +16172,7 @@ function dt_mapB(HB,PV,M){
       for(let k=0;k<4;k++) dt_box(MAT.dt_paint,X(-24+0.2),0.006,Z(44+k*3.4),0.12,0.012,0.12,0,false);
       for(let k=0;k<5;k++) dt_box(MAT.dt_paint,X(-20.5),0.006,Z(43.5+k*3.0),6.5,0.012,0.12,0,false);
       car(X(-20.5),Z(45),R(PI+0.03),MAT.carB); car(X(-20.6),Z(51),R(0.04),MAT.carC);
-      box(X(-17.3),0,Z(48),0.6,1.45,0.5,MAT.dt_paintY,true,0);
+      o9_kiosk(X(-17.3),0,Z(48),0.6,1.45,0.5,R(0),MAT.dt_paintY);
       dt_solid(MAT.metal,X(-17.0),0,Z(55.5),0.2,5.0,0.2,0); pushSign(dt_board('P','20分 ¥400','#ffde00','#1a1a1a',256,256),X(-17.0),5.6,Z(55.5),1.2,1.2,0.3,0,[0,1,4,5]); dt_box(MAT.dark,X(-17.0),5.6,Z(55.5),1.25,1.25,0.25,0,false);
       for(const z of [42.6,57.6]) dt_guard(X(-24),Z(z),X(-16.2),Z(z)); }
     GY=PV;
@@ -15949,7 +16182,7 @@ function dt_mapB(HB,PV,M){
       GY=PV;
       for(const z of [-56.4,-51.6,-46.8]){ dt_solid(MAT.metal,X(0),0,Z(z),0.28,4.97,0.28,0); }
       dt_box(MAT.dt_white,X(0),5.12,Z(-50.3),4.6,0.24,13.6,0,false); dt_box(MAT.dt_lamp,X(0),4.98,Z(-50.3),3.6,0.04,12.6,0,false);
-      for(const z of [-55,-48.2]) box(X(-1.6),0,Z(z),0.5,0.45,2.4,MAT.metal,true,0);
+      for(const z of [-55,-48.2]) o9_bench(X(-1.6),0,Z(z),0.5,0.45,2.4,0,MAT.o9_steel,MAT.o9_steelD);
       for(const [z,t] of [[-44.2,N.stop+' 1番'],[-53.4,N.stop+' 2番']]){ dt_solid(MAT.metal,X(-2.2),0,Z(z),0.1,2.7,0.1,0); pushSign(dt_board('バス','のりば','#ffffff','#0a3a7a',160,160),X(-2.2),2.95,Z(z),0.5,0.5,0.05,R(H2),[4,5]);
         pushSign(dt_board(t,'新都心循環 ・ 港南 ・ 中央公園','#0a3a7a','#ffffff',768,160),X(-2.14),2.2,Z(z),0.01,0.42,2.0,0,[0,1]); }
       dt_solid(MAT.metal,X(2.2),0,Z(-45),0.1,2.7,0.1,0); pushSign(dt_board('タクシー','のりば TAXI','#1a1a1a','#ffd23a',160,160),X(2.2),2.95,Z(-45),0.55,0.55,0.05,R(-H2),[4,5]);
@@ -15992,7 +16225,7 @@ function dt_mapC(HB,PV,M){
     { const pz=[34,45,56]; for(const z of pz) dt_pole(X(-12.75),Z(z),R(0)); for(let i=0;i<pz.length-1;i++) dt_wires(X(-12.75),Z(pz[i]),X(-12.75),Z(pz[i+1])); }
     vending(X(-67.75),Z(-25.35),R(0),0);   /* its bin stands between the two machines, not inside the next one */ vending(X(-66.25),Z(-25.35),R(0),1);
     vending(X(-19.55),Z(-40.6),R(H2),2); vending(X(-19.55),Z(-42.1),R(H2),0);
-    vending(X(-21.4),Z(26.85),R(H2),1); vending(X(-21.4),Z(28.4),R(H2),2);
+    vending(X(-21.4),Z(31.4),R(H2),1); vending(X(-21.4),Z(32.95),R(H2),2);   /* beside the side door (z 26.9..29.1), not across it */
     for(let k=0;k<5;k++) dt_bike(X(-82.6+k*0.62),Z(-24.9),R(0.12));
     addCollider(X(-81.36),0,Z(-24.9),3.4,1.0,1.1,0);
     for(let k=0;k<4;k++) dt_bike(X(-19.3),Z(-46+k*0.62),R(H2+0.1));
@@ -16449,7 +16682,7 @@ function mapLiner(){
       T6.forEach(([x,z],i)=>{ rtable(x,z,0,MAT.cloth1,i===1||i===4); if(i!==1&&i!==4) for(let k=0;k<5;k++){ const a=k*1.26+i; chair(x+Math.cos(a)*1.2,z+Math.sin(a)*1.2,-a+PI/2,0,(k+i)%4===0); } });
       for(const x of [-21.5,-14.5]){ sh(MAT.liner_gold,G_CYL,x,3.55,-6,0.7,0.25,0.7); fxCh.push([X(x),Z(-6)]); pv(MAT.wire,x,4.01,-6,0.02,0.68,0.02); }   /* the chandelier's cable reaches the ceiling */
       shards(-20,-7,0,14); for(let k=0;k<6;k++) pv(MAT.liner_gold,-20+whash(k,4,1)*1.4-0.7,0.03,-7+whash(k,5,1)*1.4-0.7,0.12,0.05,0.12,k);   // a fallen chandelier's pieces
-      B(-26.8,-1.0,-25.4,0.8,0,1.2,MAT.wood);   // stacked chairs in the corner
+      o9_cabinet(X(-26.1),0,Z(-0.1),1.4,1.2,1.8,0,MAT.wood,s>0?3:-3);   // a sideboard in the corner
     } else {
       B(-24,-0.4,-14,0.9,0,1.0,MAT.liner_ss); V(-24,0.75,-14,0.9,1.0,1.6,MAT.liner_panel);       // buffet counter with its back screen
       for(let x=-23;x<-14;x+=2.3){ pv(MAT.liner_ss,x,1.06,0.2,1.6,0.1,0.9); pv(MAT.liner_glass,x,1.32,-0.28,1.8,0.45,0.03,0,-0.55); sh(MAT.liner_ss,G_CYL,x-0.4,1.15,0.2,0.2,0.12,0.2); }
@@ -16457,7 +16690,7 @@ function mapLiner(){
       T6.forEach(([x,z],i)=>{ if(i===1||i===4){ B(x-0.6,z-0.06,x+0.6,z+0.06,0,1.2,MAT.woodDark); return; }
         B(x-0.6,z-0.6,x+0.6,z+0.6,0,0.76,MAT.cloth1); for(const [a,b] of [[0,-0.95],[0,0.95],[-0.95,0],[0.95,0]]) chair(x+a,z+b,Math.atan2(-a,-b),0,(i+a+b)%3===0);
         for(const [a,b] of [[0.3,0.3],[-0.3,-0.2]]) sh(MAT.hullW,G_CYL,x+a,0.78,z+b,0.14,0.02,0.14); });
-      B(-26.8,-1.0,-25.4,0.8,0,1.2,MAT.woodDark); B(-26.85,-7.5,-26.3,-5.0,0,WH,MAT.woodDark);
+      o9_cabinet(X(-26.1),0,Z(-0.1),1.4,1.2,1.8,0,MAT.woodDark,s>0?3:-3); B(-26.85,-7.5,-26.3,-5.0,0,WH,MAT.woodDark);
       for(let k=0;k<12;k++) sh(k%2?MAT.liner_bottle:MAT.liner_amber,G_CYL,-26.28,0.4+(k%4)*0.5,-7.1+Math.floor(k/4)*0.9,0.04,0.04,0.25,0,PI/2);
       pv(MAT.wearStain,-17,0.04,-6.5,2.4,0.004,1.6,0.6); shards(-16,-2.5,0,10); shards(-21,-7,0,8);
     }
@@ -16509,12 +16742,12 @@ function mapLiner(){
       for(let x=-36;x<0;x+=2) pv(MAT.rail,x,0.55,zs*16.15,0.06,1.1,0.06);
     }
     B(-31,-15.5,-28.6,-13.6,0,1.2,MAT.cargoD); suitcase(-30.1,-13.2,0,1,false); suitcase(-29.4,-13.1,0,4,true);
-    B(-8,14.6,-6.1,15.9,0,1.2,MAT.cargoA); jacket(-23,14.2,0,0.9); jacket(-5,-14.4,0,2.6); TR(-26,-14,1.4,6); TR(-3,14.5,1.2,5);
+    o9_case(X(-7.05),0,Z(15.25),1.9,1.2,1.3,0,MAT.cargoA); jacket(-23,14.2,0,0.9); jacket(-5,-14.4,0,2.6); TR(-26,-14,1.4,6); TR(-3,14.5,1.2,5);
     PD(-19,13.6,0.8); CR(-22,2.7,-12.16,PI,1.5); LK(-26,3.9,12.16,0,0.9); CH(-36.12,3.6,-12.12,-PI/4,0.4);
     // ---- the open mooring deck (spawn): winches, bollards, provisions, the hatch ----
     for(const zs of [-1,1]){ B(-45.6,zs*12.4,-43.6,zs*10.4,0,1.0,MAT.dark); sh(MAT.metal,G_CYL,-44.6,1.45,zs*11.4,0.55,0.9,0.55,0,PI/2); addCollider(X(-44.6),1.0,Z(zs*11.4),1.1,1.0,0.9,0);
       for(const x of [-45,-39]){ sh(MAT.dark,G_CYL,x,0.35,zs*15.4,0.22,0.7,0.22); sh(MAT.dark,G_CYL,x+0.6,0.35,zs*15.4,0.22,0.7,0.22); addCollider(X(x+0.3),0,Z(zs*15.4),1.04,0.7,0.44,0); } }
-    B(-39.6,-10.6,-37.6,-8.4,0,1.3,MAT.wood); V(-39.3,-10.3,-38.1,-9.1,1.3,0.05,MAT.cargoC); B(-40.4,8.6,-39.0,10.0,0,1.1,MAT.wood);
+    o9_crate(X(-38.6),0,Z(-9.5),2.0,1.3,2.2,0,MAT.wood); V(-39.3,-10.3,-38.1,-9.1,1.3,0.05,MAT.cargoC); o9_crate(X(-39.7),0,Z(9.3),1.4,1.1,1.4,0,MAT.wood);
     B(-45.8,-6,-44.6,6,0,0.35,MAT.hullN); V(-45.85,-6.05,-44.55,6.05,0.35,0.012,MAT.hazard);
     for(let i=0;i<4;i++) suitcase(-39.3+i*0.55,-8.05-(i%2)*0.12,0,i+(A?0:3),i===2);   /* lined up along the provisions crate, clear of the doorway */
     sg(liner_board('deck5','DECK 5 · PROMENADE','プロムナードデッキ · 救命艇は上のデッキ6','#1d2b44','#f4f1e6'),-36.17,3.3,-8.4,3.2,0.8,-PI/2);
@@ -16566,7 +16799,7 @@ function mapLiner(){
     for(const zs of [-1,1]){
       B(-35.8,zs*11.8,-33.4,zs*9.6,0,0.6,MAT.cloth1); V(-35.85,zs*11.85,-33.35,zs*11.6,0,1.25,MAT.liner_panel); V(-35.6,zs*11.5,-33.6,zs*10.9,0.6,0.16,MAT.hullW);
       V(-35.5,zs*10.6,-33.7,zs*9.7,0.6,0.08,zs>0?MAT.liner_carpetB:MAT.canal_bloomB);
-      B(-35.8,zs*8.9,-34.3,zs*8.15,0,0.85,MAT.liner_carpet); B(-28.0,zs*11.85,-27.15,zs*10.6,0,0.8,MAT.wood); pv(MAT.screen,-27.112,1.6,zs*10,0.03,0.7,1.2);
+      o9_sofa(X(-35.05),0,Z(zs*8.525),1.5,0.85,0.75,(s*zs>0?0:Math.PI),MAT.liner_carpet); o9_cabinet(X(-27.575),0,Z(zs*11.225),0.85,0.8,1.25,0,MAT.wood,s>0?3:-3); pv(MAT.screen,-27.112,1.6,zs*10,0.03,0.7,1.2);
       suitcase(-33,zs*9.2,0,zs>0?1:4,true); TR(-31,zs*10,0.9,3); lamp(-31.5,zs*10);
     }
     // ---- the cabins: twenty of them in four rows, each furnished a little differently ----
@@ -16608,7 +16841,7 @@ function mapLiner(){
       for(const z of [-3.6,-1.8,0]) { pv(MAT.wire,-23.8,3.775,z,0.02,1.15,0.02); sh(MAT.liner_gold,G_CONE,-23.8,3.1,z,0.2,0.2,0.2); }
       shards(-24,-2,0,10); PD(-24.3,-0.6,0.6);
       for(const [x,z,ry] of [[-20.5,-3.6,0],[-20.5,3.4,PI],[-15.2,-3.8,0]]){ B(x-1.4,z-0.45,x+1.4,z+0.45,0,0.75,MAT.sofa); V(x-1.4,z+(ry?-0.45:0.25),x+1.4,z+(ry?-0.25:0.45),0.75,0.35,MAT.sofa);
-        B(x-0.6,z+(ry?-1.9:1.0),x+0.6,z+(ry?-1.0:1.9),0,0.45,MAT.teak); }
+        o9_lowtable(X(x),0,Z(z+(ry?-1.45:1.45)),1.2,0.45,0.9,0,MAT.teak,MAT.o9_woodD); }
       B(-15.6,1.8,-13.8,3.6,0,1.0,MAT.dark); pv(MAT.dark,-14.7,1.42,2.4,1.9,0.04,1.4,0,-0.6); pv(MAT.hullW,-14.7,0.95,1.8,1.6,0.06,0.18);   // the lounge piano
       pv(MAT.wearStain,-17,0.04,2.4,1.8,0.004,1.1,0.7); TR(-21,0,1.6,7);
     } else {
@@ -17158,7 +17391,7 @@ function castle_bales(x,z,y,ry,n){ n=n||3; for(let i=0;i<n+(n>2?1:0);i++){ const
     const px=x+lx_(u,0,ry), pz=z+lz_(u,0,ry), py=hi?0.81:0.3;
     pushShape(MAT.castle_straw,G_CYL,px,y+py,pz,0.3,0.9,0.3,ry,Math.PI/2); for(const k of [-0.3,0.3]) pushShape(MAT.castle_wood,G_CYL,px+lx_(0,k,ry),y+py,pz+lz_(0,k,ry),0.31,0.04,0.31,ry,Math.PI/2,false); }
   addCollider(x,y,z,n>2?(n-1)*0.62+0.6:n*0.62,n>2?1.2:0.6,0.95,ry); }
-function castle_crate(x,z,y,ry,w,h,d){ box(x,y,z,w,h,d,MAT.castle_woodL,true,ry); pushBox(MAT.castle_black,x,y+h-0.06,z,w+0.02,0.04,d+0.02,ry,0,0,false); pushBox(MAT.castle_black,x,y+0.06,z,w+0.02,0.04,d+0.02,ry,0,0,false); }
+function castle_crate(x,z,y,ry,w,h,d){ o9_crate(x,y,z,w,h,d,ry,MAT.castle_woodL,MAT.castle_black); }
 /** a big festival drum on its stand */
 function castle_taiko(x,z,y,ry){ pushShape(MAT.castle_lacq,G_CYL,x,y+1.05,z,0.75,0.95,0.75,ry,Math.PI/2); for(const k of [-0.49,0.49]) pushShape(MAT.castle_paper,G_CYL,x+lx_(0,k,ry),y+1.05,z+lz_(0,k,ry),0.7,0.03,0.7,ry,Math.PI/2,false);
   for(const k of [-0.5,0.5]) pushBox(MAT.castle_black,x+lx_(k,0,ry),y+0.4,z+lz_(k,0,ry),0.1,0.8,0.9,ry,0,0,false); addCollider(x,y,z,1.4,1.8,1.1,ry); }
@@ -17909,12 +18142,14 @@ function nx_poly(G,mat,pts,oz,nz){ const V=pts.map(p=>new THREE.Vector2(p[0],p[1
   for(const t of T) G.face(mat,t.map(i=>[pts[i][0],pts[i][1],oz]),[0,0,nz]); }
 /** a steel stair climbing the local +z of a frame turned by dir: solid steps (steel), grating treads, a striped nosing;
     side=+1/-1 puts a stepped balustrade on that local side (0 = none, 2 = both) */
-function nx_ssteps(F,x,z,dir,n,rise,run,width,side,y0){
-  const G=nx_at(F,x,z,dir), M=MAT; y0=y0||0;
+function nx_ssteps(F,x,z,dir,n,rise,run,width,side,y0,base){
+  const G=nx_at(F,x,z,dir), M=MAT; y0=y0||0; if(base===undefined) base=y0;
   for(let i=0;i<n;i++){ const top=y0+(i+1)*rise;
-    G.box(0,y0,(i+0.5)*run,width,(i+1)*rise,run+0.02,M.nx_steel,true);
-    G.vis(0,top+0.012,i*run+(run+0.075)/2,width-0.06,0.024,run-0.135,M.nx_grate); G.vis(0,top+0.015,i*run+0.06,width-0.06,0.03,0.09,M.nx_haz);
-    for(const sd of side===2?[-1,1]:side?[side]:[]) G.box(sd*(width/2+0.06),y0,(i+0.5)*run,0.12,(i+1)*rise+0.95,run,M.nx_steelL,true); }
+    G.box(0,base,(i+0.5)*run,width,top-base,run+0.02,M.nx_steel,true);
+    G.vis(0,top+0.012,i*run+(run+0.075)/2,width-0.06,0.024,run-0.135,M.nx_grate); G.vis(0,top+0.015,i*run+0.06,width-0.06,0.03,0.09,M.nx_haz); }
+  // the rail: a stringer, newels, posts, a handrail and a knee rail that follow the pitch (1.0 m above every tread, like the level rails it meets)
+  for(const sd of side===2?[-1,1]:side?[side]:[]){ const lx=sd*(width/2+0.04), L=n*run;
+    o9_rail(G.X(lx,0),y0+rise/2,G.Z(lx,0),G.X(lx,L),y0+(n+0.5)*rise,G.Z(lx,L),{h:0.97,mat:M.nx_steelL,gap:1.25,mid:1,str:M.nx_steel,seg:run,drop:rise/2,cb:0.3,post:0.07,cw:0.08}); }
   return y0+n*rise;
 }
 /** a bench of planks on black legs */
@@ -18318,7 +18553,7 @@ function mapPolar(){
     pl_slab(F,-9,-14,0,-9.15,U,0.3,M.nx_floorO);          // the met office over the loading bay
     pl_slab(F,-9,9.15,0,12.19,U,0.3,M.nx_floorO); pl_slab(F,-9,12.19,-6.8,13.8,U,0.3,M.nx_grate);   // stairwell top + landing
     pl_slab(F,-9,-9,-6.8,9,U,0.3,M.nx_grate); pl_slab(F,-6.8,-9,0,-6.8,U,0.3,M.nx_grate); pl_slab(F,-6.8,6.8,0,9,U,0.3,M.nx_grate);   // the gallery
-    pl_slab(F,-6.8,3.2,-5.1,4.6,U,0.3,M.nx_grate);        // landing at the foot of the high stair
+    pl_slab(F,-6.8,2.56,-5.1,4.6,U,0.3,M.nx_grate);       // landing at the foot of the high stair
     pl_slab(F,-33,-14,-9,5.6,R,0.3,M.nx_inW); pl_slab(F,-31.0,5.6,-9,14,R,0.3,M.nx_inW); pl_slab(F,-32.8,12.0,-31.0,14,R,0.3,M.nx_inW);   // the wing roof (the roof stair's well open)
     pl_slab(F,-9,-14,0,-9.15,R,0.3,M.nx_inW); pl_slab(F,-9,9.15,0,14,R,0.3,M.nx_inW);                // over the strips beside the shaft
     pl_slab(F,-9,-9,0,-7.2,R,0.15,M.nx_grate); pl_slab(F,-9,7.2,0,9,R,0.15,M.nx_grate);              // the high walkways
@@ -18384,7 +18619,10 @@ function mapPolar(){
     F.box(-21.6,0,-8.3,0.7,0.9,2.6,M.nx_steelL,true); F.vis(-21.6,0.92,-8.3,0.72,0.04,2.62,M.woodDark); F.box(-21.6,0.94,-7.6,0.4,0.3,0.6,M.nx_red,true);
     for(let i=0;i<3;i++) nx_cyl(F,M.nx_black,-23.0,i*0.3,-13.2,0.42,0.28);
     for(const [x,z] of [[-27.2,-6.75],[-26.4,-6.75],[-27.2,-7.55]]) nx_cyl(F,M.nx_orange,x,0,z,0.38,0.95);
-    nx_ssteps(F,-31.9,-13.65,0,14,4/14,0.4,1.6,1);
+    { const hL=8/7, gz=-12.0;                 // corner landing (4 risers up), then ten more to the mezzanine
+      nx_ssteps(F,-29.5,-12.9,-Math.PI/2,4,2/7,0.4,1.8,1);
+      F.box(-31.95,0,-12.9,1.7,hL,1.8,M.nx_steel,true); F.vis(-31.95,hL+0.012,-12.9,1.64,0.024,1.74,M.nx_grate);
+      nx_ssteps(F,-31.9,gz,0,10,2/7,(-8.05-gz)/10,1.6,1,hL,0); }
     lamp(-27,7.7,-11,2.0,0.5); lamp(-23,7.7,-11,2.0,0.5);
     { const [x,z]=W(-27,-10.5); const L=new THREE.PointLight(0xe8f2ff,0.85,20,1.5); L.position.set(x,6.6,z); world.add(L); }
     // the mezzanine: rail, a parts shelf
@@ -18400,13 +18638,13 @@ function mapPolar(){
     for(const [x,z] of [[-24.0,-1.6],[-24.0,1.6],[-20.0,-1.6],[-20.0,1.6]]){ const [wx,wz]=W(x,z); tableProp(wx,wz,F.rot);
       for(const dz of [-0.85,0.85]) F.box(x,0,z+dz,1.9,0.45,0.35,M.nx_plankD,true); }
     F.box(-26.5,0,-0.5,0.6,1.0,3.0,M.nx_steelL,true); F.vis(-26.5,1.02,-0.5,0.64,0.04,3.04,M.nx_steel);
-    F.box(-17.55,0,-3.0,0.7,2.0,1.2,M.pl_white,true); F.box(-17.55,0,1.2,0.6,0.9,1.6,M.nx_steelL,true);
+    F.box(-17.55,0,-3.0,0.7,2.0,1.2,M.pl_white,true); o9_cabinet(F.X(-17.55,1.2),0,F.Z(-17.55,1.2),0.6,0.9,1.6,F.rot,M.nx_steelL,-3);
     rsign('ms','MESS',side+' · 12 SEATS',-22.0,2.95,-3.83,0);
     // the core lab: benches with sample tubes, the core freezers
     F.box(-14.2,0,-3.2,4.0,0.95,0.9,M.nx_lab,true); F.vis(-14.2,0.97,-3.2,4.0,0.04,0.92,M.nx_black);
     for(let i=0;i<5;i++) F.box(-15.6+i*0.7,0.99,-3.2,0.14,0.5,0.14,i%2?M.nx_glowC:M.nx_pane,true);
     F.box(-13.0,0,0.6,2.8,0.95,1.2,M.nx_lab,true); F.vis(-13.0,0.97,0.6,2.8,0.04,1.2,M.nx_black);
-    for(const z of [-1.6,-0.8]) F.box(-16.45,0,z,0.8,1.9,0.75,M.pl_white,true);
+    for(const z of [-1.6,-0.8]) o9_cabinet(F.X(-16.45,z),0,F.Z(-16.45,z),0.8,1.9,0.75,F.rot,M.pl_white,-3);
     F.box(-10.0,0,3.25,1.6,1.0,0.7,M.nx_lab,true); F.vis(-10.0,0.6,2.89,1.4,0.5,0.012,M.pl_screenG);
     rsign('lab','CORE LAB','KEEP -25 C',-9.17,3.05,-2.0,-Math.PI/2);
     // the stores: rows of shelving (a small maze), crates and a pallet truck
@@ -18426,12 +18664,15 @@ function mapPolar(){
     for(const [x,z] of [[-9.6,6.6],[-9.6,7.0],[-10.0,6.6]]) pl_bottle(F,x,z,M.pl_green);
     rsign('md','SICK BAY','MED · '+wing,-13.0,2.95,6.17,0,'#f2f4f6','#b8321e');
     // the loading bay: pallets, a forklift, the dock leveller
-    { const G=nx_at(F,-4.6,-11.0,0.05); G.box(0,0,0,1.2,1.3,2.0,M.nx_orange,true); G.box(0,1.3,0.5,1.1,0.9,0.9,M.nx_steel,true);
+    { const G=nx_at(F,-1.5,-10.9,0.05); G.box(0,0,0,1.2,1.3,2.0,M.nx_orange,true);   /* parked by the east wall, out of the lane between the doors */ G.box(0,1.3,0.5,1.1,0.9,0.9,M.nx_steel,true);
       for(const sx of [-0.4,0.4]) G.box(sx,0,-1.6,0.12,0.12,1.2,M.nx_steel,true); G.box(0,0,-1.06,1.0,2.4,0.1,M.nx_steel,true); }
-    nx_crate(F,-7.6,-12.8,0.1,1.4,1.2,1.4,M.wood); nx_crate(F,-1.4,-10.4,-0.1,1.2,1.0,1.2,M.cargoD); nx_crate(F,-1.4,-12.8,0.2,1.3,1.3,1.3,M.cargoE);
+    nx_crate(F,-7.6,-12.8,0.1,1.4,1.2,1.4,M.wood); nx_crate(F,-8.1,-9.9,-0.1,1.2,1.0,1.2,M.cargoD); nx_crate(F,-1.59,-12.76,0.05,1.3,1.3,1.3,M.cargoE,0.12);   /* the last one rides on the forks */
     F.vis(-4.5,0.017,-13.3,3.8,0.034,0.8,M.nx_haz);
     // the stairwell: the steel stair up to the floor above, its rail
-    nx_ssteps(F,-0.4,13.0,-Math.PI/2,16,0.25,0.4,1.6,-1);
+    { const lx=-1.95;                           // corner landing 1.0 m up; four steps down to the room, twelve up to the floor above
+      nx_ssteps(F,-1.05,10.6,0,4,0.25,0.4,1.8,-1);
+      F.box(-1.05,0,13.0,1.8,1.0,1.6,M.nx_steel,true); F.vis(-1.05,1.012,13.0,1.74,0.024,1.54,M.nx_grate);
+      nx_ssteps(F,lx,13.0,-Math.PI/2,12,0.25,(lx+6.8)/12,1.6,-1,1.0,0); }
     nx_rail(F,-6.8,12.05,-0.15,12.05,U,1.0,M.nx_steelL);
     rsign('sw','STAIR '+(E?'B2':'A2'),'LEVEL 1 / 2',-4.5,2.95,9.17,0);
 
@@ -18465,15 +18706,15 @@ function mapPolar(){
     // the upper corridor: pipes, a fire point
     pl_pipes(F,-27.0,-22.0,2.4,U,0.55,2); F.box(-12.0,U,3.6,0.6,1.2,0.4,M.nx_red,true);
     // the roof stair: the steel stair, a supply rack
-    nx_ssteps(F,-31.9,5.6,0,16,0.25,0.4,1.6,1,U); nx_rail(F,-30.95,5.6,-30.95,12.0,R,1.0,M.nx_steelL);
+    nx_ssteps(F,-31.9,6.24,0,16,0.25,0.36,1.6,1,U); nx_rail(F,-30.95,5.6,-30.95,12.0,R,1.0,M.nx_steelL);
     pl_rack(F,-25.6,9.0,Math.PI/2,3.0,2.0,true,U); nx_crate(F,-28.2,13.0,0.1,1.2,1.0,1.2,M.pl_olive,U);
     rsign('rs','ROOF ACCESS','LEVEL 3',-28.0,U+2.95,4.17,0);
     // the lounge: sofas, a pool table, bookshelves, the bar
-    F.box(-23.0,U,8.0,0.9,0.5,2.4,M.nx_bunk,true); F.box(-23.5,U,8.0,0.3,1.0,2.4,M.nx_bunk,true);
+    o9_sofa(F.X(-23.1,8.0),U,F.Z(-23.1,8.0),1.1,0.5,2.4,F.rot,M.nx_bunk,0.5,true); o9_F(F.X(-23.0,8.0),U,F.Z(-23.0,8.0),F.rot).c(0,0,0,0.9,0.5,2.4,M.nx_bunk); o9_F(F.X(-23.5,8.0),U,F.Z(-23.5,8.0),F.rot).c(0,0,0,0.3,1.0,2.4,M.nx_bunk);
     F.box(-17.0,U,8.4,2.4,0.85,1.3,M.woodDark,true); F.vis(-17.0,U+0.87,8.4,2.2,0.02,1.1,M.nx_locoG);
     F.box(-21.0,U,13.45,4.0,2.0,0.6,M.woodDark,true); for(let k=0;k<3;k++) F.vis(-21.0,U+0.5+k*0.55,13.14,3.8,0.3,0.012,[M.nx_red,M.nx_bunk,M.pl_olive][k]);
     F.box(-12.0,U,12.6,3.0,1.05,0.6,M.woodDark,true); F.vis(-12.0,U+1.06,12.6,3.04,0.04,0.64,M.nx_steel); F.box(-12.0,U,13.6,3.0,1.9,0.35,M.woodDark,true);
-    F.box(-13.6,U,6.0,1.2,0.75,1.2,M.woodDark,true);
+    o9_table(F.X(-13.6,6.0),U,F.Z(-13.6,6.0),1.2,0.75,1.2,F.rot,M.woodDark);
     rsign('lg','LOUNGE','QUIET HOURS 22-06',-17.0,U+2.95,4.17,0);
     // the met office: balloon gas bottles, the instrument rack, a desk
     for(const [x,z] of [[-8.4,-9.7],[-7.95,-9.7],[-8.4,-10.15]]) pl_bottle(F,x,z,M.pl_teal,U);
@@ -18485,8 +18726,8 @@ function mapPolar(){
     nx_ssteps(F,-0.4,-5.8,-Math.PI/2,16,0.25,0.4,1.6,2);                    // ground -> gallery
     nx_rail(F,-6.8,-6.8,-0.15,-6.8,U,1.0,M.nx_steelL); nx_rail(F,-6.8,6.8,-0.15,6.8,U,1.0,M.nx_steelL);
     nx_rail(F,-6.8,-5.0,-6.8,-3.2,U,1.0,M.nx_steelL); nx_rail(F,-6.8,4.6,-6.8,6.8,U,1.0,M.nx_steelL);
-    nx_rail(F,-5.05,3.2,-5.05,4.6,U,1.0,M.nx_steelL); nx_rail(F,-6.8,4.6,-5.05,4.6,U,1.0,M.nx_steelL);
-    nx_ssteps(F,-5.9,3.2,Math.PI,16,0.25,0.4,1.6,2,U);                      // gallery -> high walkway
+    nx_rail(F,-5.05,2.56,-5.05,4.6,U,1.0,M.nx_steelL); nx_rail(F,-6.8,4.6,-5.05,4.6,U,1.0,M.nx_steelL);
+    nx_ssteps(F,-5.9,2.56,Math.PI,16,0.25,0.36,1.6,2,U);                      // gallery -> high walkway
     for(const z of [-3.0,0.2,3.0]) F.box(-5.9,0,z,0.2,U-0.02,0.2,M.nx_steel,true);
     nx_rail(F,-8.85,-7.2,-6.75,-7.2,R,1.0,M.nx_steelL); nx_rail(F,-5.05,-7.2,-0.15,-7.2,R,1.0,M.nx_steelL);
     nx_rail(F,-6.75,-7.2,-6.75,-3.2,R,1.0,M.nx_steelL); nx_rail(F,-5.05,-7.2,-5.05,-3.2,R,1.0,M.nx_steelL);
@@ -18496,7 +18737,7 @@ function mapPolar(){
     nx_crate(F,-4.2,-2.6,0.15,1.4,1.2,1.4,M.cargoC); nx_crate(F,-4.2,-2.6,-0.1,1.0,0.8,1.0,M.wood,1.2);
     nx_crate(F,-7.6,1.6,-0.2,1.2,1.0,1.2,M.wood);
     F.box(-3.2,0,4.0,1.6,1.1,0.8,M.pl_dark,true); F.vis(-3.2,1.12,4.0,1.4,0.02,0.6,M.nx_screen); F.box(-3.2,1.1,4.32,1.4,0.5,0.12,M.pl_dark,true);
-    pushShape(M.woodDark,NX_CYL,F.X(-7.4,4.8),0.7,F.Z(-7.4,4.8),0.7,0.9,0.7,F.rot,Math.PI/2); addCollider(F.X(-7.4,4.8),0,F.Z(-7.4,4.8),1.4,1.4,0.9,F.rot);
+    pushShape(M.woodDark,NX_CYL,F.X(-8.05,8.25),0.7,F.Z(-8.05,8.25),0.7,0.9,0.7,F.rot,Math.PI/2); addCollider(F.X(-8.05,8.25),0,F.Z(-8.05,8.25),1.4,1.4,0.9,F.rot);   /* stored in the corner north of the door (z 4.2..5.8), not in front of it and not beside a crate */
     nx_decal(F,-8.85,-8.85,0,8.85,0,M.nx_floorO); nx_decal(F,-3.0,-3.0,0,3.0,0.024,M.nx_haz,0.012);
     for(const [x,z] of [[-8.0,-4.0],[-8.0,4.0]]) lamp(x,U-0.32,z,1.2,0.35);
     for(const [x,z] of [[-4.5,-8.1],[-4.5,8.1]]) lamp(x,12.0-0.32,z,1.6,0.4);
@@ -18516,7 +18757,7 @@ function mapPolar(){
     F.box(-27.5,R,-11.6,2.4,1.3,1.8,M.nx_steelL,true); F.vis(-27.5,R+1.32,-11.6,2.0,0.04,1.4,M.nx_grate);
     F.box(-24.0,R,10.5,2.0,1.1,3.2,M.nx_steel,true);
     F.box(-31.3,R,-12.4,0.3,6.0,0.3,M.nx_steel,true); F.vis(-31.3,R+6.1,-12.4,0.12,0.4,0.12,M.nx_steel); F.vis(-31.3,R+6.35,-12.4,0.22,0.16,0.22,M.nx_beacon);
-    F.box(-31.3,R,-11.2,1.0,0.8,0.6,M.pl_dark,true);
+    o9_cabinet(F.X(-31.3,-11.2),R,F.Z(-31.3,-11.2),1.0,0.8,0.6,F.rot,M.pl_dark,1);
     nx_cyl(F,M.nx_steel,-11.0,R,11.5,0.35,1.6); nx_cyl(F,M.nx_steel,-11.8,R,11.5,0.25,1.2);
     nx_cyl(F,M.nx_steel,-5.0,R,11.6,0.4,1.3); F.box(-2.5,R,-11.8,1.6,0.9,1.2,M.nx_steelL,true);
 
@@ -18592,7 +18833,7 @@ function mapPolar(){
       F.vis(x,y+0.8,z,0.06,1.6,0.06,M.nx_steel); fxFlags.push([F.X(x,z),y+1.56,F.Z(x,z)]); }
     // between the hangar and the station
     nx_crate(F,-37.0,-5.6,0.1,1.4,1.2,1.4,M.wood); nx_crate(F,-37.5,6.0,-0.2,1.3,1.1,1.3,M.cargoD);
-    F.box(-34.6,0,-3.2,1.2,1.0,0.8,M.nx_steelL,true);
+    o9_cabinet(F.X(-34.6,-3.2),0,F.Z(-34.6,-3.2),1.2,1.0,0.8,F.rot,M.nx_steelL,2);
   });
 
   // ===== the drill tower in the middle of the shaft (one piece, up to the shaft's roof) =====
@@ -19033,7 +19274,7 @@ function mapFrontier(){
       { const [x,z]=W(-21.6,-13.6); tableProp(x,z,F.rot); } { const [x,z]=W(-21.6,-18.2); tableProp(x,z,F.rot+0.3); }
       F.box(-26.0,0,-20.2,1.5,1.3,0.6,M.nx_ironK,true); F.vis(-26.0,1.32,-20.05,1.4,0.04,0.3,wt);
       for(const [x,z] of [[-16.6,-19.8],[-25.6,-19.6],[-19.6,-12.6]]){ withGY(3.6,()=>{ F.box(x,0,z,1.9,0.55,1.0,M.woodDark,true); F.vis(x,0.6,z,1.8,0.1,0.9,E?wt:M.nx_quilt); }); }
-      withGY(3.6,()=>{ F.box(-21.2,0,-20.45,1.2,2.0,0.6,M.woodDark,true); F.box(-21.0,0,-15.6,0.12,2.0,3.0,wm,true); });
+      withGY(3.6,()=>{ o9_cabinet(F.X(-21.2,-20.45),0,F.Z(-21.2,-20.45),1.2,2.0,0.6,F.rot,M.woodDark,1); F.box(-21.0,0,-15.6,0.12,2.0,3.0,wm,true); });
       for(const [x,z] of [[-21.6,-13.6],[-21.6,-18.2],[-18.6,-15.5]]) nx_lantern(F,x,z,3.4);
     }
     // ===== the sheriff's office on the square: the desk, two cells =====
@@ -19049,7 +19290,7 @@ function mapFrontier(){
       nx_bars(F,-12.825,-18.2,-12.2,-18.2,2.25,M.nx_ironK); nx_bars(F,-11.4,-18.2,-9.9,-18.2,2.25,M.nx_ironK); nx_bars(F,-9.1,-18.2,-8.2,-18.2,2.25,M.nx_ironK);
       nx_bars(F,-8.2,-20.825,-8.2,-18.2,2.25,M.nx_ironK);
       F.box(-10.5,0,-19.55,0.12,2.25,2.55,M.woodDark,true);
-      for(const x of [-11.7,-9.4]) F.box(x,0,-20.4,1.6,0.45,0.7,M.woodDark,true);
+      for(const x of [-11.7,-9.4]) o9_bench(F.X(x,-20.4),0,F.Z(x,-20.4),1.6,0.45,0.7,F.rot,M.woodDark,M.woodDark);
       F.box(-6.0,0,-15.6,1.6,0.8,0.8,M.woodDark,true); F.vis(-6.0,0.83,-15.6,1.7,0.06,0.9,M.nx_woodR);
       F.box(-4.43,0,-19.8,0.5,1.8,1.6,M.woodDark,true);
       // bills inside the front wall, the tin star of the office by the door outside, papers, an ink pot and a lamp
@@ -19090,7 +19331,7 @@ function mapFrontier(){
       // counters, shelves, sacks, a stove
       F.box(-37.0,0,-1.4,4.0,1.0,0.7,M.nx_woodR,true); F.vis(-37.0,1.03,-1.4,4.1,0.06,0.8,M.woodDark);
       F.box(-40.5,0,0.2,0.6,2.2,4.0,M.woodDark,true); for(let i=0;i<8;i++) F.vis(-40.17,0.5+(i%3)*0.62,-1.4+i*0.42,0.06,0.3,0.3,[M.nx_red,M.nx_brass,M.nx_hay,wt][i%4]);
-      F.box(-33.0,0,1.6,2.4,1.6,0.6,M.woodDark,true); F.box(-31.0,0,-3.0,1.4,0.9,1.0,M.nx_hay,true);
+      o9_shelf(F.X(-33.0,1.6),0,F.Z(-33.0,1.6),2.4,1.6,0.6,F.rot,M.woodDark); o9_bale(F.X(-31.0,-3.0),0,F.Z(-31.0,-3.0),1.4,0.9,1.0,F.rot,M.nx_hay);
       nx_cyl(F,M.nx_ironK,-33.4,0,-3.6,0.4,1.0); F.vis(-33.4,2.3,-3.6,0.14,2.6,0.14,M.nx_ironK);
       for(const x of [-38.5,-33.5]) nx_lantern(F,x,0.6,3.6);
       // goods hung on the front for the street to see: a coil of rope, a washtub, shovels and a pick;
@@ -19105,7 +19346,7 @@ function mapFrontier(){
       F.vis(-35.5,1.12,-1.45,0.5,0.12,0.3,M.nx_quilt); F.vis(-35.5,1.24,-1.45,0.46,0.12,0.28,wt); }
     // the store's back yard: an outhouse, a woodpile, barrels, crates, a fence
     F.box(-28.6,0,-3.2,1.3,2.3,1.3,M.nx_woodW,true); F.vis(-28.6,2.36,-3.2,1.5,0.12,1.5,M.nx_tin);
-    F.box(-26.0,0,3.3,2.2,0.9,1.1,M.log,true);
+    o9_logs(F.X(-26.0,3.3),0,F.Z(-26.0,3.3),2.2,0.9,1.1,F.rot,M.log);
     nx_barrel(F,-23.6,-2.9); nx_barrel(F,-24.4,-3.4);
     nx_crate(F,-27.2,0.6,0.2,1.3,1.1,1.2,M.wood); nx_crate(F,-27.1,0.6,-0.2,1.0,0.8,1.0,M.woodDark,1.1);
     nx_fence(F,-29.8,-4.7,-26.4,-4.7,0,1.2,0.08,M.nx_woodW,M.woodDark); nx_fence(F,-25.8,4.7,-22.6,4.7,0,1.2,0.08,M.nx_woodW,M.woodDark);
@@ -19231,7 +19472,7 @@ function mapFrontier(){
     { for(const [ax,az,bx,bz] of [[-44,22.5,-41,22.5],[-39,22.5,-36,22.5],[-44,22.5,-44,29.5],[-36,22.5,-36,29.5],[-44,29.5,-36,29.5]]) nx_fence(F,ax,az,bx,bz,0,0.9,0.06,M.nx_woodW);
       for(const [x,z] of [[-42.4,24.6],[-40.0,24.4],[-37.8,24.8],[-41.6,27.4],[-38.8,27.6]]){ F.box(x,0,z+0.6,0.9,0.22,1.6,M.nx_sand,true); F.vis(x,0.75,z-0.1,0.08,1.1,0.08,M.woodDark); F.vis(x,1.05,z-0.1,0.6,0.08,0.08,M.woodDark); } }
     F.box(-34.2,0,21.6,1.3,2.3,1.3,M.nx_woodW,true); F.vis(-34.2,2.36,21.6,1.5,0.12,1.5,M.nx_tin);
-    F.box(-31.0,0,21.0,2.2,1.1,0.9,M.log,true);
+    o9_logs(F.X(-31.0,21.0),0,F.Z(-31.0,21.0),2.2,1.1,0.9,F.rot,M.log);
     nx_rock(F,-28.6,27.4,2.2,M.nx_rockR); nx_rock(F,-23.2,29.6,1.6,M.nx_rockRD); nx_rock(F,-32.4,29.8,1.5,M.nx_rockR);
     nx_cactus(F,-25.2,23.4,2.3); nx_cactus(F,-41.8,19.4,1.9); nx_cactus(F,-19.6,24.6,2.0);
     nx_wagon(F,-21.6,26.6,-0.5,3.4,1.5,0.55,0.4,M.nx_woodW,0.5,false); nx_crate(F,-21.6,26.6,-0.5,1.1,0.9,1.0,M.woodDark,0.85);
@@ -19241,7 +19482,7 @@ function mapFrontier(){
     nx_decal(F,-14,25.8,-12.02,31.6,1.8,M.nx_sand,0.03); nx_decal(F,-7.98,25.8,-6,31.6,1.8,M.nx_sand,0.03); nx_decal(F,-12,25.8,-8,28.18,1.8,M.nx_sand,0.03);
     nx_decal(F,-12,28.2,-8,31.6,2.7,M.nx_sand,0.03);
     nx_blk(F,-17.2,25.0,-16,27.6,0,0.4,M.nx_rockRD,true); nx_blk(F,-6,24.4,-4.8,25.8,0.9,1.3,M.nx_rockRD,true); nx_blk(F,-13.2,28.6,-12,30.0,1.8,2.2,M.nx_rockRD,true);
-    nx_rock(F,-17.8,22.9,1.4,M.nx_rockR); nx_rock(F,-3.2,22.4,1.1,M.nx_rockRD);
+    nx_rock(F,-22.63,22.81,1.4,M.nx_rockR); nx_rock(F,-3.2,22.4,1.1,M.nx_rockRD);   /* the first one stood 0.3 m outside the door at (-19, 21.5); now against the wall west of it, long side along the wall */
     nx_cactus(F,-17.4,29.8,1.8); nx_cactus(F,-2.6,27.0,1.6);
     // hitching rails, troughs and crates breaking the lanes
     nx_rail(F,-37.4,-8.6,-34.2,-8.6,0,1.0,M.woodDark); nx_wagon(F,-31.6,-10.4,0.12,3.6,1.6,0.55,0.4,M.nx_woodW,0.5,false);
@@ -19794,8 +20035,8 @@ function mapLucid(){
     nx_line(F,-50.2,8,-36,8,1,H4,M.nx_lCloudD,[D(10.2,2.4,2.6)]); nx_line(F,-50.2,22,-36,22,-1,H4,M.nx_lCloudD,[D(6.2,1.6)]);
     nx_line(F,-50.35,8,-50.35,22,1,H4,M.nx_lCloudD); nx_line(F,-36,8,-36,22,-1,H4,M.nx_lCloudD,[D(7,1.6)]);
     for(const [x,z,w,h,d,c] of [[-47,12,1.2,0.6,1.2,M.nx_lRed],[-43.4,17.6,1.2,0.6,1.2,M.nx_lBlue],[-39.2,13.2,1.2,1.2,0.6,M.nx_lYel],[-46.6,19.6,0.6,1.2,1.2,M.nx_lMint],[-41.0,20.2,1.2,0.6,1.2,M.nx_lPink],[-44.6,11.0,0.6,0.6,0.6,M.nx_lYel],[-38.4,17.6,1.2,0.6,1.2,M.nx_lLil]])
-      F.box(x,0,z,w,h,d,c,true);
-    F.box(-41.0,0.6,20.2,0.6,0.6,0.6,M.nx_lBlue,true);
+      o9_block(F.X(x,z),0,F.Z(x,z),w,h,d,F.rot,c);
+    o9_block(F.X(-41.0,20.2),0.6,F.Z(-41.0,20.2),0.6,0.6,0.6,F.rot,M.nx_lBlue);
     nx_rainbow(F,-44,2.6,21.8,0.9,Math.PI); nx_rainbow(F,-36.2,2.6,15,0.9,-Math.PI/2);
     { const xs=[-47.87,-43.2,-38.53], zs=[10.43,15,19.57];
       for(let i=0;i<3;i++) for(let k=0;k<3;k++){ const st=(i===2&&k===0)||(i===0&&k===2)?1:(i===1&&k===1)?2:0;
@@ -19825,7 +20066,7 @@ function mapLucid(){
       for(let i=0;i<3;i++) for(let k=0;k<2;k++){ G.vis(-1+i,0.6+k*0.85,0.31,0.84,0.64,0.02,M.nx_black); nx_lpic(G,M.nx_lTVs,-1+i,0.3+k*0.85,0.325,0.76,0.56); }
       nx_lflat(G,M.nx_lTVG,0,1.2,3.6,1.8,0.04); }
     for(const [x,z,r] of [[-33.4,11.0,0.4],[-25.6,10.8,-0.3],[-33.0,19.2,2.8],[-25.4,19.6,3.5],[-24.2,15.6,1.2]]){ nx_tv(F,x,z,r,M.nx_lBeigeD); nx_lflat(nx_at(F,x,z,r),M.nx_lTVG,0,1.15,1.7,1.7,0.04); }
-    F.box(-34.8,0,20.8,0.8,0.8,0.8,M.nx_lToyD,true); F.box(-23.2,0,9.4,0.8,0.8,0.8,M.nx_lToyD,true); F.box(-31.2,0,16.8,0.8,0.8,0.8,M.nx_lToyD,true);
+    for(const [bx,bz] of [[-34.8,20.8],[-23.2,9.4],[-31.2,16.8]]) o9_block(F.X(bx,bz),0,F.Z(bx,bz),0.8,0.8,0.8,F.rot,M.nx_lToyD);
     for(const [x,z,r] of [[-35.81,15,Math.PI/2],[-22.19,12,-Math.PI/2],[-29,8.19,0],[-29,21.81,Math.PI]]){ const G=nx_at(F,x,z,r);
       G.box(0,2.62,0.05,0.42,0.16,0.1,M.nx_lExit,true); nx_lpic(G,M.nx_lExitG,0,2.25,0.03,1.7,0.95); }
     { const xs=[-33.53,-28.98,-24.42], zs=[10.43,15,19.57];
