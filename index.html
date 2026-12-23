@@ -1105,6 +1105,70 @@ body.touch .rrcol.foe{left:auto;right:max(10px,var(--pr,0px))}
 body.touch .rrrow{padding:4px 6px;font-size:10px;gap:5px;min-height:22px}
 body.touch .rrrow .rb{width:20px}
 body.touch .rrh{font-size:9px;letter-spacing:.12em}
+/* ---- replay: the band of rounds ---- */
+#replayTop,#replaySeg,#replayBar{max-width:760px}
+#replayTop{align-items:center;gap:14px}
+#replayRnd{display:flex;align-items:center;gap:10px;white-space:nowrap;min-width:0}
+#replayRnd,#replayPovBox,#replayT{text-shadow:0 1px 2px #000,0 0 6px rgba(0,0,0,.9)}
+#replayRnd b{font-size:15px;font-weight:800;letter-spacing:.04em;color:var(--bone);overflow:hidden;text-overflow:ellipsis}
+#replayRnd .rsc{display:flex;gap:6px;align-items:center;font-size:15px;font-weight:800;color:var(--steel);font-variant-numeric:tabular-nums}
+#replayRnd .rsc i{font-style:normal;color:var(--ally)}
+#replayRnd .rsc i:last-child{color:#ff9d8f}
+#replayRnd small{font-size:13px;font-weight:700;color:var(--bone)}
+#replayPovBox{flex:0 1 auto;overflow:hidden}
+#replayPov{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#replayT{white-space:nowrap;flex:none}
+#replaySeg{display:none;position:relative;height:30px;margin:0 auto 14px}
+#replayhud.rounds #replaySeg{display:block}
+.rsg{position:absolute;top:0;height:100%;box-sizing:border-box;margin:0;padding:0;border:0;border-right:2px solid rgba(6,8,9,.95);background:linear-gradient(rgba(138,151,160,.34),rgba(138,151,160,.34)),rgba(8,11,13,.86);color:var(--bone);font:inherit;cursor:pointer;
+  -webkit-appearance:none;appearance:none;border-radius:0;display:flex;align-items:center;justify-content:center;overflow:hidden}
+.rsg:last-child{border-right:0}
+.rsg.w{background:linear-gradient(rgba(55,200,255,.36),rgba(55,200,255,.36)),rgba(8,11,13,.86);box-shadow:inset 0 -4px 0 var(--ally)}
+.rsg.l{background:linear-gradient(rgba(255,59,48,.34),rgba(255,59,48,.34)),rgba(8,11,13,.86);box-shadow:inset 0 -4px 0 var(--hostile)}
+.rsg.ns{border-left:4px solid var(--bone)}
+.rsg b{font-size:14px;font-weight:800;line-height:1;text-shadow:0 1px 3px #000;white-space:nowrap}
+.rsg:hover{filter:brightness(1.35)}
+.rsg.cur{outline:2px solid var(--signal);outline-offset:-2px;z-index:1}
+.rsg.cur b{color:#ffd9bd}
+#replayPins{position:absolute;left:0;right:0;top:-11px;height:9px;pointer-events:none}
+#replayPins span{position:absolute;top:0;margin-left:-4px;width:8px;height:8px}
+#replayPins .up{background:var(--toxic);transform:rotate(45deg) scale(.8)}
+#replayPins .dn{background:linear-gradient(45deg,transparent 38%,#ff6a5c 38%,#ff6a5c 62%,transparent 62%),linear-gradient(-45deg,transparent 38%,#ff6a5c 38%,#ff6a5c 62%,transparent 62%)}
+#replayLeg{display:flex;justify-content:center;gap:18px;max-width:560px;margin:8px auto 0;text-shadow:0 1px 2px #000;font-size:11px;color:var(--steel);position:relative}
+#replayLeg span{display:flex;align-items:center;gap:6px}
+#replayLeg span:before{content:'';width:8px;height:8px;background:var(--toxic);transform:rotate(45deg) scale(.8)}
+#replayLeg span+span:before{transform:none;background:linear-gradient(45deg,transparent 38%,#ff6a5c 38%,#ff6a5c 62%,transparent 62%),linear-gradient(-45deg,transparent 38%,#ff6a5c 38%,#ff6a5c 62%,transparent 62%)}
+#replayCtl .btn{white-space:nowrap;background-color:rgba(8,11,13,.78);color:#c9d0d2}
+#replayCtl #replayPrevR,#replayCtl #replayNextR{color:var(--bone)}
+#replayPrevR,#replayNextR{display:none;border-color:var(--signal)}
+#replayhud.rounds #replayPrevR,#replayhud.rounds #replayNextR{display:inline-flex;align-items:center;gap:8px;text-transform:none}
+#replayNextR.end{opacity:.4}
+#replayPrevR svg,#replayNextR svg{width:14px;height:14px;fill:currentColor;flex:none}
+#replayhud button em{font-style:normal}
+@media (max-width:1140px){body:not(.touch) #replayExit{bottom:auto;top:14px;right:18px}}
+@media (max-width:760px){body:not(.touch) #replayCtl{gap:4px}body:not(.touch) #replayCtl .btn{padding:7px 8px;letter-spacing:.02em}}
+body.touch #replayTop{max-width:none;gap:10px;min-height:36px;margin-bottom:4px}
+body.touch #replayExit{position:static;flex:none;min-height:36px;padding:6px 12px;margin-left:max(0px,calc(var(--pl,0px) - 12px));white-space:nowrap}
+body.touch #replayT{margin-right:max(0px,calc(var(--pr,0px) - 12px))}
+body.touch #replayRnd{gap:7px;flex:none}
+body.touch #replayRnd b,body.touch #replayRnd .rsc{font-size:13px}
+body.touch #replayT{font-size:11px}
+body.touch #replaySeg{height:38px;margin-bottom:12px}
+body.touch #replaySeg,body.touch #replayBar{max-width:min(620px,calc(100% - 2*max(var(--pl,0px),var(--pr,0px))))}
+body.touch #replayBar{height:12px}
+body.touch #replayBar:before{content:'';position:absolute;left:0;right:0;top:0;bottom:-6px}
+body.touch #replayLeg{display:none}
+body.touch #replayCtl{margin-top:8px;gap:6px}
+body.touch #replayCtl .btn{min-height:42px;min-width:48px;padding:4px 8px;letter-spacing:.04em}
+body.touch #replayhud.rounds #replayPrevR,body.touch #replayhud.rounds #replayNextR{flex-direction:column;justify-content:center;gap:2px;font-size:10px;line-height:1.1;letter-spacing:0;padding:4px 6px;min-width:66px}
+.rrcol{overflow-y:auto;scrollbar-width:none}
+.rrcol::-webkit-scrollbar{display:none}
+.rrrow{flex:none}
+body.touch #replayhud{background:linear-gradient(180deg,rgba(6,8,9,.94),rgba(6,8,9,.88) 44px,rgba(6,8,9,.4) 112px,transparent)}
+body.touch #replayRoster.free{display:none!important}
+body:not(.touch) #replayhud{padding-top:70px;background:linear-gradient(0deg,rgba(6,8,9,.94),rgba(6,8,9,.76) 58%,rgba(6,8,9,.45) 74%,transparent);pointer-events:none}
+#replayhud button,#replayBar{pointer-events:auto}
+#replayExit{background-color:rgba(8,11,13,.78);color:#c9d0d2;text-shadow:none}
 
 /* ---- portrait: ask for landscape ---- */
 #tcRotate{position:fixed;inset:0;z-index:200;display:none;flex-direction:column;align-items:center;justify-content:center;gap:18px;
@@ -1620,24 +1684,28 @@ window.addEventListener('error', function(ev){
   <div id="replayRoster"><div class="rrcol" id="rrMine"><div class="rrh"></div></div><div class="rrcol foe" id="rrFoe"><div class="rrh"></div></div></div>
   <div id="replayLock">マウスはまだ固定されていません — 画面をクリックすると見回せます（再生・ボタン・キー・左右の名前はこのまま使えます）</div>
   <div id="replayTop">
-    <div class="eyebrow">REPLAY</div>
+    <button class="btn ghost" id="replayExit">リプレイ終了</button>
+    <div id="replayRnd"><span class="eyebrow">REPLAY</span></div>
     <div id="replayPovBox"><div id="replayPov"></div><i class="rchip" id="replayPovTeam"></i></div>
     <div id="replayT">0:00 / 0:00</div>
   </div>
-  <div id="replayBar"><i id="replayBarFill"></i></div>
+  <div id="replaySeg"></div>
+  <div id="replayBar"><i id="replayBarFill"></i><div id="replayPins"></div></div>
   <div id="replayCtl">
+    <button class="btn ghost sm" id="replayPrevR"><svg viewBox="0 0 14 14"><path d="M1 1h2.4v12H1zM13 1v12L4 7z"/></svg><em class="tnone">[U]</em><em class="rl">前のラウンド</em></button>
     <button class="btn ghost sm" id="replayBack10">[J] -10秒</button>
     <button class="btn ghost sm" id="replayPause">[K] 一時停止</button>
     <button class="btn ghost sm" id="replayFwd10">[L] +10秒</button>
+    <button class="btn ghost sm" id="replayNextR"><svg viewBox="0 0 14 14"><path d="M10.6 1H13v12h-2.4zM1 1l9 6-9 6z"/></svg><em class="tnone">[O]</em><em class="rl">次のラウンド</em></button>
     <button class="btn ghost sm" id="replayTeam">[T] 敵の視点へ</button>
   </div>
+  <div id="replayLeg"><span>自分の撃破</span><span>自分が倒れた</span></div>
   <div id="replayView">
     <button class="btn ghost sm" id="replayPrev">[B] 前の選手</button>
     <button class="btn ghost sm" id="replayNext">[N] 次の選手</button>
     <button class="btn ghost sm" id="replayCam">[V] 自由カメラ</button>
   </div>
   <div id="replayHint">[右クリック / N] 次の選手の視点 &nbsp; [B] 前の選手 &nbsp; [T] 敵チーム ⇔ 味方チーム &nbsp; [左クリック / V] 一人称・自由カメラ切替 &nbsp; [W A S D / SPACE / SHIFT] 自由カメラ移動 &nbsp; [ESC] カーソルを出す（ボタンや左右の名前をクリック）</div>
-  <button class="btn ghost" id="replayExit">リプレイ終了</button>
 </div>
 <div id="bracket"><div class="brwrap">
   <div class="brhead">
@@ -26088,7 +26156,8 @@ function releaseKeyboard(){
 cv.addEventListener('click',()=>{
   Audio3D.init();
   if(GAME.phase!=='menu' && !pointerLocked && (!GAME.over || SPEC.free)){ lockPointer(); grabKeyboard(); }
-  else if(GAME.phase==='replay' && !pointerLocked) lockPointer();   // a replay plays without the mouse too: a click on the picture hands it over (again)
+  else if(GAME.phase==='replay' && REPLAY._dn) REPLAY._dn=0;        // the press that ended the free camera: its click must not start it again
+  else if(GAME.phase==='replay' && !pointerLocked){ if(TOUCHDEV.on || REPLAY.free) lockPointer(); else replayToggleFree(); }   // a click on the picture: the free camera, which takes the mouse
 });
 document.addEventListener('pointerlockerror',()=>{ lockFailed=true;
   if(lockWantFree && !FREEMOUSE && performance.now()-lastExitT>1600 && GAME.phase!=='menu') enableFreeMouse();
@@ -26144,9 +26213,9 @@ document.addEventListener('mousedown',e=>{
     // replay: right = the next player's eyes, left = first person <-> free camera. While the cursor is out (the mouse
     // is not captured) only a click on the picture counts: right still changes eyes, left asks for the mouse (the canvas's click)
     if(TOUCHDEV.on) return;
-    const cur=!pointerLocked || FREEMOUSE;
+    const cur=!pointerLocked || FREEMOUSE; REPLAY._dn=0;
     if(cur && e.target!==cv) return;
-    if(e.button===2) replayNextPov(); else if(e.button===0 && !cur) replayToggleFree();
+    if(e.button===2) replayNextPov(); else if(e.button===0 && !cur){ replayToggleFree(); REPLAY._dn=1; }
     return;
   }
   if(!pointerLocked) return;
@@ -26205,7 +26274,9 @@ document.addEventListener('keydown',e=>{
   if(e.code==='KeyT' && GAME.mode==='range') startTargetRush();
   if(GAME.phase==='replay'){
     if(e.code==='KeyJ'){ REPLAY.playT=Math.max(0,REPLAY.playT-10); Audio3D.ui(500); }
-    if(e.code==='KeyK'){ REPLAY.paused=!REPLAY.paused; $('replayPause').textContent=REPLAY.paused?'[K] 再生':'[K] 一時停止'; Audio3D.ui(600); }
+    if(e.code==='KeyK' && !e.repeat) replayPauseSet(!REPLAY.paused);
+    if(e.code==='KeyU' && !e.repeat) RSEG.step(-1);
+    if(e.code==='KeyO' && !e.repeat) RSEG.step(1);
     if(e.code==='KeyL'){ REPLAY.playT=Math.min(REPLAY.duration,REPLAY.playT+10); Audio3D.ui(700); }
     if(e.code==='KeyV' && !e.repeat) replayToggleFree();
     if(e.code==='KeyN' && !e.repeat) replayNextPov(1);
@@ -27846,13 +27917,14 @@ function killActor(target,attacker,part){
     attacker.killStreak=(attacker.killStreak||0)+1;
     if(attacker===player){ hudKillMark(); GAME.playerRoundKills=(GAME.playerRoundKills||0)+1; }
     pushFeed(attacker,target,part);
-    REPLAY.logKill(attacker.name,attacker.team,target.name,target.team,part);
+    REPLAY.logKill(attacker.name,attacker.team,target.name,target.team,part,attacker.id,target.id);
     if(attacker.killStreak===3 && isSquad() && attacker.team===player.team){
       squadSay(pick(['一人で3キルしてるぞ！','エイムうますぎだろ！','化け物か！？']),rand(600,1100));
     } else if(attacker.killStreak>=4 && attacker.killStreak%2===0 && isSquad() && attacker.team===player.team){
       squadSay(pick(['まだ止まらないのか！','無双してる…']),rand(600,1100));
     }
   }
+  else if(GAME.phase!=='menu') REPLAY.logKill('',null,target.name,target.team,part,null,target.id);      // fell without anybody's round
   target.killStreak=0;
   if(player.spectator){
     // watching a match you are not in: no "ally / enemy" wording, just who beat whom
@@ -28325,17 +28397,14 @@ $('replayCam').addEventListener('click',()=>replayToggleFree());
 // a button that was clicked must not keep the keyboard: SPACE / ENTER would press it again while the camera is flown
 $('replayhud').addEventListener('click',e=>{ const b=e.target && e.target.closest && e.target.closest('button'); if(b) b.blur(); });
 document.addEventListener('visibilitychange',()=>{ if(document.hidden && GAME.phase==='replay') replayBgm(true); });   // tab put away: the replay's music waits with the picture
-$('replayPause').addEventListener('click',()=>{
-  REPLAY.paused=!REPLAY.paused;
-  $('replayPause').textContent = REPLAY.paused?'[K] 再生':'[K] 一時停止';
-  Audio3D.ui(600);
-});
+$('replayPause').addEventListener('click',()=>replayPauseSet(!REPLAY.paused));
+$('replayPrevR').addEventListener('click',()=>RSEG.step(-1));
+$('replayNextR').addEventListener('click',()=>RSEG.step(1));
 $('replayBack10').addEventListener('click',()=>{ REPLAY.playT=Math.max(0,REPLAY.playT-10); Audio3D.ui(500); });
 $('replayFwd10').addEventListener('click',()=>{ REPLAY.playT=Math.min(REPLAY.duration,REPLAY.playT+10); Audio3D.ui(700); });
 $('replayBar').addEventListener('click',(e)=>{
   const r=$('replayBar').getBoundingClientRect();
-  const frac=clamp((e.clientX-r.left)/r.width,0,1);
-  REPLAY.playT=frac*REPLAY.duration;
+  REPLAY.playT=clamp(RSEG.toT(e.clientX-r.left),0,REPLAY.duration);
   Audio3D.ui(600);
 });
 $('tomenu').addEventListener('click',toMenu);
@@ -28558,9 +28627,9 @@ const REPLAY = {
     this.frames.push(snap);
     this.duration=this.t;
   },
-  logKill(killerName,killerTeam,victimName,victimTeam,part){
+  logKill(killerName,killerTeam,victimName,victimTeam,part,k,v){
     if(!this.recording) return;
-    this.kills.push({t:this.t, killerName,killerTeam,victimName,victimTeam,part});
+    this.kills.push({t:this.t, killerName,killerTeam,victimName,victimTeam,part,k,v});
   },
   /** record a shot so the replay can reproduce its tracer */
   logShot(from,to,wid,tracerCol){
@@ -28643,14 +28712,15 @@ const RTAGS=(()=>{
         if(!s.alive || id===skip) return;
         _v.set(s.x, s.y+2.25-s.c*0.55, s.z);
         const p=toScreen(_v); if(!p) return;
-        const it=item(n++);
-        if(!it.shown){ it.el.style.display='block'; it.shown=true; }
         // two players in a line: lift a label until it is clear of the ones already placed
         let y=p.y;
         for(let tries=0;tries<5;tries++){ let hit=false;
           for(let q=0;q<placed.length;q+=2) if(Math.abs(placed[q]-p.x)<bw && Math.abs(placed[q+1]-y)<bh){ hit=true; break; }
           if(!hit) break; y-=bh; }
+        if(RSEG.hides(p.x,y)) return;
         placed.push(p.x,y);
+        const it=item(n++);
+        if(!it.shown){ it.el.style.display='block'; it.shown=true; }
         it.el.style.transform='translate(-50%,-100%) translate('+p.x.toFixed(0)+'px,'+y.toFixed(0)+'px)';
         if(it.n!==s.name){ it.n=s.name; it.tn.textContent=s.name; }
         const h=Math.max(0,Math.round(s.hp));
@@ -28739,6 +28809,127 @@ function replayHudSync(pv){
   if(nl!==REPLAY._nl){ REPLAY._nl=nl; $('replayhud').classList.toggle('nolock',nl); }
 }
 
+/* ---- the rounds of a replay: one mark at the head of every round, taken while the match is recorded ----
+   A mark {t, te, n, s, a, b, w}: when the round started and ended, its number inside the set, the sets taken so far, the
+   score it started with, who took it ('A' / 'B' / '' = drawn, played again). The first picture of a round is taken on the
+   spot (REPLAY.tick waits up to 0.15 s), so a jump lands on the players standing at their starting places. */
+REPLAY.marks=[];
+{ const f=REPLAY.reset; REPLAY.reset=function(){ const r=f.apply(this,arguments); this.marks=[]; return r; }; }
+{ const f=startRound; startRound=function(){ const r=f.apply(this,arguments);
+    if(REPLAY.recording && GAME.mode!=='range' && GAME.mode!=='br'){
+      REPLAY._acc=REPLAY.interval; REPLAY.tick(0.001);
+      const s=REPLAY.frames[REPLAY.frames.length-1]; if(s) s.cut=1;       // everybody was put back to the start: no gliding there from the last picture
+      REPLAY.marks.push({t:REPLAY.t, te:null, n:GAME.setRound|0||GAME.round|0, s:[GAME.setsA|0,GAME.setsB|0], a:GAME.roundA|0, b:GAME.roundB|0, w:null});
+    }
+    return r; }; }
+{ const f=endRound; endRound=function(){ const live=GAME.phase==='live', r=f.apply(this,arguments);
+    const m=REPLAY.marks[REPLAY.marks.length-1];
+    if(live && REPLAY.recording && m && m.te===null){ m.te=REPLAY.t; m.w=GAME.lastWinner==='A'||GAME.lastWinner==='B'?GAME.lastWinner:''; }
+    return r; }; }
+/** the parts the time band is cut into: [{t (where a jump lands), e (its end), no, of, set, sets, a, b, te, w}] */
+function replaySecs(){
+  const M=REPLAY.marks||[], D=REPLAY.duration, out=[];
+  if(REPLAY.secs) return REPLAY.secs;
+  const key=m=>m.s[0]+m.s[1], many=M.length>0 && key(M[M.length-1])>0;
+  M.forEach((m,i)=>{ const nx=M[i+1]; let w=m.w;
+    if(w===null && nx) w=key(nx)===key(m)?(nx.a>m.a?'A':nx.b>m.b?'B':''):(nx.s[0]>m.s[0]?'A':'B');      // its end was missed (a guest behind the host)
+    out.push({t:m.t, e:Math.max(nx?nx.t:D,m.t), no:m.n, of:Math.max(...M.filter(q=>key(q)===key(m)).map(q=>q.n)), set:many?key(m)+1:0, sets:m.s, a:m.a, b:m.b, te:m.te===null?(nx?nx.t:D):m.te, w}); });
+  return out;
+}
+/** the time band: one button for every round (its colour: who took it), your own takedowns and falls, the playhead.
+    Short rounds keep a width a finger can hit, so the band is drawn, marked and clicked with the same stretched scale */
+const RSEG=(()=>{
+  let fr=null, HB=null;
+  let S=[], X=[0,1], B=[], P=[], W=0, cur=-2, lab='';
+  const mine=()=>REPLAY.myTeam||'A';
+  function scale(){
+    const n=S.length, D=Math.max(0.001,REPLAY.duration); W=$('replayBar').clientWidth||1;
+    if(n<2){ X=[0,W]; return; }
+    const min=Math.min(TOUCHDEV.on?44:36, W/n), w=S.map(()=>0), fix=S.map(()=>false);
+    for(let k=0;k<n;k++){ let left=W, sum=0; S.forEach((s,i)=>{ if(fix[i]) left-=min; else sum+=s.e-start(i); });
+      let more=false; S.forEach((s,i)=>{ w[i]=fix[i]?min:sum>0?(s.e-start(i))/sum*left:left/n; if(!fix[i] && w[i]<min-1e-6){ fix[i]=true; more=true; } });
+      if(!more) break; }
+    X=[0]; w.forEach(v=>X.push(X[X.length-1]+v)); X[n]=W;
+  }
+  const start=i=>i?S[i].t:0;
+  const at=t=>{ let i=0; while(i<S.length-1 && t>=S[i+1].t-1e-6) i++; return i; };
+  const toX=t=>{ if(S.length<2) return clamp(t/Math.max(0.001,REPLAY.duration),0,1)*W;
+    const i=at(t), a=start(i), d=S[i].e-a; return X[i]+(d>0?clamp((t-a)/d,0,1):0)*(X[i+1]-X[i]); };
+  const toT=x=>{ if(S.length<2) return clamp(x/(W||1),0,1)*REPLAY.duration;
+    let i=0; while(i<S.length-1 && x>=X[i+1]) i++; const a=start(i); return a+clamp((x-X[i])/Math.max(1e-6,X[i+1]-X[i]),0,1)*(S[i].e-a); };
+  /** your own takedowns and falls */
+  function pinsOf(){
+    const id=REPLAY.selfId, out=[]; if(id===null||id===undefined) return out;
+    for(const k of REPLAY.kills){ if(k.k===id) out.push([k.t,0]); else if(k.v===id) out.push([k.t,1]); }
+    return out;
+  }
+  function lay(){
+    scale();
+    B.forEach((b,i)=>{ b.style.left=X[i]+'px'; b.style.width=Math.max(1,X[i+1]-X[i])+'px'; });
+    for(const p of P) p[1].style.left=toX(p[0])+'px';
+    fit();
+    { const a=$('replayTop').getBoundingClientRect(), b=$('replayBar').getBoundingClientRect(), t=TOUCHDEV.on; HB=t?[0,-99,innerWidth,b.bottom]:[a.left,a.top-6,a.right,innerHeight+99]; HA=['replayCtl','rrMine','rrFoe']; HAt=0; }
+  }
+  /** nothing on top of anything: the two name lists start below whatever would lie on them, and end above the bottom */
+  function fit(){
+    const H=$('replayhud'); if(!H.classList.contains('on')) return;
+    const cols=[$('rrMine'),$('rrFoe')], box=$('replayRoster'), t=TOUCHDEV.on;
+    box.style.top=''; for(const c of cols) c.style.maxHeight='';
+    let top=box.getBoundingClientRect().top;
+    const a=cols[0].getBoundingClientRect(), b=cols[1].getBoundingClientRect(), hit=r=>r.width>0 && (r.left<a.right+4 || r.right>b.left-4);
+    for(const id of t?['replayExit','replayRnd','replayPovBox','replayT','replaySeg','replayBar','replayCtl']:['replayExit']){ const r=$(id).getBoundingClientRect();
+      if(hit(r) && r.top<innerHeight/2 && r.bottom+5>top) top=r.bottom+5; }
+    box.style.top=top+'px';
+    const low=t?innerHeight-RSEG.foot():$('replayTop').getBoundingClientRect().top-14;
+    for(const c of cols) c.style.maxHeight=Math.max(60,low-top)+'px';
+  }
+  function show(){
+    fr=null;
+    S=replaySecs(); cur=-2; lab='';
+    const seg=$('replaySeg'), pins=$('replayPins'), many=S.length>1; seg.textContent=''; pins.textContent=''; B=[]; P=[];
+    $('replayhud').classList.toggle('rounds',many);
+    if(many) S.forEach((s,i)=>{ const b=document.createElement('button'); b.type='button';
+      b.className='rsg '+(s.w===undefined?'n':!s.w?'d':s.w===mine()?'w':'l')+(s.set&&i&&S[i-1].set!==s.set?' ns':'');
+      const n=document.createElement('b'); n.textContent=s.tag!==undefined?s.tag:s.no; b.appendChild(n);
+      b.title=s.title||(s.set?'セット '+s.set+' · ':'')+'ラウンド '+s.no+' / '+s.of;
+      b.addEventListener('click',()=>go(i)); seg.appendChild(b); B.push(b); });
+    for(const [t,k] of pinsOf()){ const e=document.createElement('span'); e.className=k?'dn':'up'; pins.appendChild(e); P.push([t,e]); }
+    lay();
+  }
+  function go(i){ if(!S.length) return; i=clamp(i,0,S.length-1); REPLAY.playT=S[i].t; Audio3D.ui(660); }
+  /** U / O: the head of the round before / after the one on screen */
+  function step(d){ if(S.length<2) return; const i=at(REPLAY.playT); if(d>0 && i>=S.length-1){ Audio3D.ui(300); return; } go(i+d); }
+  function update(){
+    const t=REPLAY.playT; if($('replayBar').clientWidth!==W) lay();
+    if(fr!==REPLAY.free){ fr=REPLAY.free; $('replayRoster').classList.toggle('free',fr); 
+      if(TOUCHDEV.on) tVisSync();                         // a phone flying about: the stick and the up / down buttons are where the names were
+      else if(fr) lockPointer(); else if(pointerLocked) releasePointer(); }      // the mouse belongs to the free camera only: otherwise the cursor is out for the band and the names
+    el.replayBarFill.style.width=toX(t)+'px';
+    if(!S.length){ if(lab!=='-'){ lab='-'; $('replayRnd').innerHTML='<span class="eyebrow">REPLAY</span>'; } return; }
+    const i=at(t), s=S[i];
+    if(i!==cur){ cur=i; B.forEach((b,k)=>{ b.classList.toggle('cur',k===i); b.classList.toggle('past',k<i); }); $('replayNextR').classList.toggle('end',i>=S.length-1); }
+    let h;
+    if(s.head) h=s.head(t);
+    else { const dn=t>=s.te, a=s.a+(dn&&s.w==='A'?1:0), b=s.b+(dn&&s.w==='B'?1:0), m=mine()==='A';
+      h='<b>'+(s.set?'セット '+s.set+' · ':'')+'ラウンド '+s.no+' / '+s.of+'</b><span class="rsc"><i>'+(m?a:b)+'</i>-<i>'+(m?b:a)+'</i></span>'; }
+    if(h!==lab){ lab=h; $('replayRnd').innerHTML=h; }
+  }
+  addEventListener('resize',()=>{ if(REPLAY.playing) lay(); });
+  addEventListener('i18n:change',()=>{ if(REPLAY.playing) setTimeout(lay,60); });
+  /** a name over a head that would lie on the band (or the line above it) is left out */
+  let HA=null, HAt=0, HAr=[];
+  /** would a name plate at x, y lie under the controls or the lists of players? (their places are looked at again twice a second) */
+  const hides=(x,y)=>{ const r=HB; if(!r) return false; if(x+42>r[0] && x-42<r[2] && y>r[1] && y-34<r[3]) return true;
+    const now=performance.now(); if(now-HAt>500){ HAt=now; HAr=[]; for(const id of HA||[]) for(const c of $(id).children){ const q=c.getBoundingClientRect(); if(q.width>2&&q.height>2) HAr.push(q); } }
+    for(const q of HAr) if(x+36>q.left && x-36<q.right && y>q.top && y-34<q.bottom) return true;
+    return false; };
+  $('replayhud').addEventListener('click',()=>{ const a=document.activeElement; if(a && a.blur && $('replayhud').contains(a)) a.blur(); });      // SPACE afterwards is the camera, not the button again
+  return { hides, show, update, step, go, fit, toT, toX, at, foot:()=>10, secs:()=>S };
+})();
+function replayPauseSet(on){
+  REPLAY.paused=on; $('replayPause').textContent=(TOUCHDEV.on?'':'[K] ')+(on?'再生':'一時停止'); Audio3D.ui(600);
+}
+
 function haveReplay(){ return REPLAY.frames.length>4 && REPLAY.duration>3; }
 function startReplay(){
   if(!haveReplay()) return;
@@ -28767,14 +28958,14 @@ function startReplay(){
   GAME.phase='replay';
   el.hud.classList.remove('on');
   $('replayhud').classList.add('on');
-  RTAGS.show(true); RROSTER.reset();
+  RTAGS.show(true); RROSTER.reset(); RSEG.show();
   // hide the finished match's real actors - otherwise they stand frozen in the world
   // behind the replay ghosts (this is the "phantom players" bug); they come back when the replay closes
   REPLAY._hid=[];
   for(const a of actors){ if(a!==player && a.model && a.model.root.visible){ a.model.root.visible=false; REPLAY._hid.push(a.model.root); } }
-  // the mouse is asked for, never waited for: the browser refuses it for a moment after ESC (and some pages always).
-  // The replay plays all the same - buttons, keys and the names at the sides work, a click on the picture asks again
-  lockPointer();
+  // the cursor stays out: the band of rounds, the buttons and the names at the sides are pressed with it. The free camera (V, or a
+  // click on the picture) takes the mouse and gives it back (RSEG.update)
+  if(TOUCHDEV.on) lockPointer(); else if(pointerLocked) releasePointer();
 }
 /** everything a running replay put on the screen and into the world goes away (the phase is the caller's business) */
 function replayOff(){
@@ -28845,14 +29036,14 @@ function updateReplay(dt){
   REPLAY._lastPlayT=REPLAY.playT;
   el.replayT.textContent=Math.floor(REPLAY.playT/60)+':'+String(Math.floor(REPLAY.playT%60)).padStart(2,'0')+
     ' / '+Math.floor(REPLAY.duration/60)+':'+String(Math.floor(REPLAY.duration%60)).padStart(2,'0');
-  el.replayBarFill.style.width=(REPLAY.duration?REPLAY.playT/REPLAY.duration*100:0)+'%';
+  RSEG.update();
 
   const frs=REPLAY.frames;
   let i=0; while(i<frs.length-1 && frs[i+1].t<REPLAY.playT) i++;
   REPLAY._fi=i;
   const f0=frs[i], f1=frs[Math.min(i+1,frs.length-1)];
   const span=Math.max(0.001, f1.t-f0.t);
-  const k=clamp((REPLAY.playT-f0.t)/span,0,1);
+  let k=clamp((REPLAY.playT-f0.t)/span,0,1); if(f1.cut && k<1) k=0;      // a new round: straight to the start, no gliding across the stage
   const seen=new Set();
   REPLAY.st.forEach(s=>{ s.alive=false; });
   for(const s1 of f1.actors){
@@ -40116,6 +40307,7 @@ function tCtxOk(c,ctx){
   if(c.id==='ping' && GAME.mode==='range') return false;
   if(c.id==='specNext' && SPEC.free) return false;
   // down in a match: no free camera, so nothing to fly one with
+  if(ctx==='replay' && !REPLAY.free && (c.id==='stick'||c.id==='up'||c.id==='down'||c.id==='fast')) return false;
   if(ctx==='watch' && !specCanFree() && (c.id==='specFree'||c.id==='stick'||c.id==='up'||c.id==='down'||c.id==='fast')) return false;
   if(c.id==='score' && GAME.mode==='range') return false;
   return c.ctx.split(' ').indexOf(ctx)>=0;
@@ -40153,6 +40345,7 @@ function tLayout(){
   if(!TOUCHDEV.on || !TOUCH.el) return;
   if(portrait && !was && pointerLocked && GAME.phase!=='menu' && GAME.phase!=='replay' && !GAME.over) releasePointer();   // turned upright mid-fight: pause
   TOUCH.safe=tSafe(); TOUCH.g=tGeom(); TOUCH.P=tPlace(TLAY,TOUCH.g);
+  if(TOUCH.ctx==='replay') [TOUCH.P.specNext,TOUCH.P.specFree].forEach((p,i)=>{ p.x=TOUCH.g.W/2+(i?-1:1)*(p.w/2+7); p.y=TOUCH.g.H-Math.max(8,TOUCH.safe.b)-p.h/2; });
   tApply(TOUCH.els,TOUCH.P); tVisSync(); tHudVars(); tMenuFit();
   if(ED.on) edRender();
 }
@@ -40457,7 +40650,7 @@ function touchTick(dt){
   if(ctx!==TOUCH.ctx){
     tReleaseAll();
     if(TOUCH.ctx==='watch' || TOUCH.ctx==='replay') setCrouch(false);
-    TOUCH.ctx=ctx; TOUCH.el.dataset.ctx=ctx||'';
+    const rp=ctx==='replay'||TOUCH.ctx==='replay'; TOUCH.ctx=ctx; if(rp) tLayout(); TOUCH.el.dataset.ctx=ctx||'';
     TOUCH.el.classList.toggle('on',!!ctx);
     tVisSync(); tSprintSync(); TOUCH.hudT=0;
   }
