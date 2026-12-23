@@ -13,7 +13,7 @@
   曲のページ：`https://incompetech.com/music/royalty-free/index.html?isrc=<ISRC>`（公式カタログ pieces.json の ISRC）
 - **opengameart.org**：各曲ページのライセンス欄を取得して確認。
 
-## 使っている曲（20曲）
+## 使っている曲（21曲：ステージ20・ロビー1）
 | ステージ（MAPS の name） | ファイル | 曲名 | 作者 | ライセンス | 出典 | 使った部分（原曲の秒）| ループ長 |
 |---|---|---|---|---|---|---|---|
 | DOWNTOWN 夜の大都会 | downtown.mp3 | Voltaic | Kevin MacLeod | CC BY 4.0 | https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1600056 | 16.24–152.24 | 136.0 s |
@@ -36,6 +36,7 @@
 | DUSKLAND PARK 閉園した遊園地（新） | duskland_park.mp3 | Overriding Concern | Kevin MacLeod | CC BY 4.0 | https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100122 | 21.76–165.76 | 144.0 s |
 | SKY GARDENS 雲上の浮島庭園（新） | sky_gardens.mp3 | Predynastic Dawn | Bobjt | CC0 | https://opengameart.org/content/predynastic-dawn | 2.54–114.27 | 111.7 s |
 | EMBER MINE 火山の採掘場（新） | ember_mine.mp3 | Tower of Lava（第1部「Tower of Lava」0:00–7:10 の中から） | Mega Pixel Music Lab（megapixelmusiclab.com） | CC BY 4.0 | https://opengameart.org/content/tower-of-lava | 97.85–230.44（Tower of Lava.mp3）| 132.6 s |
+| ロビー（メニュー） | lobby.mp3 | Hypnothis | Kevin MacLeod | CC BY 4.0 | https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100634 | 51.56–161.27（105 BPM・48小節）| 109.7 s |
 
 ライセンス本文：CC BY 4.0 https://creativecommons.org/licenses/by/4.0/ ／ CC BY 3.0 https://creativecommons.org/licenses/by/3.0/ ／ CC0 https://creativecommons.org/publicdomain/zero/1.0/
 
@@ -65,6 +66,10 @@
   原曲は「シンセ→ハーディ・ガーディ→オルゴール」と旋律の楽器が替わり、オルゴールの部分は打楽器が抜けて静かになる（約30秒、-8〜-14 dB）ため、
   打楽器が続くシンセの部分（16小節×4周）を使い、作者が配っている同じ曲のオルゴールだけの音源（Music Box Loop）を上に重ねました。
 - **荒野の駅町**：西部劇の町に作り直しても Showdown のままです。曲ページのタグが western / old west / showdown / Battle で、決闘の戦闘曲として作られています。ほかの西部劇の曲（下の次点）も、どれも使える長さが1分前後で Showdown と変わりません。
+
+### ロビーの曲
+- **ロビー**：仲間と集まって出撃を待つ場所なので、作者の説明が「Sweet chill electronic piece」、雰囲気が Calming, Grooving, Relaxed の Hypnothis。
+  48小節（105 BPM）をつなぎ目なしでループ。ゲーム内ではステージ曲より約 4 dB 小さく流す（`LOBBY_BGM` の `v`）。出典・ISRC は公式カタログ pieces.json で確認（2026-12-23）。
 
 ## 次点（取得済み・未使用。差し替え用）
 | ステージ | 次点 | 作者・ライセンス | 理由 |
