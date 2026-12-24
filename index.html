@@ -25880,7 +25880,7 @@ class Player extends Actor{
   goFreeRoam(){
     if(!specCanFree()) return;
     if(!this.specFree){
-      this.specPos.copy(camera.position);
+      this.specPos=(this.specPos||new V3()).copy(camera.position);
       this.specYaw=camera.rotation.y-Math.PI; this.specPitch=camera.rotation.x;
     }
     this.specFree=true; this.spectate=null; this.specIdx=-1;
@@ -29670,11 +29670,15 @@ function lnRows(ahead){
 }
 function lnWarm(){ try{ const r=lnRows(true); if(r.A.length && r.B.length) lineupPlan(r.A.length,r.B.length,r.ura); }catch(e){} }
 { const f=prepareMatch; prepareMatch=function(){ const r=f.apply(this,arguments); clearTimeout(lnWarm._t); lnWarm._t=setTimeout(lnWarm,400); return r; }; }
+/** where the line-up looks its best: [x, z, the floor's height, A's side is at this heading (degrees; left out: along the line between the bases)].
+    The search starts there and takes the nearest place with room; without an entry it starts half way between the two bases */
+const LN_HOME={'KARAKURI CASTLE':[41.6,-6.4,4.8], 'JUNGLE RUINS':[-8.4,32,2.8]};
 function lnPlanCore(nA,nB,ura){
   if(!NAV.nodes||!NAV.nodes.length||!SPAWN.A||!SPAWN.A.length||!SPAWN.B||!SPAWN.B.length||!nA||!nB) return null;
   const sa=spawnCentroid(SPAWN.A), sb=spawnCentroid(SPAWN.B);
   let ax=sb.x-sa.x, az=sb.z-sa.z; const AL=Math.hypot(ax,az)||1; ax/=AL; az/=AL;
-  const mx=(sa.x+sb.x)/2, mz=(sa.z+sb.z)/2, d2=p=>(p.x-mx)*(p.x-mx)+(p.z-mz)*(p.z-mz);
+  const hm=ura?null:LN_HOME[(MAPS[BUILT_STAGE]||{}).name]||null; if(hm&&hm[3]!==undefined){ const h=hm[3]*Math.PI/180, c=Math.cos(h), s=Math.sin(h), k=ax*c+az*s<0?-1:1; ax=c*k; az=s*k; }       // (A keeps the side its base is on)
+  const mx=hm?hm[0]:(sa.x+sb.x)/2, mz=hm?hm[1]:(sa.z+sb.z)/2, d2=p=>(p.x-mx)*(p.x-mx)+(p.z-mz)*(p.z-mz)+(hm?36*(p.y-hm[2])*(p.y-hm[2]):0);
   const cen=[]; for(const nd of NAV.nodes){ const p=nd.p; if(p.x>MAP.minx+3&&p.x<MAP.maxx-3&&p.z>MAP.minz+3&&p.z<MAP.maxz-3) cen.push(p); }
   cen.sort((a,b)=>d2(a)-d2(b)||a.x-b.x||a.z-b.z||a.y-b.y);
   // one centre per 1.5 m cell and floor (neighbouring grid nodes give the same answer)
