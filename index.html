@@ -40367,6 +40367,25 @@ function prewarmDraw(){
   // rather than as a hitch when the countdown begins
   const _pw=prewarmRender;
   prewarmRender=function(){ const r=_pw.apply(this,arguments); try{ renderer.compile(gunScene,gunCam); }catch(e){} return r; };
+  // A story chapter, the tournament and the matches online have no briefing to read: what it gets ready meanwhile is got ready here, while the
+  // screen is still dark. Left to the first picture that is seen, it held that picture up (seconds on a phone).
+  // drawn on the screen itself, in a corner as big as a stamp: the graphics side makes exactly what the real pictures use, once. Asking for one
+  // point of it waits until that is really finished
+  const prewarmHere=()=>{ const gl=renderer.getContext(), ac=renderer.autoClear, cam=PREWARM.cam||(PREWARM.cam=new THREE.PerspectiveCamera(60,1,camera.near,camera.far)), v=new THREE.Vector4(), P=_tourGen===_msGen?_tourPlan:null;
+    cam.aspect=VW()/VH(); cam.near=camera.near; cam.far=camera.far; renderer.getViewport(v);
+    try{ renderer.setRenderTarget(null); renderer.setViewport(0,0,64,36); renderer.shadowMap.needsUpdate=true;
+      const see=()=>{ renderer.autoClear=true; renderer.render(scene,cam); renderer.autoClear=false; renderer.clearDepth(); renderer.render(gunScene,gunCam); };
+      if(P&&P.shots&&P.shots.length&&GAME.phase==='intro'){ tourPose(P,0,P.shots[0].t0,cam); see(); }
+      cam.fov=SET.fov; cam.updateProjectionMatrix(); cam.position.set(player.pos.x,player.pos.y+1.6,player.pos.z); cam.rotation.order='YXZ'; cam.rotation.set(0,player.yaw||0,0); see();
+      gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array(4));
+    }finally{ renderer.autoClear=ac; renderer.setViewport(v); renderer.shadowMap.needsUpdate=true; } };
+  const _sm=startMatch;
+  startMatch=function(){ const r=_sm.apply(this,arguments);
+    if(PREWARM.gen!==_msGen&&GAME.mode!=='br'&&BUILT_STAGE>=0) try{
+      if(NAV.nodes.length&&SPAWN.A&&SPAWN.A.length&&SPAWN.B&&SPAWN.B.length) ai_perches();
+      if(GAME.phase==='intro') tourPlan();
+      prewarmHere(); PREWARM.gen=_msGen;
+    }catch(e){ console.warn('prewarm',e); } return r; };
 }
 /* =====================================================================
    TOUCH CONTROLS — smartphones / tablets in landscape.
