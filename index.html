@@ -13680,7 +13680,7 @@ function mapSchool(){
     for(const sd of [-1,1]){ for(let i=0;i<5;i++) school_vb(MAT.school_curt,-24.15-(i%2)*0.06,F0+1.1+2.95,sd*(5.55-i*0.22),0.08,5.9,0.26,0,sd*0.02*(i-2),0); }
     for(let i=0;i<24;i++) school_vb(MAT.school_curt,-27.05+(i%2)*0.06,F0+1.1+2.65,-5.4+i*0.47,0.06,5.3,0.48,0,0,0);
     school_vb(MAT.school_curt,-24.1,F0+6.5,0,0.1,0.55,11.4,0,0,0);
-    school_bx(-25.6,F0+1.1,0,0.6,1.0,1.0,MAT.woodDark,0); school_vb(MAT.desk,-25.6,F0+2.115,0,0.66,0.03,1.06,0,0,0); pushShape(MAT.leaf,G_ICO,-25.8,F0+2.45,0.75,0.25,0.3,0.25,0,0,false);
+    school_bx(-25.6,F0+1.1,0,0.6,1.0,1.0,MAT.woodDark,0); school_vb(MAT.desk,-25.6,F0+2.115,0,0.66,0.03,1.06,0,0,0); school_vb(MAT.brick,-25.6,F0+2.2,0.3,0.2,0.15,0.2,0,0,0); pushShape(MAT.leaf,G_ICO,-25.6,F0+2.5,0.3,0.22,0.26,0.22,0,0,false);   /* the plant in its pot on the lectern (it hung in the air beside it) */
     GY=F0+1.1; school_piano(school_F(-25.2,-3.6,Math.PI/2),0,0,0.25); GY=0;
     // under the east gallery, between the doors: stacked chairs
     GY=F0; { const Fc=school_F(-11.7,0,0); for(let i=0;i<8;i++) school_fchair(Fc,-0.3+(i%2)*0.5,-0.9+Math.floor(i/2)*0.6,0.1*i,false); Fc.c(-0.05,0,0,1.0,0.9,2.5); } GY=0;
@@ -14643,6 +14643,7 @@ function mapStation(){
     for(const z of [-40,-32]) pushBox(MAT.stPanel,0,9.7,z,48,0.6,0.45,0,0,0,false);
     for(let x=-21;x<=21;x+=6) for(const z of [-43,-36,-28.5]) pushBox(MAT.lightP,x,9.96,z,3.2,0.05,0.9,0,0,0,false);
     for(let k=0;k<24;k++){ const a=k/24*TAU; pushBox(MAT.lightP,Math.sin(a)*3.6,7.6,-38.5+Math.cos(a)*3.6,0.1,0.1,0.98,a,0,0,false); pushBox(MAT.stTrim,Math.sin(a)*3.6,7.72,-38.5+Math.cos(a)*3.6,0.3,0.14,1.0,a,0,0,false); }
+    for(let k=0;k<4;k++){ const a=k*Math.PI/2, y1=k%2?10:9.1; pushBox(MAT.stTrim,Math.sin(a)*3.6,(7.78+y1)/2,-38.5+Math.cos(a)*3.6,0.05,y1-7.78,0.05,0,0,0,false); }   /* the ring of lamps hangs from the roof on four rods (it floated) */
     for(let k=0;k<4;k++){ const a=k*Math.PI/2+0.4; pushBox(MAT.stTrim,Math.sin(a)*3.6,8.85,-38.5+Math.cos(a)*3.6,0.04,2.3,0.04,0,0,0,false); }
     // the gallery catwalk along the back wall: a glass balustrade, columns, stairs up both side walls
     const GZ0=-28, GZ1=-24, GT=4.0;
@@ -14655,6 +14656,7 @@ function mapStation(){
     for(let x=-20;x<=20;x+=5) pushBox(MAT.lightP,x,GT-0.37,-26,1.6,0.04,0.5,0,0,0,false);
     for(const s of [1,-1]){ const m=MS(s);
       station_stair(s*-22.8,-37.62,0,13,GT/13,0.74,2.4);
+      for(let i=0;i<13;i++) addCollider(s*-21.55,0,-37.62+(i+0.5)*0.74,0.08,(i+1)*GT/13+0.95,0.77,0);   // (a body walked through the rail)
       m.vis(MAT.station_rail,-21.55,GT/2+1.0,-32.81,0.06,0.06,10.45,0,-0.394); for(let k=0;k<6;k++){ const z=-37.3+k*1.85, y=(z+37.62)/9.62*GT; m.vis(MAT.stTrim,-21.55,y+0.5,z,0.05,1.0,0.05); }
       // planters, a bench facing the window, a tall tree, an info pillar, vending machines under the gallery
       planter(m,-9,-33.5,7,1.4); planter(m,-17,-41,1.4,4.5);
@@ -15305,13 +15307,14 @@ function van(x,z,rot){ const F=lframe(x,z,rot), V=F.vis, m0=pick([MAT.police,MAT
   for(const wx of [1.7,-1.7]) for(const wz of [-0.95,0.95]) veh_tyre(F,wx,wz,0.42,0.26,k++===flat,burnt);
   veh_end(); }
 /** an elevated footbridge deck with glass rails along a run of length len (centred at x,z, along local x) */
-function bridgeDeck(x,z,rot,len,h,gaps){
+function bridgeDeck(x,z,rot,len,h,gaps,ends){
   const F=lframe(x,z,rot);
   F.box(0,h-0.35,0,len,0.35,3.2,MAT.concrete2,true); F.vis(0,h-0.5,0,len,0.15,3.3,MAT.metal);
   // rails on both long sides, open wherever a stair or another deck joins (gaps: {sz:+-1, a, b} in local x)
   for(const side of [-1,1]){ const sz=side*1.55, g=(gaps||[]).filter(q=>q.sz===side).map(q=>[q.a,q.b]).sort((p,q)=>p[0]-q[0]); let cur=-len/2;
     const seg=(a,b)=>{ if(b-a<0.3) return; const c=(a+b)/2, l=b-a; F.box(c,h,sz,l,1.1,0.1,MAT.metal,true); F.vis(c,h+0.6,sz,l,0.95,0.04,MAT.lobbyGl); F.vis(c,h+1.12,sz,l,0.06,0.16,MAT.winCool); };
     for(const [a,b] of g){ seg(cur,Math.max(cur,a)); cur=Math.max(cur,b); } seg(cur,len/2); }
+  for(const e of ends||[]){ const c=e*(len/2-0.05); F.box(c,h,0,0.1,1.1,3.2,MAT.metal,true); F.vis(c,h+0.6,0,0.04,0.95,3.2,MAT.lobbyGl); F.vis(c,h+1.12,0,0.16,0.06,3.26,MAT.winCool); }   // an end where nothing joins
   for(let o=-len/2+2;o<len/2;o+=4) F.vis(o,h-0.52,0,1.4,0.04,0.4,MAT.winCool);
 }
 /* ---------------- weathering and smoke, shared by every stage ----------------
@@ -15321,7 +15324,7 @@ function bridgeDeck(x,z,rot,len,h,gaps){
 Object.assign(MAT,{
   wearCrack:  new THREE.MeshStandardMaterial({color:0x1b1a18, roughness:1}),
   wearStain:  new THREE.MeshStandardMaterial({color:0x2e2b26, roughness:1, transparent:true, opacity:.45, depthWrite:false}),
-  wearPuddle: new THREE.MeshStandardMaterial({color:0x14181c, roughness:.05, metalness:.6}),
+  wearPuddle: new THREE.MeshStandardMaterial({color:0x39434a, roughness:.05, metalness:.25, transparent:true, opacity:.46, depthWrite:false}),
   wearPaper:  new THREE.MeshStandardMaterial({color:0xd8d4c8, roughness:1}),
   wearBag:    new THREE.MeshStandardMaterial({color:0x1d2024, roughness:.55, metalness:.1}),
   wearCan:    new THREE.MeshStandardMaterial({color:0xb83a2c, roughness:.4, metalness:.6}),
@@ -16169,8 +16172,8 @@ function mapDowntown(){
   for(const [x,z] of [[-44,-7.3],[-24,3.8],[-66,10.7],[-6,-30],[7,-48],[-78,-12.5+1.7],[-52,-3.8]]) { dt_manhole(x,z); dt_manhole(-x,-z); }
   for(const [x,z] of [[-30,-14.2],[3,-38]]) { dt_steam(x,z); dt_steam(-x,-z); }
   // ===== the ring footbridge round the big crossing, the stairs standing ON the pavement =====
-  bridgeDeck(0,-18.5,0,32.2,HB,[{sz:1,a:-16.2,b:-12.9},{sz:1,a:12.9,b:16.2},{sz:-1,a:13.1,b:15.9}]);
-  bridgeDeck(0,18.5,0,32.2,HB,[{sz:-1,a:-16.2,b:-12.9},{sz:-1,a:12.9,b:16.2},{sz:1,a:-15.9,b:-13.1}]);
+  bridgeDeck(0,-18.5,0,32.2,HB,[{sz:1,a:-16.2,b:-12.9},{sz:1,a:12.9,b:16.2},{sz:-1,a:13.1,b:15.9}],[1]);
+  bridgeDeck(0,18.5,0,32.2,HB,[{sz:-1,a:-16.2,b:-12.9},{sz:-1,a:12.9,b:16.2},{sz:1,a:-15.9,b:-13.1}],[-1]);
   for(const sx of [-1,1]) bridgeDeck(sx*14.5,0,H2,34,HB,[{sz:sx,a:-1.3,b:1.3}]);   /* fb6 r4: the rail opens where the centre-strip slope lands */
   for(const [x,z] of [[-14.5,-18.5],[14.5,-18.5],[-14.5,18.5],[14.5,18.5],[-14.5,0],[14.5,0],[0,-18.5],[0,18.5]]){
     const onPave=Math.abs(z)>16.5&&Math.abs(x)>12.5; dt_solid(MAT.concrete2,x,onPave?PV:0,z,0.8,HB-0.35-(onPave?PV:0),0.8,0); }
@@ -16182,7 +16185,7 @@ function mapDowntown(){
     dt_stair(X(-16.1-SL),Z(-18.5),R(H2),17,SR,0.55,2.4,PV);
     dt_stair(X(-14.5),Z(20.1+SL),R(PI),17,SR,0.55,2.4,PV);
     // ===== the mid-avenue footbridge =====
-    const bx=X(-58); bridgeDeck(bx,0,H2,40.4,HB,[{sz:1,a:17.2,b:20.3},{sz:-1,a:-20.3,b:-17.2}]);
+    const bx=X(-58); bridgeDeck(bx,0,H2,40.4,HB,[{sz:1,a:17.2,b:20.3},{sz:-1,a:-20.3,b:-17.2}],[-1,1]);
     dt_stair(X(-58+1.6+SL),Z(-18.6),R(-H2),17,SR,0.55,2.4,PV);
     dt_stair(X(-58-1.6-SL),Z(18.6),R(H2),17,SR,0.55,2.4,PV);
     for(const z of [-8,8]) dt_solid(MAT.concrete2,bx,0,Z(z),0.8,HB-0.35,0.8,0);
@@ -16411,6 +16414,8 @@ function dt_mapB(HB,PV,M){
       for(const zz of [33.6]) box((x0+x1)/2,ty,Z(zz),x1-x0-4,0.25,0.25,MAT.concrete,false,0);
       const sx0=X(-51.4), sr=(ty)/13; dt_stair(sx0,Z(40.6),R(PI),13,sr,0.6,1.8,0);
       box(sx0,0,Z(31.8),2.0,ty,2.0,MAT.concrete2,true,0);
+      { const xo=X(-52.34), xi=stairX+s*0.12; box(xo,ty,Z(31.8),0.12,1.1,2.0,MAT.concrete,true,0); box((xo+xi)/2,ty,Z(30.86),Math.abs(xo-xi)+0.12,1.1,0.12,MAT.concrete,true,0);   // the parapet goes on round the stair's landing
+        box(xi,ty,Z(29.8),0.25,1.1,2.0,MAT.concrete,true,0); }
       GY=PV+ty;
       for(const [a,b] of [[-44,28],[-29,28.6],[-40,31.2],[-26,31.6]]){ o9_table(X(a),0,Z(b),1.1,0.74,1.1,0,MAT.wood,MAT.o9_steelD); for(const d of [-0.85,0.85]) o9_stool(X(a)+d,0,Z(b),0.45,0.45,0.45,0,MAT.o9_steel,MAT.o9_steelD); }
       for(const a of [-47.5,-33,-24.5]) { box(X(a),0,Z(26.2),1.8,0.7,0.9,MAT.kerb,true,0); pushShape(MAT.leaf,G_ICO,X(a),1.05,Z(26.2),0.9,0.5,0.5,0,0); }
@@ -17019,7 +17024,7 @@ function mapLiner(){
     B(-45.8,-6,-44.6,6,0,0.35,MAT.hullN); V(-45.85,-6.05,-44.55,6.05,0.35,0.012,MAT.hazard);
     for(let i=0;i<4;i++) suitcase(-39.3+i*0.55,-8.05-(i%2)*0.12,0,i+(A?0:3),i===2);   /* lined up along the provisions crate, clear of the doorway */
     sg(liner_board('deck5','DECK 5 · PROMENADE','プロムナードデッキ · 救命艇は上のデッキ6','#1d2b44','#f4f1e6'),-36.17,3.3,-8.4,3.2,0.8,-PI/2);
-    for(const z of [-14.6,14.6]) liner_ring(X(-45.95),1.4,Z(z),r+PI/2);
+    for(const z of [-14.6,14.6]) liner_ring(X(-45.95),0.88,Z(z),r+PI/2);   /* on the rail, not over it */
     TR(-41,13,1.4,6); pv(MAT.wearStain,-36.17,1.3,-1,0.02,2.6,1.0);
 
     // ================= DECK 6 (y 4.4) =================
@@ -17139,15 +17144,16 @@ function mapLiner(){
     // the gallery's balustrades around the void, the landing and the columns up to the sun deck
     B(-6.4,-5.7,3.0,-5.5,0.12,0.93,MAT.liner_glass,false); V(-6.4,-5.7,3.0,-5.5,0,0.12,MAT.liner_gold); V(-6.45,-5.72,3.0,-5.48,1.05,0.06,MAT.liner_gold);
     B(-6.5,-5.5,-6.3,3.0,0.12,0.93,MAT.liner_glass,false); V(-6.5,-5.5,-6.3,3.0,0,0.12,MAT.liner_gold); V(-6.52,-5.5,-6.28,3.0,1.05,0.06,MAT.liner_gold);
-    B(-6.4,-5.68,3.0,-5.52,0,0.12,MAT.liner_gold); B(-6.48,-5.5,-6.32,3.0,0,0.12,MAT.liner_gold);
+    B(-6.4,-5.68,3.0,-5.52,0,0.12,MAT.liner_gold); B(-6.48,-5.5,-6.32,3.0,0,0.12,MAT.liner_gold); addCollider(X(-1.7),0,Z(-5.6),9.4,1.02,0.2); addCollider(X(-6.4),0,Z(-1.25),0.2,1.02,8.5);   // (a body walked through the glass)
     B(4.2,-3.1,6.4,-2.9,0.12,0.93,MAT.liner_glass); V(4.2,-3.1,6.4,-2.9,0,0.12,MAT.liner_gold); V(4.2,-3.12,6.4,-2.88,1.05,0.06,MAT.liner_gold);
     for(const [x,z] of [[-6.75,-5.75],[-6.75,5.75]]){ sh(MAT.liner_marble,G_CYL,x,WH/2,z,0.28,WH,0.28); B(x-0.25,z-0.25,x+0.25,z+0.25,0,WH,MAT.liner_marble,true); }
     for(const [x,z] of [[-7.6,-7],[-3,-9.6],[-7.6,9],[-3,7]]) lamp(x,z);
     jacket(-8.2,-6.6,0,0.6); suitcase(-5,7,0,3,true); TR(-3,9.5,1.2,5); shards(-7.6,8.9,0,8);
     // ---- the boat deck balconies: lifeboats in davits, lockers, privacy screens, the stair to the sun deck ----
     for(const zs of [-1,1]){
-      V(-38.4,zs*16.1,0,zs*16.2,1.04,0.08,MAT.rail); V(-38.4,zs*16.12,0,zs*16.18,0.52,0.05,MAT.rail);
-      for(let x=-38;x<0;x+=2) pv(MAT.rail,x,0.55,zs*16.15,0.06,1.1,0.06);
+      const xe=zs<0?-36:-38.4; V(xe,zs*16.1,0,zs*16.2,1.04,0.08,MAT.rail); V(xe,zs*16.12,0,zs*16.18,0.52,0.05,MAT.rail);   // as long as the deck under it
+      if(zs<0){ V(-36,-16.2,-35.9,-12.1,1.04,0.08,MAT.rail); V(-35.98,-16.2,-35.92,-12.1,0.52,0.05,MAT.rail); for(const z of [-14.1,-12.15]) pv(MAT.rail,-35.95,0.55,z,0.06,1.1,0.06); addCollider(X(-35.95),0,Z(-14.15),0.1,1.1,4.1); }
+      for(let x=zs<0?-36:-38;x<0;x+=2) pv(MAT.rail,x,0.55,zs*16.15,0.06,1.1,0.06);
       B(-1.6,zs*(zs<0?12.15:14.15),-1.4,zs*(zs<0?14.15:16.15),0,2.6,WW); V(-1.62,zs*12.15,-1.38,zs*16.15,2.6,0.08,MAT.rail);   // privacy screen (the mirror adds its dogleg twin)
       for(const x of (zs<0?[-33,-17,-6]:[-15.5,-6.2])){ B(x-0.8,zs*12.2,x+0.8,zs*12.8,0,1.25,MAT.boatO); V(x-0.82,zs*12.18,x+0.82,zs*12.82,1.25,0.06,MAT.rail); }
       for(let x=-35;x<0;x+=5) pv(MAT.lightP,x,3.4,zs*12.2,0.4,0.2,0.1);
@@ -17800,7 +17806,7 @@ function mapCastle(){
     floor(-48,-26,-38,-12,F1,pl,2.4); ceil(-48,-26,-38,-12,F2+4.2,pl,2.5);
     wall(-38,-26,-38,-12,F1,9.0,[door(5.5)],[{y:0,p:'board',m:'pine'}]);
     stairs(-43.5,-17.6,Math.PI,16,F1);
-    slab(-48,-26,-41.6,-24.3,F2); rail(-41.6,-24.3,-41.6,-26,F2); rail(-41.6,-26,-38,-26,F2); rail(-48,-24.3,-44.7,-24.3,F2);
+    slab(-48,-26,-41.6,-24.3,F2); rail(-41.6,-24.3,-41.6,-26,F2); rail(-41.6,-26,-38,-26,F2); rail(-48,-24.3,-44.7,-24.3,F2); rail(-42.28,-24.3,-41.6,-24.3,F2);
     castle_crate(X(-46.6),Z(-21.6),F1,RY(0.1),1.6,0.9,1.2); castle_crate(X(-46.8),Z(-21.5),F1+0.9,RY(-0.2),1.0,0.7,0.8);
     castle_armor(X(-39),Z(-12.9),F1,RY(-Math.PI/2));   // away from the stair: no jump lands on its helmet andon(-41.5,-13.2); castle_tansu(X(-38.6),Z(-14.4),F1,RY(-Math.PI/2),1.0,1.6);
     for(const z of [-22,-17,-13.5]) lamp(-40.4,F1+6.6,z,F2+4.2,z===-17);
@@ -17934,7 +17940,7 @@ function mapCastle(){
     wall(-16,15,-16,30,F1,F2-F1,[door(4.5),door(13.1,3,3.2)],[{y:0,p:'kura',m:'board'}],{t:0.22});
     wall(-16,15,-16,30,F2,F1+12.2-F2,[door(12.6,2.6,2.8)],[{y:0,p:'kura',m:'shoji'}]);
     slab(-16,-30,16,-26,F2); slab(-4,-26,4,-23.6,F2); slab(-1.5,-23.6,1.5,-15,F2);
-    rail(-16,-26,-4,-26,F2); rail(-4,-26,-4,-23.6,F2); rail(-4,-23.6,-1.5,-23.6,F2); rail(1.5,-23.6,4,-23.6,F2); rail(4,-26,4,-23.6,F2); rail(4,-26,16,-26,F2,[[5.8,9.2]]);
+    rail(-16,-26,-4,-26,F2); rail(-4,-26,-4,-23.6,F2); rail(-4,-23.6,-1.5,-23.6,F2); rail(1.5,-23.6,4,-23.6,F2); rail(4,-26,4,-23.6,F2); rail(4,-26,16,-26,F2,[[5.8,8.5]]);
     rail(-1.5,-23.6,-1.5,-15,F2); rail(1.5,-23.6,1.5,-15,F2);
     for(const x of [-13,-7,6.2,14.5]) pillar(x,-26.25,F1,F2-0.35-F1,0.44);
     for(const x of [-1.25,1.25]) pillar(x,-19.5,F1,F2-0.35-F1,0.38);
@@ -22091,6 +22097,7 @@ function navClear(ax,az,bx,bz,pad){
 }
 
 const NUDGE=[[0,0],[0.5,0],[-0.5,0],[0,0.5],[0,-0.5],[0.5,0.5],[-0.5,-0.5],[0.5,-0.5],[-0.5,0.5]];
+const NAV_REST={7:1,9:1,11:1};   // the stages whose stairs have such rails (the others keep their graph as it is)
 function buildNav(){
   buildColliderGrid();
   NAVCOL = COL.filter(c=>{ const g=terrainH(c.cx,c.cz); return c.miny-g<1.35 && c.maxy-g>0.5 && (c.maxy-c.miny)>0.5; });
@@ -22122,6 +22129,7 @@ function buildNav(){
         for(let j=NAV.idx[ix*NAV.gh+iz]; j>=0; j=NAV.nodes[j].next) if(Math.abs(NAV.nodes[j].p.y-S)<0.3){ dup=true; break; }
         if(dup) continue;
         if(bodyBlockedAt(sx,sz,S,0.6)) continue;
+        if(sc && NAV_REST[BUILT_STAGE] && GAME.mode!=='br' && groundHeight(sx,sz,MOVE.radius,S+0.05)<S-0.3) continue;   // a hand rail beside a stair: a body slides off it, so the CPU was sent to a spot it can never reach
         const id=NAV.nodes.length;
         NAV.nodes.push({p:new V3(sx,S,sz), ix, iz, nb:[], nd:[], nj:[], cover:0, next:-1});
         if(prev<0) NAV.idx[ix*NAV.gh+iz]=id; else NAV.nodes[prev].next=id;
@@ -22477,9 +22485,9 @@ class Actor{
 
     this.vel.y -= MOVE.gravity*dt;
     const ox=this.pos.x, oz=this.pos.z;
-    this.pos.x += this.vel.x*dt;
-    this.pos.z += this.vel.z*dt;
-    resolveXZ(this.pos, MOVE.radius, h);
+    { const n=Math.min(6,Math.ceil(Math.hypot(this.vel.x,this.vel.z)*dt/0.42));       // a long step (a slide at 20 frames a second or fewer) in short ones, or the body lands on the far side of a thin wall
+      if(n>1) for(let k=0;k<n;k++){ this.pos.x += this.vel.x*dt/n; this.pos.z += this.vel.z*dt/n; resolveXZ(this.pos, MOVE.radius, h); }
+      else { this.pos.x += this.vel.x*dt; this.pos.z += this.vel.z*dt; resolveXZ(this.pos, MOVE.radius, h); } }
     // a step up (stair tread, kerb) only if a body - crouched at least - still fits under what is above it. Where it does not,
     // that step is a wall: the part of the move that does not climb it is kept, as along any wall (the whole move used to be
     // undone and the body stopped dead - walking at such a step at an angle held you there)
