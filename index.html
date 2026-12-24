@@ -1218,7 +1218,7 @@ body.touch #squad{left:var(--sqx);top:var(--sqy);transform:scale(var(--hs));tran
 body.touch #squad .sqrow.me{display:none}
 html body #squad.sq2{display:grid;grid-auto-flow:column;grid-template-rows:repeat(var(--sqr,8),auto);justify-content:start}
 html body.touch #squad.sq2 .sqrow{width:var(--sqw,208px)}
-html body:not(.touch) #squad.sq2 .sqrow{width:150px}
+html body:not(.touch) #squad.sq2 .sqrow{width:150px;padding-top:2px;padding-bottom:2px}
 html body:not(.touch) #squad.sq2 .sqhp{width:32px}
 body.emowheel #notice,body.emowheel #comms,body.touch.emowheel #banner{opacity:0!important}
 body.touch #comms{left:var(--cmx,var(--sqx));top:var(--cmy);bottom:auto;max-height:110px;transform:scale(var(--hs));transform-origin:0 0;max-width:min(420px,var(--lnc,420px))}
