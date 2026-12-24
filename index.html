@@ -157,6 +157,7 @@ body.specdark #specdark{opacity:.8}
 #aslash{font-size:22px;color:rgba(255,255,255,.28);margin:0 5px;font-weight:400}
 #ares{font-size:20px;color:var(--steel);font-weight:600}
 #anum.dry #amag{color:var(--hostile)}
+#anum.inf #aslash,#anum.inf #ares{display:none}
 #anum.shot{animation:ammoShot .12s ease-out}
 @keyframes ammoShot{0%{transform:scale(1.09);filter:brightness(1.5)}100%{transform:scale(1)}}
 #magdots{display:flex;gap:3px;justify-content:flex-end;margin-top:7px;flex-wrap:wrap;max-width:230px;margin-left:auto}
@@ -7366,14 +7367,16 @@ function startTargetRush(){
   R.rnd=mulberry(((performance.now()*1000)|0)+(++R.runs)*7919);
   const D={id:st.drill,st,t:-2.4,hits:0,hitsAll:0,shots:0,rts:[],score:0,fin:false};
   R.cur=D;
-  for(const T of TARGETS) if(DR.owns(T)){ T.managed=true; range_tHide(T); }
+  range_hush();
+  for(const T of TARGETS){ if(DR.owns(T)) T.managed=true; range_tHide(T); T.g.visible=range_used(D,T); }
   if(DR.start) DR.start(D);
   banner(DR.name,DR.desc,2.2); Audio3D.ui(600);
 }
 function range_end(aborted,msg){
   const R=RANGE, D=R.cur; if(!D) return; R.cur=null;
   const DR=RANGE_DR[D.id];
-  for(const T of TARGETS) if(T.managed){ T.managed=false; T.drive=0; T.role=T.role0; range_tPop(T); }
+  for(const T of TARGETS){ if(T.managed){ T.managed=false; T.drive=0; T.role=T.role0; } T.g.visible=true; range_tPop(T); }
+  R.loudT=R.clock+(aborted?0.5:4);          // the others come back after the result has been read
   if(aborted){ banner('中止',msg||'',1.8); Audio3D.ui(260); return; }
   const [v,txt]=DR.result(D), b=R.best[D.id];
   const isBest=b===undefined||b===null||(DR.hi?v>b:v<b);
@@ -7446,12 +7449,13 @@ function range_hud(){
     else { t='フリー練習'; const f=player.shotsFired; m='命中率 '+(f?Math.round(player.shotsHit/f*100):0)+'%  ('+player.shotsHit+'/'+f+')';
       const ds=[10,25,50,75,100].filter(dd=>R.aimN[dd]).map(dd=>dd+'m '+Math.round((R.aimH[dd]||0)/R.aimN[dd]*100)+'%');
       s=(ds.length?'距離別 '+ds.join(' · '):'光る床が各練習のスタート位置')+(R.prec.length?' · 平均ずれ '+Math.round(R.prec.reduce((a,b)=>a+b,0)/R.prec.length)+'cm':'');
-      k='光る床で [T] 練習開始 · 青い床 / [1][2][3] 武器 · [B] 対戦相手'; } }
+      k='光る床で [T] 練習開始 · 青い床 / [1][2][3] 武器 · [B] 対戦相手 · [N] 歩く敵'; } }
   const key=t+'|'+m+'|'+s+'|'+k; if(key===R.hudKey) return; R.hudKey=key;
   const c=e.children; c[0].textContent=t; c[1].textContent=m; c[2].textContent=s; c[3].textContent=k;
 }
 function range_tick(dt){
   const R=RANGE, D=R.cur;
+  if(D) range_hush(); else if(R.quiet&&R.clock>R.loudT) range_loud();
   range_hud();
   // the weapon pads at the rack: step on one to switch
   let w=null; const p=player.pos;
@@ -25654,7 +25658,7 @@ class Player extends Actor{
     const w=this.weapon;
     if(this.reloading>0) return;
     if(this.mag<=0){ Audio3D.dry(); this.fireCd=0.22; return; }
-    this.mag--;
+    if(GAME.mode!=='range') this.mag--;          // (the firing range: rounds without end, never a reload)
     this.fireCd=60/w.rpm;
     camera.getWorldDirection(_d);
     const moving=Math.hypot(this.vel.x,this.vel.z);
@@ -26353,6 +26357,7 @@ document.addEventListener('keydown',e=>{
     }
   }
   if(e.code==='KeyB' && GAME.mode==='range') toggleSpar();
+  if(e.code==='KeyN' && !e.repeat && GAME.mode==='range') toggleAmbient();
   if(e.code==='KeyT' && GAME.mode==='range') startTargetRush();
   if(GAME.phase==='replay'){
     if(e.code==='KeyJ'){ REPLAY.playT=Math.max(0,REPLAY.playT-10); Audio3D.ui(500); }
@@ -27221,8 +27226,9 @@ function updateHud(dt){
     const v=clamp((100-hp)/100*0.85,0,0.85);
     if(Math.abs(v-HC.vig)>0.02){ HC.vig=v; el.vig.style.boxShadow='inset 0 0 190px rgba(150,0,0,'+v.toFixed(2)+')'; }
   }
+  { const inf=GAME.mode==='range'; if(inf!==HC.inf){ HC.inf=inf; HC.mag=-1; el.anum.classList.toggle('inf',inf); } }
   if(player.mag!==HC.mag || player.weapon.name!==HC.gun){
-    HC.mag=player.mag; el.amag.textContent=player.mag;
+    HC.mag=player.mag; el.amag.textContent=HC.inf?'∞':player.mag;
     el.anum.classList.toggle('dry',player.mag===0);
     updateMagDots(player.mag,player.weapon.mag);
   }
@@ -27585,7 +27591,25 @@ function startMatch(){
 }
 
 /* ---------- firing range ---------- */
+/* a drill has the range to itself: the walkers and the opponent leave the actors (no hits, no sounds, no radar, no auto-aim, not drawn)
+   and the plates the drill does not use are folded away; range_loud brings all of it back */
+const range_used=(D,T)=>D.id==='lanes'?T.grp==='lane'&&T.lane===D.st.lane:D.id==='rush'?T.grp==='lane'&&T.dist<=75&&T.lane>=2&&T.lane<=4:RANGE_DR[D.id].owns(T);
+function range_hush1(b){ const i=actors.indexOf(b); if(i>=0) actors.splice(i,1); b.model.root.visible=false; }
+function range_hush(){ RANGE.quiet=true; for(const b of RANGE_AMBIENT) range_hush1(b); if(sparBot) range_hush1(sparBot); }
+function range_loud(){ const R=RANGE; if(!R.quiet) return; R.quiet=false;
+  for(const b of RANGE_AMBIENT.concat(sparBot||[])){ if(actors.indexOf(b)<0) actors.push(b); b.model.root.visible=b.alive||b===sparBot; } }
+const RANGE_YARD={x0:-22,x1:-6,z0:47,z1:61};          // where the walkers stay: the yard behind the shooting line, in nobody's way
+const range_spot=()=>new V3(rand(RANGE_YARD.x0+1,RANGE_YARD.x1-1),0,rand(57.5,60.5));
+function range_roam(dt){
+  if(RANGE.quiet) return; const Y=RANGE_YARD;
+  for(const b of RANGE_AMBIENT) if(b.alive){ b.idleRoam(dt); const p=b.pos, x=clamp(p.x,Y.x0,Y.x1), z=clamp(p.z,Y.z0,Y.z1); if(x!==p.x||z!==p.z){ p.x=x; p.z=z; b.roamStand=true; b.roamLook=Math.atan2(-14-x,54-z); } } }
+function toggleAmbient(){
+  if(GAME.mode!=='range') return;
+  if(RANGE.cur){ pushNotice('計測が終わってから',''); return; }
+  if(RANGE_AMBIENT.length){ clearRangeAmbient(); pushNotice('歩く敵を片付けた',''); } else { spawnRangeAmbient(); pushNotice('<b>待機所</b>（南西の広場）に歩く敵を3人出した',''); }
+}
 function clearRangeAmbient(){
+  range_loud();
   for(const b of RANGE_AMBIENT){
     scene.remove(b.model.root); freeSoldier(b.model);
     b.isRangeDummy=false;        // any pending respawn timer for this bot becomes a no-op
@@ -27595,7 +27619,7 @@ function clearRangeAmbient(){
 }
 function spawnRangeAmbient(){
   clearRangeAmbient();
-  const spots=[new V3(-4,0,-10), new V3(6,0,12), new V3(46,0,-8)];
+  const spots=[range_spot(),range_spot(),range_spot()];
   const pool=OPS.filter(o=>!o.isPlayer);
   for(let i=0;i<3;i++){
     const op=pick(pool);
@@ -27613,12 +27637,10 @@ function startRange(){
   GAME.mode='range'; GAME.phase='live'; GAME.live=true; GAME.over=false;
   GAME.timer=0; GAME.round=1; GAME.roundA=GAME.roundB=0;
   player.kills=player.deaths=player.shotsFired=player.shotsHit=0;
-  clearBots();
+  clearRangeAmbient(); clearBots(); sparBot=null;
   buildMap(MAPS.length-1);
-  spawnRangeAmbient();
   player.ammoState={}; player.setWeapon(GAME.wep);
   player.spawn(SPAWN.A[0].clone(), Math.PI/2);
-  player.reserve=999;
   { const vl=document.querySelector('#enemyct .vlabel'); if(vl) vl.textContent='HOSTILES'; }
   el.tmode.textContent='FIRING RANGE'; GAME.nameA='YOU'; GAME.nameB='TARGETS'; GAME.flagA=-1; GAME.flagB=-1; fillTeamRows();
   el.squad.innerHTML=''; el.edots.innerHTML='';
@@ -27634,6 +27656,8 @@ function startRange(){
 let sparBot=null;
 function toggleSpar(){
   if(GAME.mode!=='range') return;
+  if(RANGE.cur){ pushNotice('計測が終わってから',''); return; }
+  range_loud();
   if(sparBot){
     scene.remove(sparBot.model.root); freeSoldier(sparBot.model);
     const i=actors.indexOf(sparBot); if(i>=0) actors.splice(i,1);
@@ -28070,8 +28094,7 @@ function killActor(target,attacker,part){
     target.model.root.visible=false;
     setTimeout(()=>{
       if(!target.isRangeDummy || !RANGE_AMBIENT.includes(target)) return;   // range was left/cleared in the meantime
-      const spots=[new V3(-4,0,-10), new V3(6,0,12), new V3(46,0,-8)];
-      target.spawn(spots[randi(0,spots.length-1)].clone(), rand(0,TAU));
+      target.spawn(range_spot(), rand(0,TAU));
       target.hp=100; target.alive=true;
       target.model.root.visible=true;
     },2000);
@@ -28165,7 +28188,7 @@ function killActor(target,attacker,part){
     const who=target;
     setTimeout(()=>{
       if(GAME.mode!=='range') return;
-      if(who===player){ player.spawn(SPAWN.A[0].clone(),Math.PI/2); player.reserve=999; }
+      if(who===player){ player.spawn(SPAWN.A[0].clone(),Math.PI/2); }
       else if(who===sparBot){ sparBot.spawn(new V3(rand(28,48),0,rand(-12,12)),-Math.PI/2); }
     }, who===player?1600:2600);
     return;
@@ -40176,7 +40199,7 @@ function frame(now){
   pmodelTick(dt);
   updateTargets(dt);
   if(GAME.mode!=='range') REPLAY.tick(dt);
-  if(GAME.mode==='range'){ player.reserve=999; for(const b of RANGE_AMBIENT) if(b.alive) b.idleRoam(dt); }
+  if(GAME.mode==='range') range_roam(dt);
 
   // idle encouragement: low-probability chatter when nothing else has been said in a while
   if(isSquad() && GAME.mode!=='range' && GAME.phase==='live' && player.alive && !player.spectator){
@@ -40374,6 +40397,7 @@ const TICON={
   specNext:'<circle cx="8" cy="12" r="3.2"/><path d="M14 6l6 6-6 6"/>',
   specFree:'<circle cx="12" cy="12" r="8.5"/><path d="M12 6.5l2.2 5.5-2.2 5.5-2.2-5.5z"/>',
   rush:'<path d="M7 4.5v15l12-7.5z"/>',
+  walk:'<circle cx="13" cy="4.5" r="2.5"/><path d="M13 8l-2 6 4 3 1 5M11 14l-4 7M12 9l-4 2-1 3M13 9l3 3 3 1"/>',
   spar:'<circle cx="8" cy="7" r="2.5"/><circle cx="16" cy="7" r="2.5"/><path d="M4 20c0-4 2-7 4-7s4 3 4 7M12 20c0-4 2-7 4-7s4 3 4 7"/>',
   pick:'<path d="M12 3v11M7 9.5l5 5 5-5M4.5 19.5h15"/>',
   heal:'<path d="M9.5 3.5h5v6h6v5h-6v6h-5v-6h-6v-5h6z"/>'
@@ -40397,6 +40421,7 @@ const TCTL=[
   {id:'brHeal',  jp:'回復する（バトロワ）', short:'回復', icon:'heal', ctx:'br', s:.7, pos:g=>[g.R-3.9*g.B, g.D-0.7*g.B]},
   {id:'map',     jp:'ミニマップ（タップで全体マップ）', kind:'map', ctx:'play watch', s:1, opt:1, pos:(g,w,h)=>[g.L+6+w/2, g.T+6+h/2]},
   {id:'rush',    jp:'練習の開始・中止（訓練場）', short:'練習', icon:'rush', ctx:'range', s:.78, pos:g=>[g.R-0.6*g.B, g.D-3.75*g.B]},
+  {id:'walk',    jp:'歩く敵を出す・片付ける（訓練場）', short:'歩く敵', icon:'walk', ctx:'range', s:.62, pos:g=>[g.R-3.5*g.B, g.T+0.42*g.B]},
   {id:'spar',    jp:'スパーリング相手（訓練場）', short:'相手', icon:'spar', ctx:'range', s:.62, pos:g=>[g.R-2.66*g.B, g.T+0.42*g.B]},
   {id:'up',      jp:'上昇',          short:'上昇',   icon:'up',     ctx:'watch replay', s:.85, pos:g=>[g.R-0.65*g.B, g.D-2.3*g.B]},
   {id:'down',    jp:'下降',          short:'下降',   icon:'down',   ctx:'watch replay', s:.85, pos:g=>[g.R-0.65*g.B, g.D-0.85*g.B]},
@@ -40526,7 +40551,7 @@ function tCtxOk(c,ctx){
   // down in a match: no free camera, so nothing to fly one with
   if(ctx==='replay' && !REPLAY.free && (c.id==='stick'||c.id==='up'||c.id==='down'||c.id==='fast')) return false;
   if(ctx==='watch' && !specCanFree() && (c.id==='specFree'||c.id==='stick'||c.id==='up'||c.id==='down'||c.id==='fast')) return false;
-  if(c.id==='score' && GAME.mode==='range') return false;
+  if((c.id==='score'||c.id==='reload') && GAME.mode==='range') return false;
   return c.ctx.split(' ').indexOf(ctx)>=0;
 }
 function tShown(id){ const c=TCTL_BY[id], p=TOUCH.P&&TOUCH.P[id]; return !!(c && p && p.v && tCtxOk(c,TOUCH.ctx)); }
@@ -40816,6 +40841,7 @@ function tPress(id,down,w){
     case 'specFree': if(down){ if(GAME.phase==='replay') replayToggleFree(); else player.goFreeRoam(); } break;
     case 'rush': if(down) startTargetRush(); break;
     case 'spar': if(down) toggleSpar(); break;
+    case 'walk': if(down) toggleAmbient(); break;
   }
   if(down) tVibe(6);
 }
@@ -40884,28 +40910,29 @@ function touchTick(dt){
   if(TOUCH.slideT>0){ TOUCH.slideT-=dt; if(TOUCH.slideT<=0 && TSET.crouchMode==='toggle' && player.slideT<=0) setCrouch(false); else if(TOUCH.slideT<=0) TOUCH.slideT=0.05; }
   if(ctx==='play'){
     tAutoFire(dt);
-    if(player.weapon.id===TOUCH.lastW && player.mag<TOUCH.lastMag) tVibe(9);
-    TOUCH.lastW=player.weapon.id; TOUCH.lastMag=player.mag;
+    const rgm=GAME.mode==='range'?-player.shotsFired:player.mag;          // the range counts no rounds: feel the shots instead
+    if(player.weapon.id===TOUCH.lastW && rgm<TOUCH.lastMag) tVibe(9);
+    TOUCH.lastW=player.weapon.id; TOUCH.lastMag=rgm;
     // weapon list: selected weapon, rounds, locked weapons
     const cur=player.swapTo||player.weapon.id;
-    const key=cur+'|'+player.mag+'|'+player.reserve+'|'+(GAME.lockWep||'')+'|'+(player.reloading>0?1:0);
+    const key=(GAME.mode==='range'?'∞':'')+cur+'|'+player.mag+'|'+player.reserve+'|'+(GAME.lockWep||'')+'|'+(player.reloading>0?1:0);
     if(key!==TOUCH.slotKey){
       TOUCH.slotKey=key;
       for(const s of TOUCH.els.slots.children){
         const w=s.dataset.w, st=player.ammoState&&player.ammoState[w];
         s.classList.toggle('sel',w===cur); s.classList.toggle('off',!!GAME.lockWep && w!==GAME.lockWep);
-        s.querySelector('u').textContent = w===player.weapon.id ? (player.reloading>0?'装填中':player.mag+'/'+player.reserve) : st ? st.mag+'/'+st.reserve : WEAPONS[w].mag+'';
+        s.querySelector('u').textContent = GAME.mode==='range' ? '∞' : w===player.weapon.id ? (player.reloading>0?'装填中':player.mag+'/'+player.reserve) : st ? st.mag+'/'+st.reserve : WEAPONS[w].mag+'';
       }
     }
     TOUCH.els.ads.classList.toggle('act',!!inputState.ads);
     TOUCH.els.crouch.classList.toggle('act',!!inputState.crouch);
     TOUCH.els.sprint.classList.toggle('act',TOUCH.sprintLock);
     if(GAME.mode==='range'){
-      const pad=RANGE.cur?2:range_padAt()?1:0, rk=pad+'|'+(sparBot?1:0);
+      const pad=RANGE.cur?2:range_padAt()?1:0, rk=pad+'|'+(sparBot?1:0)+(RANGE_AMBIENT.length?1:0);
       if(rk!==TOUCH.rushKey){ TOUCH.rushKey=rk;
         const e=TOUCH.els.rush; e.lastChild.textContent=pad===2?'中止':pad===1?'開始':'練習';
         e.classList.toggle('pulse',pad===1); e.classList.toggle('dim',pad===0);
-        TOUCH.els.spar.classList.toggle('act',!!sparBot); }
+        TOUCH.els.spar.classList.toggle('act',!!sparBot); TOUCH.els.walk.classList.toggle('act',RANGE_AMBIENT.length>0); }
     }
   } else {
     if(TOUCH.autoOn){ TOUCH.autoOn=false; tShootSync(); }
@@ -40918,7 +40945,7 @@ function tTextFix(){
   if(s && s._s && s._t!==s._s){ s._t=s._s; const i=s._s.indexOf('&nbsp;|'); s.innerHTML=i>0?s._s.slice(0,i):s._s; }
   for(const id of ['replayBack10','replayPause','replayFwd10']){ const b=document.getElementById(id); if(b && /^\[[A-Z]\] /.test(b.textContent)) b.textContent=b.textContent.replace(/^\[[A-Z]\] /,''); }
   const rk=document.querySelector('#range .range_k');
-  if(rk && rk.textContent.indexOf('[')>=0) rk.textContent=rk.textContent.replace(/\[T\]/g,'「練習」ボタン').replace(/\[B\]/g,'「相手」ボタン').replace(/\[1\]\[2\]\[3\]/g,'左上の武器').replace(/青い床 \/ /,'青い床・');
+  if(rk && rk.textContent.indexOf('[')>=0) rk.textContent=rk.textContent.replace(/\[T\]/g,'「練習」ボタン').replace(/\[B\]/g,'「相手」ボタン').replace(/\[N\]/g,'「歩く敵」ボタン').replace(/\[1\]\[2\]\[3\]/g,'左上の武器').replace(/青い床 \/ /,'青い床・');
 }
 
 /* ---- turning touch mode on / off at runtime (settings) ---- */
