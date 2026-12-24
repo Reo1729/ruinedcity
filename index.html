@@ -1216,8 +1216,12 @@ body.touch #minimap{display:block;left:var(--mmx);top:var(--mmy);transform:scale
 body.touch.tnomap #minimap{display:none}
 body.touch #squad{left:var(--sqx);top:var(--sqy);transform:scale(var(--hs));transform-origin:0 0}
 body.touch #squad .sqrow.me{display:none}
+html body #squad.sq2{display:grid;grid-auto-flow:column;grid-template-rows:repeat(var(--sqr,8),auto);justify-content:start}
+html body.touch #squad.sq2 .sqrow{width:var(--sqw,208px)}
+html body:not(.touch) #squad.sq2 .sqrow{width:150px}
+html body:not(.touch) #squad.sq2 .sqhp{width:32px}
 body.emowheel #notice,body.emowheel #comms,body.touch.emowheel #banner{opacity:0!important}
-body.touch #comms{left:var(--sqx);top:var(--cmy);bottom:auto;max-height:110px;transform:scale(var(--hs));transform-origin:0 0;max-width:min(420px,var(--lnc,420px))}
+body.touch #comms{left:var(--cmx,var(--sqx));top:var(--cmy);bottom:auto;max-height:110px;transform:scale(var(--hs));transform-origin:0 0;max-width:min(420px,var(--lnc,420px))}
 body.touch .sqrow{width:208px}
 body.touch .sqname{letter-spacing:0}
 body.touch .sqhp{width:36px}
@@ -26956,10 +26960,6 @@ const MINIMAP=(()=>{
     ctx.restore();
     const map=(x,z)=>{ const u=(x-bx0)*k-Wu/2, v=(z-bz0)*k-Hu/2; return [mx+u*rco-v*rsi, my+u*rsi+v*rco]; };
     drawLabels(ctx,labels,b,map,'bold '+clamp(Math.round(k*1.6),10,14)+'px sans-serif',false,W,H);
-    { // the stretch the minimap shows right now (a square about you, turned the same way): the two maps side by side
-      const p=spec?camera.position:player.pos, a=map(p.x-RADIUS,p.z-RADIUS), e=map(p.x+RADIUS,p.z+RADIUS);
-      ctx.save(); ctx.beginPath(); ctx.rect(0,oy,W,H-oy); ctx.clip(); ctx.setLineDash([6,4]); ctx.strokeStyle='rgba(200,255,77,.45)'; ctx.lineWidth=1.5;
-      ctx.strokeRect(Math.min(a[0],e[0]),Math.min(a[1],e[1]),Math.abs(e[0]-a[0]),Math.abs(e[1]-a[1])); ctx.restore(); }
     drawActors(ctx,map,k,spec,b,true);
     if(!spec){ const [x,y]=map(player.pos.x,player.pos.z); ctx.save(); ctx.translate(x,y); ctx.rotate(-player.yaw+Math.PI+rq*Math.PI/2);
       ctx.fillStyle='#c8ff4d'; ctx.strokeStyle='#0d1012'; ctx.lineWidth=2; ctx.beginPath(); ctx.moveTo(0,-11); ctx.lineTo(8,9); ctx.lineTo(0,5); ctx.lineTo(-8,9); ctx.closePath(); ctx.stroke(); ctx.fill(); ctx.restore(); }
@@ -27279,7 +27279,7 @@ function updateHud(dt){
     let h='';
     for(const a of mates) h+='<div class="sqrow'+(a.isPlayer?' me':'')+'"><span class="sqname">'+a.name+
       '</span><span class="sqhp"><i></i></span></div>';
-    el.squad.innerHTML=h;
+    el.squad.innerHTML=h; el.squad.classList.toggle('sq2',mates.length>9); el.squad.style.setProperty('--sqr',Math.ceil((mates.length-(document.body.classList.contains('touch')?1:0))/2));
     HC.sqBars=[]; for(let i=0;i<el.squad.children.length;i++) HC.sqBars.push(el.squad.children[i].querySelector('i'));
   }
   for(let i=0;i<mates.length;i++){
@@ -37415,31 +37415,22 @@ function uraBuild(k){
   document.body.classList.toggle('uraShake',k>=10);
   clearTimeout(URA.fadeTO); URA.fadeTO=setTimeout(()=>{ v.style.opacity=0; document.body.classList.remove('uraShake'); },600);
 }
-/* the way in: type "ikueikan", then within 3 s start hammering SPACE (20 fast presses). Without the word, SPACE does what it always did. */
-const URA_WORD='ikueikan', URA_ARM=3000;
+/* the way in: 20 fast presses of SPACE or 20 fast clicks / taps on the empty background, with nothing lying over the menu */
 /** when the key / the tap of this moment really happened: a picture that takes long to draw does not stretch the gaps between fast presses */
 const uraNow=()=>{ const e=window.event, n=performance.now(); return e&&e.timeStamp>0&&e.timeStamp<=n&&n-e.timeStamp<5000?e.timeStamp:n; };
-addEventListener('keydown',e=>{
-  if(e.repeat || !e.key || e.key.length!==1 || !/[a-z]/i.test(e.key)) return;
-  if(e.target && (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.target.isContentEditable)) return;
-  URA.typed=((URA.typed||'')+e.key.toLowerCase()).slice(-URA_WORD.length);
-  if(URA.typed===URA_WORD){ URA.armT=uraNow(); URA.typed=''; }
-},true);
-/** may this SPACE count? the first of a run only within 3 s of the word (the word is used up by it); the rest while the run stays fast */
-function uraArmed(){
-  const now=uraNow();
-  if(URA.n>0 && now-(URA.last||0)<340) return true;
-  if(now-(URA.armT||-1e9)<=URA_ARM){ URA.armT=-1e9; URA.n=0; return true; }
-  URA.n=0; return false;
+/** is the menu itself on top? (talks, presents, dialogs and full screens lie outside #menu and have their own use for SPACE) */
+function uraClear(){
+  const m=$('menu'), W=innerWidth, H=innerHeight, on=(x,y)=>{ const t=document.elementFromPoint(x,y); return !!t && m.contains(t); };
+  return on(W/2,H/2) && [[9,9],[W-9,9],[9,H-9],[W-9,H-9]].filter(q=>on(q[0],q[1])).length>2;
 }
+/** does this SPACE count? then it is ours alone */
+function uraSpace(e){ if(!uraClear()){ URA.n=0; return false; } e.preventDefault(); e.stopImmediatePropagation(); return true; }
 addEventListener('keydown',e=>{
   if(!(e.code==='Space'||e.key===' ') || e.repeat) return;
-  if(e.target && (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.target.isContentEditable)) return;
-  if(uraInRoom()){ if(NET.role==='host' && GAME.phase==='menu' && uraArmed()){ e.preventDefault(); e.stopImmediatePropagation(); uraCount(()=>setTimeout(uraTeamStart,0)); } return; }   // a room: the host only
+  if(e.target && (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) && !/^(range|checkbox|radio|button)$/.test(e.target.type) || e.target.isContentEditable)) return;
+  if(uraInRoom()){ if(NET.role==='host' && GAME.phase==='menu' && uraSpace(e)) uraCount(()=>setTimeout(uraTeamStart,0)); return; }   // a room: the host only
   if(!uraMenuOpen()) { URA.n=0; return; }
-  if(!uraArmed()) return;
-  e.preventDefault(); e.stopImmediatePropagation();
-  uraCount(()=>setTimeout(uraBegin,0));
+  if(uraSpace(e)) uraCount(()=>setTimeout(uraBegin,0));
 },true);
 
 /* ---------------- the cinematic ---------------- */
@@ -39936,15 +39927,15 @@ function uraTeamFace(){
       if(!URA.cineGo && typeof m.ts==='number'){ URA.t0=m.ts; clearTimeout(URA.netTO); URA.netTO=setTimeout(uraTeamCine,clamp(URA.t0-netNow(),0,2500)); }
       return; }
     return f.apply(this,arguments); }; }
-/* host lobby: "ikueikan", then 20 fast presses of SPACE (nothing for guests, nothing while typing) */
+/* host lobby: the same 20 presses, clicks or taps (nothing for guests, nothing while typing) */
 const URA_N=20;
 function uraCount(fire,win){
-  const now=uraNow(); URA.n=(now-URA.last<(win||340))?URA.n+1:1; URA.last=now;
+  const now=uraNow(); URA.n=(now-URA.last<(win||600))?URA.n+1:1; URA.last=now;
   if(URA.n>=5) URA_SFX.tick(URA.n-5);
   uraBuild(URA.n);
   if(URA.n>=URA_N){ URA.n=0; fire(); }
 }
-/* phones (no SPACE): 20 fast taps on the empty background of the title menu / of the host's room - the same two patterns.
+/* phones and the mouse: 20 fast taps / clicks on the empty background of the title menu / of the host's room - the same two patterns.
    Taps on anything you can operate (buttons, inputs, sliders, links, chips, cards...) are not counted and keep working as usual. */
 const URA_UI='button,a,input,select,textarea,label,summary,option,[role=button],[role=slider],[role=tab],[contenteditable],[tabindex],[onclick]';
 function uraBgTap(e){
@@ -39954,12 +39945,13 @@ function uraBgTap(e){
   return true;
 }
 document.addEventListener('pointerdown',e=>{
-  if(e.pointerType!=='touch' && !(typeof TOUCHDEV!=='undefined' && TOUCHDEV.on)) return;
+  const tap=e.pointerType==='touch' || (typeof TOUCHDEV!=='undefined' && TOUCHDEV.on);
+  if(!tap && e.button!==0) return;
   if(!uraBgTap(e)) return;
-  URA.swallowT=performance.now();
-  if(uraInRoom()){ if(NET.role==='host' && GAME.phase==='menu'){ e.preventDefault(); uraCount(()=>setTimeout(uraTeamStart,450),500); } return; }
+  if(tap) URA.swallowT=performance.now();
+  if(uraInRoom()){ if(NET.role==='host' && GAME.phase==='menu'){ if(tap) e.preventDefault(); uraCount(()=>setTimeout(uraTeamStart,450),500); } return; }
   if(!uraMenuOpen()){ URA.n=0; return; }
-  e.preventDefault(); uraCount(()=>setTimeout(uraBegin,450),500);
+  if(tap) e.preventDefault(); uraCount(()=>setTimeout(uraBegin,450));
 },true);
 // a counted tap makes no mouse / click events afterwards (nothing behind it reacts), and rapid taps do not zoom or select text
 document.addEventListener('touchend',e=>{ if(performance.now()-(URA.swallowT||0)<700 && e.cancelable) e.preventDefault(); },{capture:true,passive:false});
@@ -40604,8 +40596,14 @@ function tHudVars(){
   // squad list + radio chatter: to the right of the minimap (or the top-left corner without one)
   let sqx=Math.max(g.L,g.nl)+8, sqy=g.T+6;
   if(m.v && m.x<g.W*0.35 && m.y<g.H*0.5){ sqx=mx+m.w+6; sqy=my; }
+  // the weapon slots (they may stand further in: a notch, or a layout of one's own): the list, or at least the chatter below it, goes beside them
+  const sq=$('squad'), nm=sq.children.length-1, sl=P.slots, two=nm>8, x2=(sl&&sl.v)?sl.x+sl.w/2+6:0, y2=(sl&&sl.v)?sl.y-sl.h/2:1e9;
+  const beside=x2>sqx+2 && x2<g.W*0.4 && sl.x-sl.w/2<sqx+224*hs;
+  if(beside && sqy+(two?Math.ceil(nm/2):nm)*15*hs/0.5>y2-2) sqx=x2;
   set('--sqx',px(sqx)); set('--sqy',px(sqy));
-  const sq=$('squad'), sqh=(sq.offsetHeight||0)*hs;
+  if(two) set('--sqw',Math.floor(clamp((g.W/2-(tb.offsetWidth||0)*ths/2-10-sqx)/2-3,60,112)/hs)+'px');
+  const sqh=(sq.offsetHeight||0)*hs;
+  set('--cmx',px(beside && sqy+sqh+30>y2 && sqy<sl.y+sl.h/2?Math.max(sqx,x2):sqx));
   set('--cmy',px(sqy+sqh+(sqh?6:0)));
   // kill feed under the small buttons of the top-right corner (clear of a notch on the right)
   set('--rty',px(g.T+0.84*g.B+4));
