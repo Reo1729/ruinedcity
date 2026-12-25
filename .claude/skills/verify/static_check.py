@@ -11,7 +11,7 @@ def report(ok, msg):
     bad += not ok
     print(('OK  ' if ok else 'NG  ') + msg)
 def names(t):
-    return {w: len(re.findall(w, t, re.I)) for w in ('claude', 'opus', 'sonnet', 'gpt-', 'chatgpt')}
+    return {w: len(re.findall('(?<!oct)' + w, t, re.I)) for w in ('claude', 'opus', 'sonnet', 'gpt-', 'chatgpt')}
 def base(f):
     r = subprocess.run(['git', 'show', 'origin/main:' + f], capture_output=True)
     return r.stdout.decode('utf8', 'replace') if r.returncode == 0 else ''
@@ -32,8 +32,10 @@ for f in files:
             print(f'    {f}: {t.count(chr(10), 0, m.start())+1}行目からのscript:', r.stderr[:400])
     report(n > 0 and err == 0, f'{f}: script {n}個の構文')
     # 通信ライブラリに同梱された開発者一覧があるので、公開済みの版に無いアドレスだけをNGにする
-    pat = r'[\w.+-]+@(?:gmail|icloud|yahoo|outlook|hotmail)\.\w+'
-    mail = set(re.findall(pat, t)) - set(re.findall(pat, base(f)))
+    # 埋め込み画像の長い文字列で止まらないよう、@ の前後だけを見る
+    pat = r'[\w.+-]{1,64}@(?:gmail|icloud|yahoo|outlook|hotmail)\.\w+'
+    find = lambda x: {m for i in re.finditer('@(?:gmail|icloud|yahoo|outlook|hotmail)', x) for m in re.findall(pat, x[max(0, i.start()-64):i.end()+12])}
+    mail = find(t) - find(base(f))
     report(not mail, f'{f}: 新しく混ざったメールアドレス {len(mail)}件')
     a, b = names(t), names(base(f))
     up = {k: (b[k], a[k]) for k in a if a[k] > b[k]}
