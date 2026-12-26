@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow"><meta name="referrer" content="strict-origin-when-cross-origin"><meta name="theme-color" content="#0c1014"><title>オンライン | RUINED CITY</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;min-height:100dvh;background:#0c1014;color:#e8edf1;font:16px/1.6 -apple-system,BlinkMacSystemFont,"Hiragino Sans","Noto Sans JP","Yu Gothic UI",sans-serif;padding:max(20px,env(safe-area-inset-top)) 18px max(24px,env(safe-area-inset-bottom))}
+main{max-width:560px;margin:0 auto}
+header{display:flex;align-items:baseline;gap:12px;border-bottom:1px solid #27313a;padding-bottom:12px}
+h1{font-size:17px;margin:0;font-weight:700}
+#n{font-size:34px;font-weight:800;line-height:1;color:#ff7a1a;font-variant-numeric:tabular-nums}
+#st{margin-left:auto;font-size:13px;color:#93a1ad}
+ul{list-style:none;margin:0;padding:0}
+li{display:grid;grid-template-columns:10px 1fr auto;gap:2px 12px;align-items:baseline;padding:14px 0;border-bottom:1px solid #1b232a}
+li i{width:10px;height:10px;border-radius:50%;background:#37d67a;align-self:center}
+li b{font-size:17px;overflow-wrap:anywhere}
+li em{font-style:normal;font-size:13px;color:#ffb27a;margin-left:10px;white-space:nowrap}
+li small{font-size:13px;color:#93a1ad;text-align:right}
+li p{grid-column:2/4;margin:0;font-size:14px;color:#aab6c0;overflow-wrap:anywhere}
+li p.w{color:#e8edf1;font-size:15px}
+.msg{color:#aab6c0;padding:28px 0}
+form{display:grid;gap:14px;padding-top:22px}
+label{display:grid;gap:6px;font-size:14px;color:#c3ccd4}
+input{font:inherit;color:#fff;background:#151c22;border:1px solid #34414c;border-radius:8px;padding:12px}
+input:focus-visible,button:focus-visible{outline:2px solid #ff7a1a;outline-offset:2px}
+button{font:inherit;font-weight:700;color:#140a02;background:#ff7a1a;border:0;border-radius:8px;padding:13px;cursor:pointer}
+button:disabled{opacity:.55}
+#out{background:none;color:#93a1ad;font-weight:400;font-size:13px;padding:14px 0;margin-top:10px;text-decoration:underline}
+#er{color:#ff9d8a;font-size:14px;min-height:1.6em;margin:0}
+[hidden]{display:none!important}
+</style></head><body><main>
+<header><h1>オンライン</h1><span id="n">–</span><span id="st" role="status"></span></header>
+<form id="f" hidden><label>名前<input id="u" autocomplete="username" autocapitalize="off" spellcheck="false" maxlength="16"></label><label>パスワード<input id="p" type="password" autocomplete="current-password"></label><p id="er" role="alert"></p><button id="go">ログイン</button></form>
+<ul id="l"></ul><p class="msg" id="m" hidden></p><button id="out" hidden>ログアウト</button>
+</main><script>
+'use strict';
+// who is online now. What may be read is decided by the rules of the database (the author's account only), not by this page
+const KEY='AIzaSyAsYC9v6C39tkF08dWizV-iVZE9f93xVE8', Q='https://firestore.googleapis.com/v1/projects/ruinedcity-game-2244/databases/(default)/documents:runQuery', LK='rc_online_rt', LIVE=150e3, EVERY=10e3;
+const STAGE=['DOWNTOWN','ABYSSAL LAB','OLD TOWN','JUNGLE RUINS','CANAL POST TOWN','GIANT HOUSE','WOODLAND FIELD','FACTORY','DUSK SCHOOL','ORBITAL STATION','KARAKURI CASTLE','CRUISE LINER','POLAR OUTPOST','FRONTIER JUNCTION','LUCID HALLS','SUBWAY TERMINUS','RAIN MARKET','DUSKLAND PARK','SKY GARDENS','EMBER MINE','NULL KERNEL','FIRING RANGE'];
+const $=i=>document.getElementById(i); let rt='', id='', till=0, timer=0, off=0;
+const hex=s=>Array.from(new TextEncoder().encode(s),b=>b.toString(16).padStart(2,'0')).join('');
+const unhex=h=>{ try{ return new TextDecoder().decode(new Uint8Array((h.match(/../g)||[]).map(x=>parseInt(x,16)))); }catch(e){ return '?'; } };
+const PANE={quick:'クイックマッチを準備中',tour:'トーナメントを準備中',br:'バトロワを準備中',range:'射撃場を準備中',online:'オンライン対戦の画面',story:'ストーリーの画面',skin:'着せ替えの画面',skins:'着せ替えの画面',shop:'ショップの画面',pass:'バトルパスの画面',emote:'エモートの画面',prof:'プロフィールの画面',howto:'操作説明の画面',settings:'設定の画面'};
+const place=w=>{ const m=/^(menu:?\w*|range|br|m\d+)([+tsrex]*)$/.exec(w); if(!m) return 'プレイ中'; const k=m[1], f=m[2], h=c=>f.includes(c); if(k.startsWith('menu')) return h('+')?'オンラインの部屋で待機中':PANE[k.slice(5)]||'メニュー';
+  const t=k==='range'?'射撃場で練習中':k==='br'?'バトロワ':(h('s')?'ストーリー':h('t')?'トーナメント':h('+')?'オンライン対戦':'CPU戦')+'「'+(STAGE[+k.slice(1)]||'?')+'」'; return t+(k==='br'&&h('+')?'（オンライン）':'')+(h('r')?' リプレイ中':h('e')?' 結果画面':h('x')?' 観戦中':''); };
+const score=(w,d)=>{ const n=(r)=>{ const m=r.exec(d); return m?m.slice(1).map(Number):null; }, k=n(/k(\d+)/), K=k?k[0]+'キル':''; let a=n(/^a(\d+) n(\d+)/); if(a) return '残り'+a[0]+'人 / '+a[1]+'人・'+K; a=n(/^r(\d+)-(\d+)/); if(!a) return ''; let v=n(/v(\d+)-(\d+)/)||[0,0]; if(/ B$/.test(d)){ a=[a[1],a[0]]; v=[v[1],v[0]]; } return v[0]+'対'+v[1]+'・スコア '+a[0]+'－'+a[1]+'・'+K; };
+const mates=p=>{ const L=String(p||'').split('\n').filter(x=>/^[=!]./.test(x)), g=c=>L.filter(x=>x[0]===c).map(x=>x.slice(1,21)).join('、'), a=g('='), b=g('!'); return [a&&'同じチーム：'+a,b&&'ほかのチーム：'+b].filter(Boolean); };
+const ago=ms=>{ const m=Math.max(0,Math.floor(ms/6e4)); return m<1?'たった今から':m<60?m+'分前から':Math.floor(m/60)+'時間'+(m%60?m%60+'分':'')+'前から'; };
+async function post(url,body,form){ const r=await fetch(url,{method:'POST',cache:'no-store',headers:Object.assign({'Content-Type':form?'application/x-www-form-urlencoded':'application/json'},id&&url===Q?{Authorization:'Bearer '+id}:{}),body}); const j=await r.json().catch(()=>null); if(!r.ok){ const e=new Error('http'); e.s=r.status; e.m=j&&(j.error||j[0]&&j[0].error||{}).message||''; throw e; } off=Date.parse(r.headers.get('date')||'')?Date.parse(r.headers.get('date'))-Date.now():off; return j; }
+/** the sign-in the game keeps on this device (same site), so that nothing has to be typed */
+async function fromGame(){ try{ if(!indexedDB.databases||!(await indexedDB.databases()).some(d=>d.name==='firebaseLocalStorageDb')) return ''; return await new Promise(ok=>{ const q=indexedDB.open('firebaseLocalStorageDb'); q.onerror=()=>ok(''); q.onsuccess=()=>{ const d=q.result; try{ const g=d.transaction('firebaseLocalStorage').objectStore('firebaseLocalStorage').get('firebase:authUser:'+KEY+':rc'); g.onsuccess=()=>{ d.close(); const v=g.result&&g.result.value; ok(v&&v.stsTokenManager&&v.stsTokenManager.refreshToken||''); }; g.onerror=()=>{ d.close(); ok(''); }; }catch(e){ d.close(); ok(''); } }; }); }catch(e){ return ''; } }
+function ask(t){ clearTimeout(timer); rt=id=''; try{ localStorage.removeItem(LK); }catch(e){} $('f').hidden=false; $('l').textContent=''; $('n').textContent='–'; $('st').textContent=''; $('m').hidden=true; $('out').hidden=true; $('er').textContent=t||''; document.title='オンライン | RUINED CITY'; }
+async function token(){ if(id&&Date.now()<till) return; const j=await post('https://securetoken.googleapis.com/v1/token?key='+KEY,'grant_type=refresh_token&refresh_token='+encodeURIComponent(rt),true); id=j.id_token; rt=j.refresh_token; till=Date.now()+(+j.expires_in-120)*1000; try{ localStorage.setItem(LK,rt); }catch(e){} }
+function show(rows){ const now=Date.now()+off, L=rows.map(r=>r.document&&r.document.fields).filter(f=>f&&f.k&&f.w&&f.w.stringValue!=='off').map(f=>({n:unhex(f.k.stringValue),w:f.w.stringValue,d:f.d&&f.d.stringValue||'',p:f.p&&f.p.stringValue||'',l:+(f.l&&f.l.integerValue||0),s:+(f.s&&f.s.integerValue||0),t:Date.parse(f.t.timestampValue)})).sort((a,b)=>a.s-b.s);
+  $('f').hidden=true; $('out').hidden=false; $('n').textContent=L.length; $('st').textContent=new Date().toLocaleTimeString('ja-JP',{hour:'2-digit',minute:'2-digit',second:'2-digit'})+' 更新'; document.title='('+L.length+') オンライン | RUINED CITY'; $('m').hidden=L.length>0; $('m').textContent='いまオンラインの人はいません。';
+  $('l').replaceChildren(...L.map(x=>{ const li=document.createElement('li'), a=(t,s)=>{ const e=document.createElement(t); e.textContent=s; return e; }; const h=a('b',x.n); if(x.l) h.append(a('em','Lv '+x.l)); li.append(a('i',''),h,a('small',ago(now-x.s))); for(const t of [place(x.w),score(x.w,x.d),...mates(x.p)]) if(t) li.append(a('p',t)); li.querySelector('p').className='w'; return li; })); }
+async function tick(){ clearTimeout(timer); if(!rt||document.hidden) return; try{ await token(); show(await post(Q,JSON.stringify({structuredQuery:{from:[{collectionId:'online'}],where:{fieldFilter:{field:{fieldPath:'t'},op:'GREATER_THAN',value:{timestampValue:new Date(Date.now()+off-LIVE).toISOString()}}},limit:200}}))); }
+  catch(e){ if(e.s===403) return ask('このアカウントでは見られません。reo でログインしてください。（reo で出る場合は、Firebase のルールがまだ入っていません）'); if(e.s===400||e.s===401) return ask('もう一度ログインしてください。'); $('st').textContent='接続できません。再試行中…'; } timer=setTimeout(tick,EVERY); }
+$('f').onsubmit=async ev=>{ ev.preventDefault(); $('go').disabled=true; $('er').textContent=''; try{ const j=await post('https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key='+KEY,JSON.stringify({email:hex($('u').value.normalize('NFKC').trim().toLowerCase())+'@players.ruinedcity.invalid',password:$('p').value,returnSecureToken:true})); $('p').value=''; id=j.idToken; rt=j.refreshToken; till=Date.now()+(+j.expiresIn-120)*1000; try{ localStorage.setItem(LK,rt); }catch(e){} await tick(); }catch(e){ $('er').textContent=/TOO_MANY/.test(e.m)?'試した回数が多すぎます。しばらく待ってください。':e.s?'名前かパスワードが違います。':'接続できません。'; } $('go').disabled=false; };
+$('out').onclick=()=>ask(''); document.addEventListener('visibilitychange',()=>{ if(!document.hidden) tick(); });
+(async()=>{ try{ rt=localStorage.getItem(LK)||''; }catch(e){} if(!rt) rt=await fromGame(); if(rt) tick(); else ask(''); })();
+</script></body></html>

@@ -2697,6 +2697,8 @@ const Cloud={
     body.ts=F.serverTimestamp();
     return F.setDoc(F.doc(fs,'users',uid),body,{merge:true});
   },
+  /** "I am here": online/{uid}, read by nobody but the author (the rules see to that) */
+  here(uid,o){ return F.setDoc(F.doc(fs,'online',uid),Object.assign({k:String(auth.currentUser.email).split('@')[0],t:F.serverTimestamp()},o)); },
   /** a new account: reserve the name (usernames/{key}) and write the whole profile in one go */
   async claim(uid,key,data){
     const full=Object.assign(clone(data),{ts:F.serverTimestamp()});
@@ -2917,6 +2919,24 @@ P.available=()=>!!auth;
 
 /* ---- sign-in state ---- */
 let pendNew=null, pendGuest=null;
+/* ==== who is online: while a signed-in player has the game in front of them, their mark is renewed once a minute, and sooner when they go somewhere else.
+   The name, the level, where they are, the score, and who is in the same online room. Guests send nothing; if the server refuses, the game does not ask again until the next visit.
+   w: menu:<page> | range | br | m<stage>, then + online, t tournament, s story, r replay, e the match is over, x out and watching ==== */
+const HERE={s:Date.now(),at:0,w:'',d:'',u:'',off:false,busy:0};
+function hereAt(){ const o={w:'menu',d:'',p:'',l:1}; try{ o.l=RCMeta.mine().lv|0||1; }catch(e){}
+  try{ const net=typeof NET!=='undefined'&&NET.role, on=net?'+':'';
+    if(net){ const M=netMembers(), me=M.find(m=>m.u===NET.uid); o.p=M.filter(m=>m.u!==NET.uid).slice(0,30).map(m=>(me&&m.t===me.t?'=':'!')+String(m.n||'').slice(0,20)).join('\n').slice(0,600); }
+    if(GAME.phase==='menu'){ o.w=('menu:'+(typeof PLAYSEL==='string'?PLAYSEL:'')).slice(0,18)+on; return o; }
+    const br=GAME.mode==='br', f=on+(typeof TOUR!=='undefined'&&TOUR.active?'t':'')+(typeof STORY!=='undefined'&&STORY.active?'s':'')+(GAME.phase==='replay'?'r':GAME.over?'e':player.alive===false||player.spectator?'x':'');
+    o.w=(GAME.mode==='range'?'range':br?'br':'m'+(GAME.stage|0))+f;
+    if(GAME.mode!=='range') o.d=br?'a'+(ROY.alive|0)+' n'+(ROY.n|0)+' k'+(player.kills|0):'r'+(GAME.roundA|0)+'-'+(GAME.roundB|0)+' v'+TEAMS.A.length+'-'+TEAMS.B.length+' k'+(player.kills|0)+(player.team==='B'?' B':'');
+  }catch(e){} return o; }
+function here(bye){
+  if(HERE.off||!P.user||!Cloud.on()||!auth.currentUser||auth.currentUser.uid!==P.user.uid||navigator.onLine===false) return; const n=Date.now(), u=P.user.uid, o=bye?{w:'off',d:'',p:'',l:1}:hereAt(), q=o.w+o.p;
+  if(bye){ if(HERE.w==='off'||HERE.u!==u) return; } else if(document.hidden||n<HERE.busy||(u===HERE.u&&n-HERE.at<(HERE.w==='off'?0:q!==HERE.w?10000:o.d!==HERE.d?25000:60000))) return;
+  o.s=HERE.s; HERE.at=n; HERE.w=bye?'off':q; HERE.d=o.d; HERE.u=u; HERE.busy=n+15000; Cloud.here(u,o).then(()=>{ HERE.busy=0; },e=>{ HERE.busy=0; if(/permission-denied|invalid-argument/.test(e&&e.code||'')) HERE.off=true; });
+}
+setInterval(()=>here(),4000); document.addEventListener('visibilitychange',()=>here(document.hidden)); addEventListener('pagehide',()=>here(true));
 async function onUser(u){
   if(!u){ P.user=null; P.synced=false; Q={set:{},inc:{}}; setData(norm(LS.get(K_GUEST))); emit(); return; }
   if(P.user&&P.user.uid===u.uid) return;
@@ -3114,10 +3134,12 @@ function acctUi(){
     '<label>パスワード<input id="acPw" name="password" type="password" autocomplete="new-password" placeholder="6文字以上"></label>'+
     '<label class="anew">パスワード（確認）<input id="acPw2" type="password" autocomplete="new-password"></label>'+
     '<p class="anote anew">メールを使わないため、パスワードを忘れると戻せません。</p>'+
+    '<p class="anote">ログイン中は、オンラインかどうかと遊んでいる内容が運営者に表示されます。</p>'+
     '<div class="aerr" id="acErr"></div>'+
     '<div class="abtns"><button type="button" class="btn ghost" id="acClose">閉じる</button><button type="submit" class="btn primary" id="acOk"></button></div>'+
     '<div class="aguest"><button type="button" id="acGuest">ゲストで遊ぶ</button></div></form>';
   document.body.appendChild(dlg);
+  try{ const K='ログイン中は、オンラインかどうかと遊んでいる内容が運営者に表示されます。', T={en:'While you are signed in, the operator can see whether you are online and what you are playing.','zh-CN':'登录期间，运营者可以看到你是否在线以及正在玩什么。','zh-TW':'登入期間，營運者可以看到你是否在線上以及正在玩什麼。',ko:'로그인 중에는 온라인 여부와 플레이 내용이 운영자에게 표시됩니다.',es:'Con la sesión iniciada, el operador puede ver si estás en línea y a qué juegas.','pt-BR':'Com a conta conectada, o operador pode ver se você está online e o que está jogando.',de:'Solange du angemeldet bist, sieht der Betreiber, ob du online bist und was du spielst.',fr:"Quand tu es connecté, l'exploitant peut voir si tu es en ligne et à quoi tu joues.",ru:'Пока вы в аккаунте, оператор видит, в сети ли вы и во что играете.'}; for(const c in T) I18N.add(c,{[K]:T[c]}); }catch(e){}
   const g=id=>document.getElementById(id), form=dlg.querySelector('form');
   let tab='new', busy=false;
   const setTab=t=>{ tab=t; dlg.classList.toggle('in',t==='in');
