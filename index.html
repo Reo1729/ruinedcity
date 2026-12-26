@@ -2755,10 +2755,18 @@ const Cloud={
     body.ts=F.serverTimestamp();
     return F.setDoc(F.doc(fs,'users',uid),body,{merge:true});
   },
-  /** "I am here": online/{uid}, read by nobody but the author (the rules see to that) */
+  /** the list of who is online: online/{uid} (one's own mark) and pub/{uid} (what others may read of one's profile). Every signed-in player reads both; each writes only their own */
   here(uid,o){ return F.setDoc(F.doc(fs,'online',uid),Object.assign({k:String(auth.currentUser.email).split('@')[0],t:F.serverTimestamp()},o)); },
-  async watch(uid){ const s=await F.getDoc(F.doc(fs,'watch',uid)); return s.exists()?s.data():null; },
-  cast(uid,o){ return F.setDoc(F.doc(fs,'cast',uid),o); },
+  pub(uid,o){ return F.setDoc(F.doc(fs,'pub',uid),Object.assign({k:String(auth.currentUser.email).split('@')[0],t:F.serverTimestamp()},o)); },
+  async pubGet(uid){ const s=await F.getDoc(F.doc(fs,'pub',uid)); return s.exists()?s.data():null; },
+  /** the marks renewed since the time given (ms); with them the server's own time */
+  async marks(since){
+    const r=await fetch('https://firestore.googleapis.com/v1/projects/'+CFG.projectId+'/databases/(default)/documents:runQuery',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+await auth.currentUser.getIdToken()},
+      body:JSON.stringify({structuredQuery:{from:[{collectionId:'online'}],where:{fieldFilter:{field:{fieldPath:'t'},op:'GREATER_THAN',value:{timestampValue:new Date(since).toISOString()}}},orderBy:[{field:{fieldPath:'t'},direction:'DESCENDING'}],limit:100}})});
+    if(!r.ok) throw fail(r.status===403?'permission-denied':'net'); const L=await r.json(); let now=0; const out=[];
+    for(const x of Array.isArray(L)?L:[]){ if(x.readTime) now=Date.parse(x.readTime)||now; const d=x.document; if(!d) continue; const f=d.fields||{}, s=k=>f[k]&&typeof f[k].stringValue==='string'?f[k].stringValue:'', n=k=>f[k]?+f[k].integerValue||0:0; out.push({u:d.name.split('/').pop(),k:s('k'),w:s('w'),d:s('d'),i:s('i'),r:s('r'),l:n('l'),s:n('s')}); }
+    return {now,L:out};
+  },
   /** a new account: reserve the name (usernames/{key}) and write the whole profile in one go */
   async claim(uid,key,data){
     const full=Object.assign(clone(data),{ts:F.serverTimestamp()});
@@ -2980,87 +2988,45 @@ P.available=()=>!!auth;
 /* ---- sign-in state ---- */
 let pendNew=null, pendGuest=null;
 /* ==== who is online: while a signed-in player has the game in front of them, their mark is renewed once a minute, and sooner when they go somewhere else.
-   The name, the level, where they are, the score, and who is in the same online room. Guests send nothing; if the server refuses, the game does not ask again until the next visit.
-   w: menu:<page> | range | br | m<stage>, then + online, t tournament, s story, r replay, e the match is over, x out and watching ==== */
-const HERE={s:Date.now(),at:0,w:'',d:'',u:'',off:false,busy:0};
-function hereAt(){ const o={w:'menu',d:'',p:'',l:1}; try{ o.l=RCMeta.mine().lv|0||1; }catch(e){}
-  try{ const net=typeof NET!=='undefined'&&NET.role, on=net?'+':'';
-    if(net){ const M=netMembers(), me=M.find(m=>m.u===NET.uid); o.p=M.filter(m=>m.u!==NET.uid).slice(0,30).map(m=>(me&&m.t===me.t?'=':'!')+String(m.n||'').slice(0,20)).join('\n').slice(0,600); }
+   Every signed-in player sees the list: name, level, looks, where one is and the score; guests are not in it. If the server refuses, the game does not ask again until the next visit.
+   w: menu:<page> | range | br | m<stage> | play (a match whose stage is not told), then + online, t tournament, s story, r replay, e the match is over, x out;  r: where the match can be watched ==== */
+const HERE={s:Date.now(),at:0,w:'',d:'',u:'',off:false,busy:0,dt:0};
+function hereAt(){ const o={w:'menu',d:'',i:'',r:'',l:1}; try{ const m=RCMeta.mine(); o.l=m.lv|0||1; o.i=JSON.stringify([m.icon,m.iconBg,m.frame]).slice(0,119); }catch(e){}
+  try{ const on=typeof NET!=='undefined'&&NET.role?'+':'';
     if(GAME.phase==='menu'){ o.w=('menu:'+(typeof PLAYSEL==='string'?PLAYSEL:'')).slice(0,18)+on; return o; }
     const br=GAME.mode==='br', f=on+(typeof TOUR!=='undefined'&&TOUR.active?'t':'')+(typeof STORY!=='undefined'&&STORY.active?'s':'')+(GAME.phase==='replay'?'r':GAME.over?'e':player.alive===false||player.spectator?'x':'');
-    o.w=(GAME.mode==='range'?'range':br?'br':'m'+(GAME.stage|0))+f;
-    if(GAME.mode!=='range') o.d=br?'a'+(ROY.alive|0)+' n'+(ROY.n|0)+' k'+(player.kills|0):'r'+(GAME.roundA|0)+'-'+(GAME.roundB|0)+' v'+TEAMS.A.length+'-'+TEAMS.B.length+' k'+(player.kills|0)+(player.team==='B'?' B':'');
+    if(GAME.ura){ o.w='play'; return o; }
+    o.w=(GAME.mode==='range'?'range':br?'br':'m'+(GAME.stage|0))+f; if(window.RCLive) o.r=RCLive.id();
+    if(GAME.mode!=='range'&&GAME.phase!=='replay') o.d=br?'a'+(ROY.alive|0)+' n'+(ROY.n|0)+' k'+(player.kills|0):'r'+(GAME.roundA|0)+'-'+(GAME.roundB|0)+' v'+TEAMS.A.length+'-'+TEAMS.B.length+' k'+(player.kills|0)+(player.team==='B'?' B':'');
   }catch(e){} return o; }
+const hereOk=()=>!!P.user&&Cloud.on()&&!!auth.currentUser&&auth.currentUser.uid===P.user.uid;
 function here(bye){
-  if(HERE.off||!P.user||!Cloud.on()||!auth.currentUser||auth.currentUser.uid!==P.user.uid||navigator.onLine===false) return; const n=Date.now(), u=P.user.uid, o=bye?{w:'off',d:'',p:'',l:1}:hereAt(), q=o.w+o.p;
-  if(bye){ if(HERE.w==='off'||HERE.u!==u) return; } else if(document.hidden||n<HERE.busy||(u===HERE.u&&n-HERE.at<(HERE.w==='off'?0:q!==HERE.w?10000:o.d!==HERE.d?25000:60000))) return;
+  if(HERE.off||!hereOk()||navigator.onLine===false) return; const n=Date.now(), u=P.user.uid, o=bye?{w:'off',d:'',i:'',r:'',l:1}:hereAt(), q=o.w+'|'+o.i+'|'+o.r;
+  if(bye){ if(HERE.w==='off'||HERE.u!==u) return; } else if(document.hidden||n<HERE.busy||(u===HERE.u&&n-HERE.at<(HERE.w==='off'?0:q!==HERE.w?6000:o.d!==HERE.d?25000:60000))) return;
   o.s=HERE.s; HERE.at=n; HERE.w=bye?'off':q; HERE.d=o.d; HERE.u=u; HERE.busy=n+15000; Cloud.here(u,o).then(()=>{ HERE.busy=0; },e=>{ HERE.busy=0; if(/permission-denied|invalid-argument/.test(e&&e.code||'')) HERE.off=true; });
 }
-setInterval(()=>here(),4000); document.addEventListener('visibilitychange',()=>here(document.hidden)); addEventListener('pagehide',()=>here(true));
-/* ==== the author's window: while the author has a player's screen open, that player's game sends its own picture there (what the game draws - nothing else of the device,
-   never the sign-in form or anything typed). Asked for through watch/{uid}, answered through cast/{uid}; the picture goes straight from one browser to the other,
-   and if their networks do not let them meet, a still every few seconds goes through the store instead ==== */
-const CAST={id:'',n:-1,on:false,pc:null,at:0,off:false,busy:false,alive:0,still:0,cv:null,cx:null,ops:[],opT:0,opC:0,pT:0,cost:0,img:new Map(),mc:null};
-async function castAsk(){
-  if(CAST.off||CAST.busy||HERE.off||!P.user||!Cloud.on()||!auth.currentUser||document.hidden||navigator.onLine===false||typeof RTCPeerConnection==='undefined') return; const n=Date.now(); if(n-CAST.at<12000) return;
-  CAST.at=n; CAST.busy=true; const u=P.user.uid;
-  try{ const w=await Cloud.watch(u); if(!w||!w.id){ if(CAST.on) castStop(); }
-    else if(w.id===CAST.id){ if(w.n!==CAST.n){ CAST.n=w.n; CAST.alive=n; } else if(CAST.on&&CAST.still&&n-CAST.alive>50000) castStop(); }
-    else if(Math.abs(n-w.t)<90000||(CAST.seen===w.id&&CAST.seenN!==w.n)){ castStop(); CAST.id=w.id; CAST.n=w.n; CAST.alive=n; await castStart(u,w); }
-    else { CAST.seen=w.id; CAST.seenN=w.n; } }          // a clock that is wrong here: a request that is still being renewed is a live one
-  catch(e){ if(/permission-denied/.test(e&&e.code||'')) CAST.off=true; } CAST.busy=false;
-}
-async function castStart(u,w){
-  if(!CAST.cv){ CAST.cv=document.createElement('canvas'); CAST.cx=CAST.cv.getContext('2d',{alpha:false}); CAST.mc=new MessageChannel(); CAST.mc.port1.onmessage=()=>{ if(CAST.on) requestAnimationFrame(castFrame); }; }
-  CAST.on=true; castHook(true); CAST.still=0; CAST.opT=0; castSize(); requestAnimationFrame(castFrame); const id=w.id;
-  try{ const pc=CAST.pc=new RTCPeerConnection({iceServers:[{urls:'stun:stun.l.google.com:19302'},{urls:'stun:stun1.l.google.com:19302'}]}); await pc.setRemoteDescription({type:'offer',sdp:w.o});
-    const tr=CAST.cv.captureStream(12).getVideoTracks()[0], sn=pc.addTrack(tr); await pc.setLocalDescription(await pc.createAnswer()); await new Promise(r=>{ if(pc.iceGatheringState==='complete') r(); pc.onicegatheringstatechange=()=>{ if(pc.iceGatheringState==='complete') r(); }; setTimeout(r,2500); });
-    if(CAST.id!==id) return; try{ const q=sn.getParameters(); if(q.encodings&&q.encodings[0]){ q.encodings[0].maxBitrate=1100000; sn.setParameters(q).catch(()=>{}); } }catch(e){}
-    let ok=false; pc.onconnectionstatechange=()=>{ if(CAST.pc!==pc) return; const s=pc.connectionState; if(s==='connected') ok=true; else if((s==='failed'||s==='closed')&&ok) castStop(); };
-    await Cloud.cast(u,{id,a:pc.localDescription.sdp,j:'',t:Date.now()}); setTimeout(()=>{ if(CAST.id===id&&CAST.on&&!ok){ if(CAST.pc) CAST.pc.close(); CAST.pc=null; CAST.still=1; } },14000);
-  }catch(e){ if(CAST.id===id&&CAST.on){ if(CAST.pc) try{ CAST.pc.close(); }catch(x){} CAST.pc=null; CAST.still=1; } }
-}
-/** a 3D picture can only be copied in the very frame it was drawn, and not every scene draws in every frame: while the window is open the draw calls mark their canvas, and the last good copy is kept */
-const CASTGL=[]; function castHook(on){
-  if(on&&!CASTGL.length) for(const T of [window.WebGLRenderingContext,window.WebGL2RenderingContext]) if(T) for(const k of ['drawArrays','drawElements']){ const f=T.prototype[k]; CASTGL.push([T.prototype,k,f]); T.prototype[k]=k==='drawArrays'?function(a,b,c){ this.canvas._cd=1; return f.call(this,a,b,c); }:function(a,b,c,d){ this.canvas._cd=1; return f.call(this,a,b,c,d); }; }
-  if(!on) for(const q of CASTGL.splice(0)) q[0][q[1]]=q[2]; }
-function castCopy(e,now){ if(!e._cd) return; e._cd=0; if(e._ct&&now-e._ct<70) return; const z=Math.min(1,960/Math.max(e.width,e.height)), w=Math.max(1,e.width*z|0), h=Math.max(1,e.height*z|0); let c=e._cc; if(!c) c=e._cc=document.createElement('canvas'); if(c.width!==w||c.height!==h){ c.width=w; c.height=h; } const x=c.getContext('2d'); x.clearRect(0,0,w,h); try{ x.drawImage(e,0,0,w,h); e._ct=now; }catch(q){} }
-function castStop(){ CAST.on=false; castHook(false); CAST.still=0; CAST.ops=[]; CAST.img.clear(); if(CAST.pc){ const p=CAST.pc; CAST.pc=null; try{ p.getSenders().forEach(s=>s.track&&s.track.stop()); p.close(); }catch(e){} } }
-function castSize(){ const W=innerWidth||1, H=innerHeight||1, k=Math.min(1,960/Math.max(W,H)), w=Math.max(2,Math.round(W*k/2)*2), h=Math.max(2,Math.round(H*k/2)*2); if(CAST.cv.width!==w||CAST.cv.height!==h){ CAST.cv.width=w; CAST.cv.height=h; } CAST.k=w/W; }
-/** after everything else has drawn its frame (a WebGL picture can only be copied before the frame is over) */
-function castFrame(now){
-  if(!CAST.on) return; CAST.mc.port2.postMessage(0); for(const o of CAST.ops) if(o.i&&o.i._cd) castCopy(o.i,now); if(now-CAST.pT<(CAST.cost>12?160:80)) return; CAST.pT=now; const t0=performance.now();
-  try{ castSize(); if(now-CAST.opT>Math.max(350,CAST.opC*25)){ CAST.opT=now; CAST.ops=castWalk(); CAST.opC=performance.now()-t0; }
-    const c=CAST.cx, k=CAST.k; c.setTransform(1,0,0,1,0,0); c.globalAlpha=1; c.fillStyle='#000'; c.fillRect(0,0,CAST.cv.width,CAST.cv.height);
-    for(const o of CAST.ops){ c.setTransform(k,0,0,k,0,0); c.globalAlpha=o.a; if(o.q){ c.save(); c.beginPath(); c.rect(o.q[0],o.q[1],o.q[2]-o.q[0],o.q[3]-o.q[1]); c.clip(); }
-      try{ if(o.i){ const i=o.i._cc||o.i; if(i.width||i.naturalWidth) c.drawImage(i,o.x,o.y,o.w,o.h); } else if(o.s){ c.font=o.f; c.fillStyle=o.c; c.textBaseline='middle'; if('letterSpacing' in c) c.letterSpacing=o.l; c.fillText(o.s,o.x,o.y,o.w*1.08+2); } else { if(o.c){ c.fillStyle=o.c; c.beginPath(); if(o.r&&c.roundRect) c.roundRect(o.x,o.y,o.w,o.h,o.r); else c.rect(o.x,o.y,o.w,o.h); c.fill(); } if(o.b){ c.strokeStyle=o.b; c.lineWidth=1; c.beginPath(); if(o.r&&c.roundRect) c.roundRect(o.x+0.5,o.y+0.5,o.w-1,o.h-1,o.r); else c.rect(o.x+0.5,o.y+0.5,o.w-1,o.h-1); c.stroke(); } } }catch(e){} if(o.q) c.restore(); }
-  }catch(e){}
-  CAST.cost=CAST.cost*0.9+(performance.now()-t0)*0.1;
-  if(CAST.still&&now-(CAST.sT||0)>3000&&P.user){ CAST.sT=now; const q=document.createElement('canvas'), z=Math.min(1,640/CAST.cv.width); q.width=CAST.cv.width*z|0; q.height=CAST.cv.height*z|0; q.getContext('2d').drawImage(CAST.cv,0,0,q.width,q.height); const j=q.toDataURL('image/jpeg',0.5); if(j.length<190000) Cloud.cast(P.user.uid,{id:CAST.id,a:'',j,t:Date.now()}).catch(()=>{}); }
-}
-function castImg(src){ let i=CAST.img.get(src); if(!i){ if(CAST.img.size>240) CAST.img.clear(); i=new Image(); i.src=src; CAST.img.set(src,i); } return i.complete&&i.naturalWidth?i:null; }
-/** the page as a short list of things to paint: pictures, boxes, lines of text, from the back to the front */
-function castWalk(){ const clamp1=v=>Math.min(3,Math.max(0.3,v));
-  const W=innerWidth, H=innerHeight, out=[], none=/^(rgba\(0, 0, 0, 0\)|transparent)$/, same=u=>/^(data:|blob:)/.test(u)||u.startsWith(location.origin); let left=1400;
-  const walk=(e,a,q)=>{ if(--left<0||e.id==='acctDlg'||/^(SCRIPT|STYLE|NOSCRIPT|TEMPLATE|VIDEO|AUDIO|IFRAME)$/.test(e.tagName)) return; const s=getComputedStyle(e); if(s.display==='none') return; const al=a*(+s.opacity); if(al<0.03) return;
-    const r=e.getBoundingClientRect(), big=r.width>0&&r.height>0, gone=r.right<=q[0]||r.bottom<=q[1]||r.left>=q[2]||r.top>=q[3]; if(big&&gone&&e!==document.body) return; const see=s.visibility!=='hidden', cut=q[0]>0||q[1]>0||q[2]<W||q[3]<H?q:null;
-    if(see&&big){ const b=s.backgroundColor, bi=s.backgroundImage, bo=parseFloat(s.borderTopWidth)>0&&parseFloat(s.borderLeftWidth)>0&&s.borderTopStyle!=='none'&&!none.test(s.borderTopColor)?s.borderTopColor:''; let c=none.test(b)?'':b;
-      if(!c&&/gradient\(/.test(bi)&&!/text/.test(s.webkitBackgroundClip||'')){ const m=bi.match(/rgba?\([^)]*\)/g); if(m) c=m[m.length>>1]; }
-      if((c||bo)&&e.tagName!=='BODY') out.push({x:r.left,y:r.top,w:r.width,h:r.height,c,b:bo,r:Math.min(parseFloat(s.borderTopLeftRadius)||0,r.height/2),a:al,q:cut});
-      const m=/url\("?([^")]+)"?\)/.exec(bi); if(m&&same(m[1])){ const i=castImg(m[1]); if(i){ const z=/contain/.test(s.backgroundSize)?Math.min(r.width/i.naturalWidth,r.height/i.naturalHeight):Math.max(r.width/i.naturalWidth,r.height/i.naturalHeight), w=i.naturalWidth*z, h=i.naturalHeight*z; out.push({i,x:r.left+(r.width-w)/2,y:r.top+(r.height-h)/2,w,h,a:al,q:[Math.max(q[0],r.left),Math.max(q[1],r.top),Math.min(q[2],r.right),Math.min(q[3],r.bottom)]}); } }
-      if(e.tagName==='CANVAS'){ out.push({i:e,x:r.left,y:r.top,w:r.width,h:r.height,a:al,q:cut}); return; }
-      if(e.tagName==='IMG'){ if(e.complete&&e.naturalWidth&&same(e.currentSrc||e.src)){ const z=s.objectFit==='contain'?Math.min(r.width/e.naturalWidth,r.height/e.naturalHeight):0, w=z?e.naturalWidth*z:r.width, h=z?e.naturalHeight*z:r.height; out.push({i:e,x:r.left+(r.width-w)/2,y:r.top+(r.height-h)/2,w,h,a:al,q:cut}); } return; }
-      if(e instanceof SVGElement){ const g=e.cloneNode(true); g.setAttribute('xmlns','http://www.w3.org/2000/svg'); g.setAttribute('width',r.width); g.setAttribute('height',r.height); g.setAttribute('style','color:'+s.color+';fill:'+s.fill+';stroke:'+s.stroke+';stroke-width:'+s.strokeWidth); const t=g.outerHTML; if(t.length<9000){ const i=castImg('data:image/svg+xml;charset=utf-8,'+encodeURIComponent(t)); if(i) out.push({i,x:r.left,y:r.top,w:r.width,h:r.height,a:al,q:cut}); } return; } }
-    if(/^(INPUT|TEXTAREA|SELECT)$/.test(e.tagName)) return;
-    const p=big&&/hidden|auto|scroll|clip/.test(s.overflowX+s.overflowY)?[Math.max(q[0],r.left),Math.max(q[1],r.top),Math.min(q[2],r.right),Math.min(q[3],r.bottom)]:q, L=[]; let k=0;
-    for(const n of e.childNodes){ if(n.nodeType===1){ const z=getComputedStyle(n), v=z.position==='static'?0:parseInt(z.zIndex)||0; L.push([v,k++,n]); }
-      else if(n.nodeType===3&&see&&/\S/.test(n.data)){ const R=document.createRange(); R.selectNodeContents(n); const B=R.getClientRects(); if(!B.length) continue; const col=/text/.test(s.webkitBackgroundClip||'')?'#fff':s.color, up=s.textTransform==='uppercase', fs=parseFloat(s.fontSize)||10, l0=parseFloat(s.letterSpacing)||0;
-        const add=(t,b)=>{ t=t.replace(/\s+/g,' ').trim(); if(t&&b.bottom>p[1]&&b.top<p[3]&&b.right>p[0]&&b.left<p[2]) { if(up) t=t.toUpperCase(); const F=z=>s.fontStyle+' '+s.fontWeight+' '+(fs*z).toFixed(2)+'px '+s.fontFamily; let z=1; CAST.cx.font=F(1); if('letterSpacing' in CAST.cx) CAST.cx.letterSpacing=l0+'px'; const m=CAST.cx.measureText(t).width; if(m>4&&Math.abs(b.width/m-1)>0.06) z=clamp1(b.width/m); /* the page is zoomed here */ out.push({s:t,x:b.left,y:(b.top+b.bottom)/2,w:b.width,f:F(z),c:col,l:(l0*z).toFixed(2)+'px',a:al,q:p[0]>0||p[1]>0||p[2]<W||p[3]<H?p:null}); } };
-        if(B.length===1||n.data.length>400) add(n.data,B[0]); else { let t='', b=null; for(let i=0;i<n.data.length;i++){ R.setStart(n,i); R.setEnd(n,i+1); const x=R.getBoundingClientRect(); if(!x.width){ t+=n.data[i]; continue; } if(b&&x.top>b.top+b.height*0.5){ add(t,b); t=''; b=null; } t+=n.data[i]; b=b?{left:Math.min(b.left,x.left),right:x.right,top:b.top,bottom:b.bottom,height:b.height,width:x.right-b.left}:{left:x.left,right:x.right,top:x.top,bottom:x.bottom,height:x.height,width:x.width}; } if(b) add(t,b); } } }
-    L.sort((x,y)=>x[0]-y[0]||x[1]-y[1]); for(const n of L) walk(n[2],al,p); };
-  walk(document.body,1,[0,0,W,H]); return out;
-}
-setInterval(castAsk,3000);
+setInterval(()=>here(),3000); document.addEventListener('visibilitychange',()=>here(document.hidden)); addEventListener('pagehide',()=>here(true));
+/** a greeting as it may be shown: one line, at most 60 letters, no addresses of pages, nothing that turns the writing round or piles up signs */
+function greetClean(s){ s=String(s==null?'':s).slice(0,400).replace(/[\u0000-\u001f\u007f-\u00a0\u200b-\u200f\u2028-\u202f\u2060-\u206f\ufeff\ufff9-\uffff]/g,' ').replace(/(\p{M}{2})\p{M}+/gu,'$1').replace(/\S*(?:https?:|www\.|:\/\/)\S*/gi,' ').replace(/[\w-]+(?:\.[\w-]+)*\.(?:com|net|org|jp|io|gg|me|tv|info|xyz|link|site|app|dev|co|ly|be)\b\S*/gi,' ').replace(/\s+/g,' ').trim(); return [...s].slice(0,60).join(''); }
+/* the part of the profile others may read: level, looks, greeting, the counts and the last ten matches (without what they paid) */
+const PUB={at:0,u:'',sig:'',off:false,t:0};
+function pubMine(){ const d=P.data, st=isObj(d.stats)?d.stats:{}, m=RCMeta.mine(), h=(Array.isArray(d.hist)?d.hist:[]).slice(-10).map(s=>{ const f=String(s).split('|'); if(f.length>16){ f[13]='0'; f[14]='0'; } return f[2]==='u'?'':f.join('|'); }).filter(Boolean);
+  return {l:m.lv|0||1,i:JSON.stringify([m.icon,m.iconBg,m.frame]).slice(0,119),g:greetClean(d.greet),s:JSON.stringify([st.matches|0,st.wins|0,st.kills|0]),h:JSON.stringify(h).slice(0,2400)}; }
+function pubSend(){ PUB.t=0; if(PUB.off||HERE.off||!hereOk()||!P.synced||navigator.onLine===false) return; let o; try{ o=pubMine(); }catch(e){ return; } const u=P.user.uid, q=JSON.stringify(o); if(PUB.u!==u){ PUB.u=u; PUB.sig=''; } if(PUB.sig===q) return;
+  if(Date.now()-PUB.at<20000){ pubSoon(20500-(Date.now()-PUB.at)); return; } PUB.at=Date.now(); PUB.sig=q; Cloud.pub(u,o).catch(e=>{ PUB.sig=''; if(/permission-denied|invalid-argument/.test(e&&e.code||'')) PUB.off=true; else pubSoon(60000); }); }
+function pubSoon(ms){ if(!PUB.t) PUB.t=setTimeout(pubSend,ms); }
+subs.push(()=>pubSoon(4000));
+const nameOfKey=k=>{ try{ return /^(?:[0-9a-f]{2}){1,64}$/.test(k)?new TextDecoder().decode(new Uint8Array(k.match(/../g).map(x=>parseInt(x,16)))).slice(0,16):''; }catch(e){ return ''; } };
+const lookOf=(i,l)=>{ let a=[]; try{ a=JSON.parse(i); }catch(e){} if(!Array.isArray(a)) a=[]; return RCMeta.clean({lv:l,icon:a[0],iconBg:a[1],frame:a[2]}); };
+/** for the game's list: who is online now (the last read), one player's profile, one's own greeting */
+window.RCPeople={ state:HERE, greetClean,
+  ok:()=>hereOk()&&!HERE.off,
+  /** resolves to the players, or throws {code} */
+  async list(){ if(!hereOk()) throw fail('guest'); let q=await Cloud.marks(Date.now()+HERE.dt-150000); if(q.now){ const d=q.now-Date.now(); if(Math.abs(d-HERE.dt)>20000){ HERE.dt=d; q=await Cloud.marks(q.now-150000); } else HERE.dt=d; }
+    const me=P.user.uid; return q.L.filter(x=>x.w!=='off'&&x.u!==me||x.u===me).map(x=>({u:x.u,me:x.u===me,n:nameOfKey(x.k),look:lookOf(x.i,x.l),w:x.w.slice(0,24),d:x.d.slice(0,60),r:/^rcw[0-9a-z]{16,40}$/.test(x.r)?x.r:''})).filter(x=>x.n&&(x.me||x.w!=='off')); },
+  async get(u){ if(!hereOk()) throw fail('guest'); const d=await Cloud.pubGet(u); if(!d) return null; const J=s=>{ try{ return JSON.parse(s); }catch(e){ return null; } }, s=J(d.s)||[], h=J(d.h), N=v=>Math.max(0,Math.min(1e9,Math.floor(+v)||0)); return {n:nameOfKey(String(d.k||'')),look:lookOf(d.i,d.l),greet:greetClean(d.g),st:{matches:N(s[0]),wins:N(s[1]),kills:N(s[2])},hist:(Array.isArray(h)?h:[]).slice(0,10).filter(x=>typeof x==='string')}; },
+  greet(s){ if(s===undefined) return greetClean(P.data.greet); s=greetClean(s); if(s!==String(P.data.greet||'')){ P.update({greet:s}); PUB.at=0; } return s; },
+  open(on){ if(on!==undefined) P.update({noWatch:on?0:1}); return !P.data.noWatch; } };
 async function onUser(u){
   if(!u){ P.user=null; P.synced=false; Q={set:{},inc:{}}; setData(norm(LS.get(K_GUEST))); emit(); return; }
   if(P.user&&P.user.uid===u.uid) return;
@@ -3274,6 +3240,7 @@ function acctUi(){
     if(!document.body.classList.contains('touch')) setTimeout(()=>g('acName').focus(),30); };
   const close=force=>{ if(busy||first&&force!==true) return; first=false; dlg.classList.remove('on','first'); if(document.activeElement&&dlg.contains(document.activeElement)) document.activeElement.blur(); };
   const ui=()=>{ try{ Audio3D.init(); Audio3D.ui(560); }catch(e){} };
+  P.askLogin=()=>{ if(!P.user) open('in'); };
   dlg.querySelectorAll('.atabs button').forEach(b=>b.addEventListener('click',()=>{ ui(); setTab(b.dataset.t); }));
   g('acClose').addEventListener('click',()=>close());
   g('acGuest').addEventListener('click',()=>{ if(busy) return; LS.set(K_GUESTOK,1); ui(); close(true); });
@@ -42347,7 +42314,7 @@ function replayHudSync(pv){
   if(pv){ if(foe) REPLAY._lastFoe=REPLAY.pov; else REPLAY._lastMine=REPLAY.pov; }
   RROSTER.update();
   const name=pv ? '一人称 — '+pv.name : '自由カメラ';
-  const side=!pv ? '' : !REPLAY.myTeam ? ((pv.team==='A'?GAME.nameA:GAME.nameB)||('TEAM '+pv.team)) : REPLAY.pov===REPLAY.selfId ? '自分' : foe ? '敵チーム' : '味方チーム';
+  const side=!pv ? '' : !REPLAY.myTeam ? ((pv.team==='A'?GAME.nameA:GAME.nameB)||('TEAM '+pv.team)) : REPLAY.pov===REPLAY.selfId ? (window.RCLive&&RCLive.view.on?'':'自分') : foe ? '敵チーム' : '味方チーム';
   const key=name+'\n'+side+'\n'+foe+'\n'+REPLAY.free+'\n'+TOUCHDEV.on;
   if(key!==REPLAY._lbl){
     REPLAY._lbl=key;
@@ -73761,9 +73728,9 @@ function why(){ // why it cannot be played now ('' = it can)
   return GAME.phase==='menu'?'':'-';
 }
 const paint=()=>new Promise(r=>{ let d=false; const f=()=>{ if(!d){ d=true; r(); } }; requestAnimationFrame(()=>requestAnimationFrame(f)); setTimeout(f,400); });
-function card(on,name){
+function card(on,name,live){
   let o=$id('rpLoad'); if(!o){ o=document.createElement('div'); o.id='rpLoad'; document.body.appendChild(o); }
-  if(on) o.innerHTML='<div class="e">REPLAY</div><div class="t">'+esc(name)+'</div><div class="b"><i></i></div><div class="s">リプレイを準備しています…</div>';
+  if(on) o.innerHTML='<div class="e">'+(live?'LIVE':'REPLAY')+'</div><div class="t"'+(live?' data-noi18n':'')+'>'+esc(name)+'</div><div class="b"><i></i></div><div class="s">'+(live?'試合につないでいます…':'リプレイを準備しています…')+'</div>';
   rcStill(o,on); o.classList.toggle('on',on);
 }
 async function play(id){
@@ -73805,7 +73772,7 @@ function begin(rep,id){
 }
 /** nothing of a kept replay stays behind */
 function wipe(){
-  const R=REPLAY; if(!R.src) return false; R.src=null; R.br=0; R.uraId=null; R.secs=null; R.fog=null; R.interval=0.15; R.reset(); R.recording=false; R.playing=false; ring.length=0;
+  liveStop(); const R=REPLAY; if(!R.src) return false; R.src=null; R.br=0; R.uraId=null; R.secs=null; R.fog=null; R.interval=0.15; R.reset(); R.recording=false; R.playing=false; ring.length=0;
   R.ghosts.forEach(g=>{ if(g.gl) g.gl.visible=false; });
   try{ RCEmote.state.rep.frames=null; RCEmote.state.rep.ev=[]; }catch(e){}
   try{ const S=SkinShop.replayEq; S.frames=null; S.eq={}; S.k={}; }catch(e){}
@@ -73815,7 +73782,7 @@ function wipe(){
 }
 /** back to where it was opened: the menu as it was, the history open at the same place */
 function leave(){
-  const b=BACK; BACK=null; if(REPLAY.playing) replayOff(); toMenu(); wipe();
+  const b=BACK, lv=VW.on, end=VW.end; BACK=null; if(REPLAY.playing) replayOff(); toMenu(); wipe(); if(lv){ selectPane('people'); if(end&&VW.over) VW.over(end); return; }
   if(b&&!b.home){ try{ selectPane(b.pane); }catch(e){} }
   RCProg.open('hist'); const G=$id('pfG'); if(G&&b) G.scrollTop=b.top;
 }
@@ -73840,6 +73807,95 @@ window.RCRec={
     if(g.gl) g.gl.visible=!!sk.gl; },
   far:s=>s.team!==REPLAY.myTeam&&((s.x-camera.position.x)**2+(s.z-camera.position.z)**2)>70*70
 };
+
+/* =================== a match watched while it is played ===================
+   The recording every match makes anyway goes, a second at a time, straight to the browsers of those who watch: they see it as a replay that is
+   still being written, about three seconds behind, and may look through anyone's eyes. The match itself is not drawn or changed for it.
+   Sent only while a signed-in player's match can be watched (the profile has a switch for it); the secret battle never. */
+const LV={peer:null,id:'',ok:false,vs:[],fr:null,c:null,at:0,on:0,off:0,q:Promise.resolve(),done:false,MAX:6,KEEP:40};
+const liveCan=()=>{ try{ return !!(window.RCPeople&&RCPeople.ok()&&RCPeople.open()&&typeof Peer==='function'&&GAME.phase!=='menu'&&GAME.phase!=='replay'&&GAME.mode!=='range'&&!GAME.ura&&!player.spectator&&!REPLAY.src&&REPLAY.recording&&(GAME.mode!=='br'||(REPLAY.br&&ROY.live))); }catch(e){ return false; } };
+function liveOpen(){
+  const id='rcw'+Array.from(crypto.getRandomValues(new Uint8Array(12)),b=>b.toString(36).padStart(2,'0')).join(''); let p; try{ p=new Peer(id,PEER_OPTS); }catch(e){ return; }
+  LV.peer=p; LV.id=id; LV.ok=false; p.on('open',()=>{ if(LV.peer===p) LV.ok=true; }); p.on('error',e=>{ if(LV.peer===p&&!LV.ok) liveShut(); }); p.on('disconnected',()=>{ if(LV.peer===p&&!p.destroyed) setTimeout(()=>{ try{ if(LV.peer===p&&!p.destroyed) p.reconnect(); }catch(e){} },2000); });
+  p.on('connection',c=>{ if(LV.peer!==p||LV.vs.length>=LV.MAX){ c.on('open',()=>{ try{ c.send({v:VER,k:'full'}); }catch(e){} setTimeout(()=>c.close(),800); }); return; }
+    const w={c,base:false}; LV.vs.push(w); const gone=()=>{ const i=LV.vs.indexOf(w); if(i>=0) LV.vs.splice(i,1); }; c.on('close',gone); c.on('error',gone); setTimeout(()=>{ if(!c.open){ gone(); try{ c.close(); }catch(e){} } },20000); });
+}
+function liveShut(){ const p=LV.peer; LV.peer=null; LV.id=''; LV.ok=false; LV.vs.length=0; if(p) try{ p.destroy(); }catch(e){} }
+function liveEnd(){ LV.q=LV.q.then(()=>{ for(const w of LV.vs.splice(0)){ try{ if(w.c.open) w.c.send({v:VER,k:'e'}); }catch(e){} setTimeout(()=>{ try{ w.c.close(); }catch(e){} },1500); } }); }
+const packNow=J=>{ for(const g=pack(J);;){ const r=g.next(); if(r.done) return r.value; } };
+function liveJob(a,b,t){ const R=REPLAY, br=!!R.br, c=LV.c, S=(L,i)=>{ if(t===undefined) return L.slice(i); let k=L.length; while(k>0&&L[k-1].t>=t) k--; return L.slice(k); };
+  const J={frames:R.frames.slice(a,b),shots:S(R.shots,c.s),sfx:S(R.sfx,c.x),kills:S(R.kills,c.k),marks:R.marks,self:R.selfId,br:br?1:0,fog:R.fog||null,ura:null,cfg:br?{st:'',seed:ROY.seed>>>0,th:BRTID,a:'',b:''}:{st:MAPS[GAME.stage]?MAPS[GAME.stage].name:'',a:GAME.nameA||'',b:GAME.nameB||'',bo:GAME.bo3?1:0}};
+  try{ const q=SkinShop.replayEq; if(q.frames===R.frames) J.eq=q.eq; }catch(e){} try{ const E=RCEmote.state.rep; if(E.frames===R.frames) J.emo=S(E.ev,c.e); }catch(e){} return J; }
+function liveTick(){
+  const n=performance.now(), can=liveCan();
+  if(can){ LV.off=0; if(!LV.on) LV.on=n; if(!LV.peer&&n-LV.on>4000&&n-LV.at>15000){ LV.at=n; liveOpen(); } }
+  else { LV.on=0; if(LV.peer){ if(!LV.off) LV.off=n; if(LV.vs.length){ if(LV.fr&&REPLAY.frames===LV.fr) liveSend(true); liveEnd(); } LV.fr=null; if(n-LV.off>20000) liveShut(); } return; }
+  if(!LV.vs.length){ LV.fr=null; return; } if(LV.fr&&LV.fr!==REPLAY.frames){ liveEnd(); LV.fr=null; return; }
+  if(!LV.fr){ LV.fr=REPLAY.frames; LV.c={f:0,s:0,x:0,k:0,e:0}; liveMark(); } if(n-(LV.st||0)>1000) liveSend(false);
+}
+function liveMark(){ const R=REPLAY, c=LV.c; c.f=R.frames.length; c.s=R.shots.length; c.x=R.sfx.length; c.k=R.kills.length; try{ c.e=RCEmote.state.rep.frames===R.frames?RCEmote.state.rep.ev.length:0; }catch(e){ c.e=0; } }
+function liveSend(last){
+  const F=REPLAY.frames, N=F.length, c=LV.c, wait=LV.vs.filter(w=>!w.base&&w.c.open), old=LV.vs.filter(w=>w.base&&w.c.open); if(N-c.f<(last?5:6)&&(old.length||N<30)) return; LV.st=performance.now();
+  try{ if(old.length&&N-c.f>4){ const J=packNow(liveJob(c.f,N)); liveOut(old,'c',J); }
+    if(wait.length&&!last){ let a=N-1; const t=F[N-1].t; while(a>0&&t-F[a-1].t<LV.KEEP) a--; if(t-F[a].t>=4){ const J=packNow(liveJob(a,N,a?F[a].t:-1)); for(const w of wait) w.base=true; liveOut(wait,'b',J); } } }catch(e){ console.warn('live',e); }
+  liveMark(); }
+function liveOut(L,k,parts){ LV.q=LV.q.then(()=>squeeze(parts)).then(d=>{ LV.n=(LV.n||0)+d.length; for(const w of L) try{ const q=w.c.dataChannel; if(!w.c.open) continue; if(q&&q.bufferedAmount>3e6){ w.c.close(); continue; } w.c.send({v:VER,k,d}); }catch(e){} }).catch(e=>console.warn('live',e)); }
+setInterval(liveTick,300);
+
+/* ---- the watching side. What arrives comes from somebody else's browser: only what a recording may hold is let through ---- */
+const VW={on:false,peer:null,conn:null,q:Promise.resolve(),end:'',name:'',at:0,hold:false,sig:'',wait:[]};
+const L_CAP=24*1048576, okNm=s=>String(s==null?'':s).replace(/[<>&"'`\u0000-\u001f\u200b-\u200f\u2028-\u202e]/g,'').slice(0,24), okId=v=>typeof v==='number'&&isFinite(v)||typeof v==='string'&&/^[\w:-]{0,40}$/.test(v)?v:null, fin0=v=>typeof v==='number'&&isFinite(v)?v:0;
+async function liveUnzip(b){ const u=new Uint8Array(b); if(u.length<20||u.length>3e6) throw bad('broken'); if(u[0]!==1) return u.slice(1); if(typeof DecompressionStream!=='function') throw bad('zip');
+  const r=new Blob([u.subarray(1)]).stream().pipeThrough(new DecompressionStream('deflate')).getReader(), L=[]; let n=0; for(;;){ const {done,value}=await r.read(); if(done) break; n+=value.length; if(n>L_CAP){ r.cancel(); throw bad('broken'); } L.push(value); } const o=new Uint8Array(n); let p=0; for(const x of L){ o.set(x,p); p+=x.length; } return o; }
+const SNDNO=/^(bgm|end|set|init|resume|press|spat|amb|sting|victory|thunderFar)/, own=(o,k)=>Object.prototype.hasOwnProperty.call(o,k);
+function liveSafe(r){
+  const num=(v,d)=>Array.isArray(v)&&d<4?v.slice(0,64).map(x=>num(x,d+1)):v===null||v===undefined?null:fin0(v), c=r.cfg||{}, S=r.frames[0].S;
+  S.ros=S.ros.map(o=>[okId(o[0]),okId(o[1]),okNm(o[2])]); const me=okId(r.self), nm=(id,n)=>id!==null&&id===me&&VW.name||okNm(n); for(const o of S.ros) o[2]=nm(o[0],o[2]); S.ws=S.ws.map(w=>typeof w==='string'&&own(WEAPONS,w)?w:'ar');
+  let t=0; for(const f of r.frames){ if(!(f.t>=t)) throw bad('broken'); t=f.t; if(f.m&&!(/^[\w-]{1,24}$/.test(f.m.n)&&f.m.spb>0.01&&f.m.spb<10&&(!f.m.u||/^[\w-]{1,24}$/.test(f.m.u)))) f.m=null; }
+  r.cfg={st:okNm(c.st),a:c.a==='YOU'?VW.name:okNm(c.a),b:okNm(c.b),bo:c.bo?1:0,seed:c.seed>>>0,th:typeof c.th==='string'&&own(BR_THEME,c.th)?c.th:'old'}; r.self=okId(r.self); r.ura=null;
+  for(const s of r.shots) if(typeof s.w!=='string'||!own(WEAPONS,s.w)) s.w='ar';
+  for(const s of r.shots) if(!(s.c===undefined||typeof s.c==='number'&&isFinite(s.c)||typeof s.c==='string'&&/^#[0-9a-f]{3,8}$/i.test(s.c))) s.c=undefined;
+  r.sfx=r.sfx.filter(e=>typeof e.k==='string'&&!SNDNO.test(e.k)&&own(Audio3D,e.k)&&typeof Audio3D[e.k]==='function'&&e.a.length<12&&(!e.p||e.p.length===5&&e.p.every(x=>typeof x==='number'&&isFinite(x)))).slice(0,20000);
+  r.marks=(Array.isArray(r.marks)?r.marks:[]).slice(0,120).map(m=>{ const o={t:fin0(m.t)}; if(m.ph!==undefined) o.ph=Math.max(0,Math.min(30,fin0(m.ph)|0)); else { o.n=fin0(m.n)|0; o.a=fin0(m.a)|0; o.b=fin0(m.b)|0; o.s=[fin0(m.s&&m.s[0])|0,fin0(m.s&&m.s[1])|0]; o.te=m.te==null?null:fin0(m.te); o.w=m.w==='A'||m.w==='B'||m.w===''?m.w:null; } return o; });
+  for(const k of r.kills){ k.k=okId(k.k); k.v=okId(k.v); k.killerName=nm(k.k,k.killerName); k.victimName=nm(k.v,k.victimName); k.killerTeam=okId(k.killerTeam); k.victimTeam=okId(k.victimTeam); if(typeof k.part!=='string'||!/^\w{0,16}$/.test(k.part)) k.part=''; }
+  if(r.br){ const f=r.fog||{}; r.fog={h:num(f.h,0),c:num(f.c,0),s0:num(f.s0,0),z:num(f.z,0),a:num(f.a,0),b:num(f.b,0)}; }
+  { const q={}; let n=0; for(const id of Object.keys(r.eq||{})){ if(++n>120||!/^[\w:-]{1,40}$/.test(id)||id==='__proto__') continue; const m=r.eq[id]&&RCMeta.clean({equip:r.eq[id]}); if(m) q[id]=m.equip; } r.eq=q; }
+  r.emo=r.emo.filter(e=>typeof e.e==='string'&&/^[\w*-]{1,32}$/.test(e.e)&&okId(e.id)!==null); return r;
+}
+const liveRead=async d=>liveSafe(unpack(await liveUnzip(d)));
+const markSig=()=>REPLAY.marks.map(m=>[m.t,m.te,m.w,m.ph].join()).join('|');
+function liveAdd(r){
+  const R=REPLAY; if(!VW.on||R.src!=='hist') return; const F=R.frames, last=F[F.length-1].t; for(const f of r.frames) if(f.t>last) F.push(f);
+  for(const k of ['shots','sfx','kills']) for(const x of r[k]) R[k].push(x); R.marks=r.marks; R.duration=R.t=F[F.length-1].t; VW.at=performance.now(); if(R.selfId===null) R.selfId=r.self;
+  try{ const S=SkinShop.replayEq; if(S.frames===F) Object.assign(S.eq,r.eq); }catch(e){} try{ const E=RCEmote.state.rep; if(E.frames===F) for(const x of r.emo) E.ev.push(x); }catch(e){}
+  const q=markSig(); if(q!==VW.sig){ VW.sig=q; if(R.br) R.secs=brSecs(); if(R.playing) RSEG.show(); }
+}
+function liveStop(){ if(!VW.on&&!VW.peer) return; VW.on=false; const p=VW.peer; VW.peer=VW.conn=null; if(p) try{ p.destroy(); }catch(e){} document.body.classList.remove('rcLive'); const e=$id('rpLive'); if(e) e.remove(); }
+/** resolves when the match is on the screen; else throws {code}: busy, net (no way to them), gone (the match is over), full */
+async function watch(id,name,cb){
+  if(BUSY) throw bad('busy'); const w=why(); if(w) throw bad(w==='-'?'busy':'room'); BUSY=true; VW.end=''; VW.wait=[]; VW.name=okNm(name); VW.cb=cb||null; card(true,VW.name,1);
+  try{
+    const p=VW.peer=new Peer(PEER_OPTS), base=await new Promise((res,rej)=>{ const T=setTimeout(()=>rej(bad('net')),25000), no=c=>{ clearTimeout(T); rej(bad(c)); }; let got=false;
+      p.on('error',e=>no(e&&e.type==='peer-unavailable'?'gone':'net'));
+      p.on('open',()=>{ if(VW.conn||VW.peer!==p) return; const c=VW.conn=p.connect(id,{reliable:true}); if(!c){ no('net'); return; }
+        c.on('data',m=>{ if(!m||typeof m!=='object') return; if(m.k==='full'){ no('full'); return; } if(m.k==='e'){ if(!got) no('gone'); VW.q=VW.q.then(()=>{ VW.end='over'; }); return; } if(m.v!==VER){ no('old'); return; } if(!(m.d instanceof ArrayBuffer||ArrayBuffer.isView(m.d))) return;
+          VW.q=VW.q.then(()=>liveRead(m.d)).then(r=>{ if(m.k==='b'&&!got){ got=true; clearTimeout(T); res(r); } else if(m.k==='c'&&got){ if(VW.on) liveAdd(r); else if(VW.wait.length<200) VW.wait.push(r); } }).catch(e=>{ console.warn('live',e); if(!got) no('net'); }); });
+        c.on('close',()=>{ if(!got) no('gone'); VW.q=VW.q.then(()=>{ if(VW.peer===p&&!VW.end) VW.end='lost'; }); }); }); });
+    await paint(); if(why()) throw bad('busy'); begin(base,null); VW.on=true; VW.hold=false; VW.at=performance.now(); document.body.classList.add('rcLive'); VW.sig=markSig();
+    for(const r of VW.wait.splice(0)) liveAdd(r); REPLAY.playT=Math.max(0,REPLAY.duration-2.4);
+    { const e=document.createElement('div'); e.id='rpLive'; e.innerHTML='<i></i><b></b><span></span>'; e.setAttribute('data-noi18n',''); e.children[1].textContent='LIVE'; e.children[2].textContent=VW.name; $id('replayTop').insertBefore(e,$id('replayRnd')); } $id('replayExit').textContent=VW.exit||'観戦をやめる'; RSEG.show(); await paint();
+  }catch(e){ VW.cb=null; if(REPLAY.src) leave(); liveStop(); throw e; }
+  finally{ card(false); BUSY=false; }
+}
+{ const f=updateReplay; updateReplay=function(dt){
+  if(VW.on&&REPLAY.playing){ const R=REPLAY, lag=R.duration-R.playT, now=performance.now();
+    if(VW.hold){ if(lag>2.2){ VW.hold=false; } else if(VW.end||now-VW.at>25000){ VW.end=VW.end||'lost'; leave(); return; } }
+    else if(lag<=0.04) VW.hold=true;
+    if(lag>9){ R.playT=R.duration-2.4; } R.paused=VW.hold; }
+  return f.apply(this,arguments); }; }
+const liveLong=()=>{ const F=REPLAY.frames; return F.length>8&&F[F.length-1].t-F[0].t>4.5; };      // enough recorded for somebody to come in
+window.RCLive={ _read:liveRead, id:()=>LV.ok&&liveCan()&&liveLong()?LV.id:'', watch, state:LV, view:VW, set exit(s){ VW.exit=s; } };
+addEventListener('keydown',e=>{ if(VW.on&&GAME.phase==='replay'&&/^Key[KJLUO]$/.test(e.code)) e.stopImmediatePropagation(); },true);
 
 /* =================== the list on the screen (the profile's tab) =================== */
 const STORYOF=id=>{ try{ return storyCh(id); }catch(e){ return null; } };
@@ -73972,7 +74028,7 @@ const css=document.createElement('style'); css.id='rcHistCss'; css.textContent=`
 body.brrep .rrcol.foe .rrrow.dead{display:none}
 body.brrep .rrcol.foe{overflow-y:auto;pointer-events:auto;scrollbar-width:none}
 `; document.head.appendChild(css);
-window.RCHist={list,parse,line,render,play,leave,state:STAT,have:()=>HAVE,db:DB,_pack:pack,_unpack:unpack,_squeeze:squeeze,_unsqueeze:unsqueeze,_trim:trim,_keep:keep,KEEP,KEEP_BYTES};
+window.RCHist={list,parse,stName,modeName,ago,line,render,play,leave,state:STAT,have:()=>HAVE,db:DB,_pack:pack,_unpack:unpack,_squeeze:squeeze,_unsqueeze:unsqueeze,_trim:trim,_keep:keep,KEEP,KEEP_BYTES};
 if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',hooks); else hooks();
 setTimeout(()=>{ readHave(); },3000);
 })();
@@ -77781,19 +77837,98 @@ function paintGet(){
   l.innerHTML=Q.L.length?Q.L.slice(0,max).map(q=>'<div class="q"><span>'+H0(qSay(q))+'</span><b data-noi18n>'+(q.box?'<i class="pic-box'+Math.min(3,q.box)+'"></i>'+H0(T('sh_g_box'))+' ×'+q.box:H0(T('sh_gq_xp',{n:num(q.xp)})))+'</b></div>').join(''):'<p data-noi18n>'+H0(T('sh_gq_no'))+'</p>';
 }
 D.get={title:()=>T('sh_get'),start:()=>{ const o=getSt(), k=o.login?'login':o.box?'box':o.pass?'pass':''; return k?{t:T('sh_g_take'),s:T('sh_g_'+k),go:()=>{ beep(760); getGo(k); }}:{off:1}; }};
+/* ---- オンライン: everyone who is signed in and has the game open. From here one looks at their profile and watches their match ---- */
+const PL_JA={pl_t:'オンライン', pl_n:'{n}人', pl_me:'あなた', pl_watch:'観戦する', pl_watch_s:'{name} の試合', pl_prof:'プロフィール', pl_stop:'観戦をやめる', pl_load:'読み込んでいます…', pl_none:'ほかにオンラインの人はいません', pl_none_s:'だれかがゲームを開くと、ここに出ます。',
+  pl_guest:'ログインすると見られます', pl_guest_s:'いまオンラインの人と、その人の試合やプロフィールを見られます。', pl_login:'ログイン／新規登録', pl_err:'一覧を読み込めませんでした', pl_err_s:'通信を確かめて、少し待ってください。自動でもう一度読み込みます。',
+  pl_w_menu:'ロビー', pl_w_room:'部屋で待機中', pl_w_range:'射撃訓練場', pl_w_br:'バトルロワイヤル', pl_w_play:'試合中', pl_w_rep:'リプレイを見ています', pl_w_end:'試合終了', pl_w_left:'残り{a}人', pl_w_kill:'撃破{k}', pl_f_t:'トーナメント', pl_f_s:'ストーリー', pl_f_on:'マルチ',
+  pl_hi:'挨拶文', pl_hi_ph:'60文字まで。だれでも見られます', pl_save:'保存', pl_saved:'保存しました', pl_open:'自分の試合の観戦', pl_open_1:'できる', pl_open_0:'できない', pl_nohi:'挨拶文はまだありません', pl_last:'最近の試合', pl_nolast:'まだ試合の記録がありません', pl_noprof:'プロフィールはまだありません',
+  pl_x_gone:'この試合は終わりました', pl_x_net:'つながりませんでした。時間をおいて、もう一度押してください。', pl_x_full:'観戦している人がいっぱいです', pl_x_old:'相手のゲームの版がちがうため、観戦できません。ゲームを開き直してください。', pl_x_busy:'いまは観戦できません', pl_x_room:'部屋にいる間と、相手を探している間は、観戦できません。', pl_x_over:'試合が終わりました', pl_x_lost:'通信が切れました'};
+const PL_TR={
+en:{pl_t:'Online',pl_n:'{n} online',pl_me:'You',pl_watch:'Watch',pl_watch_s:"{name}'s match",pl_prof:'Profile',pl_stop:'Stop watching',pl_load:'Loading…',pl_none:'Nobody else is online',pl_none_s:'Players appear here when they open the game.',pl_guest:'Log in to see who is online',pl_guest_s:'See who is online, watch their matches and view their profiles.',pl_login:'Log in / Sign up',pl_err:'Could not load the list',pl_err_s:'Check your connection. It will try again by itself.',pl_w_menu:'Lobby',pl_w_room:'Waiting in a room',pl_w_range:'Shooting range',pl_w_br:'Battle royale',pl_w_play:'In a match',pl_w_rep:'Watching a replay',pl_w_end:'Match over',pl_w_left:'{a} left',pl_w_kill:'{k} kills',pl_f_t:'Tournament',pl_f_s:'Story',pl_f_on:'Multiplayer',pl_hi:'Greeting',pl_hi_ph:'Up to 60 characters. Everyone can see it',pl_save:'Save',pl_saved:'Saved',pl_open:'Others can watch my matches',pl_open_1:'Yes',pl_open_0:'No',pl_nohi:'No greeting yet',pl_last:'Recent matches',pl_nolast:'No matches yet',pl_noprof:'No profile yet',pl_x_gone:'This match is over',pl_x_net:'Could not connect. Please try again later.',pl_x_full:'Too many people are watching',pl_x_old:'They have a different version of the game. Please reload the game.',pl_x_busy:'You cannot watch right now',pl_x_room:'You cannot watch while in a room or looking for opponents.',pl_x_over:'The match is over',pl_x_lost:'The connection was lost'},
+'zh-CN':{pl_t:'在线',pl_n:'{n}人在线',pl_me:'你',pl_watch:'观战',pl_watch_s:'{name} 的比赛',pl_prof:'个人资料',pl_stop:'停止观战',pl_load:'正在加载…',pl_none:'没有其他人在线',pl_none_s:'有人打开游戏后会显示在这里。',pl_guest:'登录后即可查看',pl_guest_s:'可以查看在线玩家、他们的比赛和个人资料。',pl_login:'登录／注册',pl_err:'无法加载列表',pl_err_s:'请检查网络，稍后会自动重试。',pl_w_menu:'大厅',pl_w_room:'在房间等待',pl_w_range:'射击训练场',pl_w_br:'大逃杀',pl_w_play:'比赛中',pl_w_rep:'正在看回放',pl_w_end:'比赛结束',pl_w_left:'剩余{a}人',pl_w_kill:'击倒{k}',pl_f_t:'锦标赛',pl_f_s:'剧情',pl_f_on:'多人',pl_hi:'问候语',pl_hi_ph:'最多60字，所有人可见',pl_save:'保存',pl_saved:'已保存',pl_open:'允许他人观看我的比赛',pl_open_1:'允许',pl_open_0:'不允许',pl_nohi:'还没有问候语',pl_last:'最近的比赛',pl_nolast:'还没有比赛记录',pl_noprof:'还没有个人资料',pl_x_gone:'这场比赛已结束',pl_x_net:'无法连接，请稍后再试。',pl_x_full:'观战人数已满',pl_x_old:'对方的游戏版本不同，请重新打开游戏。',pl_x_busy:'现在无法观战',pl_x_room:'在房间内或寻找对手时无法观战。',pl_x_over:'比赛结束',pl_x_lost:'连接已断开'},
+'zh-TW':{pl_t:'線上',pl_n:'{n}人在線',pl_me:'你',pl_watch:'觀戰',pl_watch_s:'{name} 的比賽',pl_prof:'個人資料',pl_stop:'停止觀戰',pl_load:'載入中…',pl_none:'沒有其他人在線',pl_none_s:'有人開啟遊戲後會顯示在這裡。',pl_guest:'登入後即可查看',pl_guest_s:'可以查看在線玩家、他們的比賽和個人資料。',pl_login:'登入／註冊',pl_err:'無法載入清單',pl_err_s:'請檢查網路，稍後會自動重試。',pl_w_menu:'大廳',pl_w_room:'在房間等待',pl_w_range:'射擊訓練場',pl_w_br:'大逃殺',pl_w_play:'比賽中',pl_w_rep:'正在看重播',pl_w_end:'比賽結束',pl_w_left:'剩餘{a}人',pl_w_kill:'擊倒{k}',pl_f_t:'錦標賽',pl_f_s:'劇情',pl_f_on:'多人',pl_hi:'問候語',pl_hi_ph:'最多60字，所有人可見',pl_save:'儲存',pl_saved:'已儲存',pl_open:'允許他人觀看我的比賽',pl_open_1:'允許',pl_open_0:'不允許',pl_nohi:'還沒有問候語',pl_last:'最近的比賽',pl_nolast:'還沒有比賽紀錄',pl_noprof:'還沒有個人資料',pl_x_gone:'這場比賽已結束',pl_x_net:'無法連線，請稍後再試。',pl_x_full:'觀戰人數已滿',pl_x_old:'對方的遊戲版本不同，請重新開啟遊戲。',pl_x_busy:'現在無法觀戰',pl_x_room:'在房間內或尋找對手時無法觀戰。',pl_x_over:'比賽結束',pl_x_lost:'連線已中斷'},
+ko:{pl_t:'온라인',pl_n:'{n}명',pl_me:'나',pl_watch:'관전하기',pl_watch_s:'{name}의 경기',pl_prof:'프로필',pl_stop:'관전 종료',pl_load:'불러오는 중…',pl_none:'다른 온라인 플레이어가 없습니다',pl_none_s:'누군가 게임을 열면 여기에 표시됩니다.',pl_guest:'로그인하면 볼 수 있습니다',pl_guest_s:'온라인 플레이어와 그 경기, 프로필을 볼 수 있습니다.',pl_login:'로그인 / 가입',pl_err:'목록을 불러오지 못했습니다',pl_err_s:'연결을 확인하세요. 자동으로 다시 시도합니다.',pl_w_menu:'로비',pl_w_room:'방에서 대기 중',pl_w_range:'사격 훈련장',pl_w_br:'배틀로얄',pl_w_play:'경기 중',pl_w_rep:'리플레이 시청 중',pl_w_end:'경기 종료',pl_w_left:'{a}명 남음',pl_w_kill:'처치 {k}',pl_f_t:'토너먼트',pl_f_s:'스토리',pl_f_on:'멀티',pl_hi:'인사말',pl_hi_ph:'60자까지. 누구나 볼 수 있습니다',pl_save:'저장',pl_saved:'저장했습니다',pl_open:'내 경기 관전',pl_open_1:'허용',pl_open_0:'허용 안 함',pl_nohi:'아직 인사말이 없습니다',pl_last:'최근 경기',pl_nolast:'아직 경기 기록이 없습니다',pl_noprof:'아직 프로필이 없습니다',pl_x_gone:'이 경기는 끝났습니다',pl_x_net:'연결하지 못했습니다. 잠시 후 다시 시도하세요.',pl_x_full:'관전 인원이 가득 찼습니다',pl_x_old:'상대의 게임 버전이 다릅니다. 게임을 다시 여세요.',pl_x_busy:'지금은 관전할 수 없습니다',pl_x_room:'방에 있거나 상대를 찾는 동안에는 관전할 수 없습니다.',pl_x_over:'경기가 끝났습니다',pl_x_lost:'연결이 끊겼습니다'},
+es:{pl_t:'En línea',pl_n:'{n} en línea',pl_me:'Tú',pl_watch:'Ver partida',pl_watch_s:'Partida de {name}',pl_prof:'Perfil',pl_stop:'Dejar de ver',pl_load:'Cargando…',pl_none:'No hay nadie más en línea',pl_none_s:'Los jugadores aparecen aquí al abrir el juego.',pl_guest:'Inicia sesión para verlo',pl_guest_s:'Mira quién está en línea, sus partidas y sus perfiles.',pl_login:'Entrar / Registrarse',pl_err:'No se pudo cargar la lista',pl_err_s:'Revisa la conexión. Se intentará de nuevo solo.',pl_w_menu:'Vestíbulo',pl_w_room:'Esperando en una sala',pl_w_range:'Campo de tiro',pl_w_br:'Battle royale',pl_w_play:'En partida',pl_w_rep:'Viendo una repetición',pl_w_end:'Partida terminada',pl_w_left:'Quedan {a}',pl_w_kill:'{k} bajas',pl_f_t:'Torneo',pl_f_s:'Historia',pl_f_on:'Multijugador',pl_hi:'Saludo',pl_hi_ph:'Hasta 60 caracteres. Lo ve todo el mundo',pl_save:'Guardar',pl_saved:'Guardado',pl_open:'Otros pueden ver mis partidas',pl_open_1:'Sí',pl_open_0:'No',pl_nohi:'Aún no hay saludo',pl_last:'Partidas recientes',pl_nolast:'Aún no hay partidas',pl_noprof:'Aún no hay perfil',pl_x_gone:'Esta partida ha terminado',pl_x_net:'No se pudo conectar. Inténtalo más tarde.',pl_x_full:'Hay demasiados espectadores',pl_x_old:'Tiene otra versión del juego. Vuelve a abrir el juego.',pl_x_busy:'Ahora no puedes ver partidas',pl_x_room:'No puedes ver partidas en una sala o buscando rivales.',pl_x_over:'La partida ha terminado',pl_x_lost:'Se perdió la conexión'},
+'pt-BR':{pl_t:'Online',pl_n:'{n} online',pl_me:'Você',pl_watch:'Assistir',pl_watch_s:'Partida de {name}',pl_prof:'Perfil',pl_stop:'Parar de assistir',pl_load:'Carregando…',pl_none:'Ninguém mais está online',pl_none_s:'Os jogadores aparecem aqui ao abrir o jogo.',pl_guest:'Entre para ver',pl_guest_s:'Veja quem está online, suas partidas e perfis.',pl_login:'Entrar / Cadastrar',pl_err:'Não foi possível carregar a lista',pl_err_s:'Verifique a conexão. Vamos tentar de novo sozinhos.',pl_w_menu:'Saguão',pl_w_room:'Esperando em uma sala',pl_w_range:'Campo de tiro',pl_w_br:'Battle royale',pl_w_play:'Em partida',pl_w_rep:'Vendo um replay',pl_w_end:'Partida encerrada',pl_w_left:'Restam {a}',pl_w_kill:'{k} abates',pl_f_t:'Torneio',pl_f_s:'História',pl_f_on:'Multijogador',pl_hi:'Saudação',pl_hi_ph:'Até 60 caracteres. Todos podem ver',pl_save:'Salvar',pl_saved:'Salvo',pl_open:'Outros podem ver minhas partidas',pl_open_1:'Sim',pl_open_0:'Não',pl_nohi:'Ainda sem saudação',pl_last:'Partidas recentes',pl_nolast:'Ainda sem partidas',pl_noprof:'Ainda sem perfil',pl_x_gone:'Esta partida terminou',pl_x_net:'Não foi possível conectar. Tente mais tarde.',pl_x_full:'Há espectadores demais',pl_x_old:'A versão do jogo é diferente. Abra o jogo de novo.',pl_x_busy:'Você não pode assistir agora',pl_x_room:'Não dá para assistir em uma sala ou procurando rivais.',pl_x_over:'A partida terminou',pl_x_lost:'A conexão caiu'},
+de:{pl_t:'Online',pl_n:'{n} online',pl_me:'Du',pl_watch:'Zuschauen',pl_watch_s:'Match von {name}',pl_prof:'Profil',pl_stop:'Zuschauen beenden',pl_load:'Wird geladen…',pl_none:'Sonst ist niemand online',pl_none_s:'Spieler erscheinen hier, sobald sie das Spiel öffnen.',pl_guest:'Zum Ansehen anmelden',pl_guest_s:'Sieh, wer online ist, ihre Matches und Profile.',pl_login:'Anmelden / Registrieren',pl_err:'Liste konnte nicht geladen werden',pl_err_s:'Prüfe die Verbindung. Es wird automatisch erneut versucht.',pl_w_menu:'Lobby',pl_w_room:'Wartet in einem Raum',pl_w_range:'Schießstand',pl_w_br:'Battle Royale',pl_w_play:'Im Match',pl_w_rep:'Sieht ein Replay',pl_w_end:'Match beendet',pl_w_left:'Noch {a}',pl_w_kill:'{k} Kills',pl_f_t:'Turnier',pl_f_s:'Story',pl_f_on:'Mehrspieler',pl_hi:'Begrüßung',pl_hi_ph:'Bis 60 Zeichen. Für alle sichtbar',pl_save:'Speichern',pl_saved:'Gespeichert',pl_open:'Andere dürfen meine Matches sehen',pl_open_1:'Ja',pl_open_0:'Nein',pl_nohi:'Noch keine Begrüßung',pl_last:'Letzte Matches',pl_nolast:'Noch keine Matches',pl_noprof:'Noch kein Profil',pl_x_gone:'Dieses Match ist vorbei',pl_x_net:'Keine Verbindung. Bitte später erneut versuchen.',pl_x_full:'Zu viele Zuschauer',pl_x_old:'Andere Spielversion. Bitte das Spiel neu öffnen.',pl_x_busy:'Zuschauen ist gerade nicht möglich',pl_x_room:'In einem Raum oder bei der Gegnersuche nicht möglich.',pl_x_over:'Das Match ist vorbei',pl_x_lost:'Die Verbindung wurde getrennt'},
+fr:{pl_t:'En ligne',pl_n:'{n} en ligne',pl_me:'Vous',pl_watch:'Regarder',pl_watch_s:'Match de {name}',pl_prof:'Profil',pl_stop:'Arrêter de regarder',pl_load:'Chargement…',pl_none:'Personne d’autre n’est en ligne',pl_none_s:'Les joueurs apparaissent ici quand ils ouvrent le jeu.',pl_guest:'Connectez-vous pour voir',pl_guest_s:'Voyez qui est en ligne, leurs matchs et leurs profils.',pl_login:'Connexion / Inscription',pl_err:'Impossible de charger la liste',pl_err_s:'Vérifiez la connexion. Un nouvel essai se fera tout seul.',pl_w_menu:'Salon',pl_w_room:'Attend dans une salle',pl_w_range:'Stand de tir',pl_w_br:'Battle royale',pl_w_play:'En match',pl_w_rep:'Regarde une rediffusion',pl_w_end:'Match terminé',pl_w_left:'Reste {a}',pl_w_kill:'{k} éliminations',pl_f_t:'Tournoi',pl_f_s:'Histoire',pl_f_on:'Multijoueur',pl_hi:'Message',pl_hi_ph:'60 caractères maximum. Visible par tous',pl_save:'Enregistrer',pl_saved:'Enregistré',pl_open:'Les autres peuvent voir mes matchs',pl_open_1:'Oui',pl_open_0:'Non',pl_nohi:'Pas encore de message',pl_last:'Derniers matchs',pl_nolast:'Pas encore de match',pl_noprof:'Pas encore de profil',pl_x_gone:'Ce match est terminé',pl_x_net:'Connexion impossible. Réessayez plus tard.',pl_x_full:'Trop de spectateurs',pl_x_old:'Version du jeu différente. Rouvrez le jeu.',pl_x_busy:'Impossible de regarder maintenant',pl_x_room:'Impossible dans une salle ou pendant la recherche.',pl_x_over:'Le match est terminé',pl_x_lost:'La connexion a été perdue'},
+ru:{pl_t:'Онлайн',pl_n:'Онлайн: {n}',pl_me:'Вы',pl_watch:'Смотреть',pl_watch_s:'Матч игрока {name}',pl_prof:'Профиль',pl_stop:'Закончить просмотр',pl_load:'Загрузка…',pl_none:'Больше никого нет онлайн',pl_none_s:'Игроки появятся здесь, когда откроют игру.',pl_guest:'Войдите, чтобы увидеть',pl_guest_s:'Смотрите, кто онлайн, их матчи и профили.',pl_login:'Вход / Регистрация',pl_err:'Не удалось загрузить список',pl_err_s:'Проверьте связь. Попытка повторится сама.',pl_w_menu:'Лобби',pl_w_room:'Ждёт в комнате',pl_w_range:'Стрельбище',pl_w_br:'Королевская битва',pl_w_play:'В матче',pl_w_rep:'Смотрит повтор',pl_w_end:'Матч окончен',pl_w_left:'Осталось {a}',pl_w_kill:'Убийств: {k}',pl_f_t:'Турнир',pl_f_s:'Сюжет',pl_f_on:'Сетевая игра',pl_hi:'Приветствие',pl_hi_ph:'До 60 знаков. Видно всем',pl_save:'Сохранить',pl_saved:'Сохранено',pl_open:'Другие могут смотреть мои матчи',pl_open_1:'Да',pl_open_0:'Нет',pl_nohi:'Приветствия пока нет',pl_last:'Последние матчи',pl_nolast:'Матчей пока нет',pl_noprof:'Профиля пока нет',pl_x_gone:'Этот матч окончен',pl_x_net:'Не удалось подключиться. Попробуйте позже.',pl_x_full:'Слишком много зрителей',pl_x_old:'Другая версия игры. Откройте игру заново.',pl_x_busy:'Сейчас смотреть нельзя',pl_x_room:'Нельзя смотреть из комнаты или во время поиска.',pl_x_over:'Матч окончен',pl_x_lost:'Связь прервалась'}};
+try{ if(window.I18N&&I18N.add){ I18N.add('ja',PL_JA); for(const l in PL_TR) I18N.add(l,PL_TR[l]); const c={"en": "Connecting to the match…", "zh-CN": "正在连接比赛…", "zh-TW": "正在連接比賽…", "ko": "경기에 연결하는 중…", "es": "Conectando con la partida…", "pt-BR": "Conectando à partida…", "de": "Verbindung zum Match…", "fr": "Connexion au match…", "ru": "Подключение к матчу…"}; for(const l in c) I18N.add(l,{'試合につないでいます…':c[l]}); } }catch(e){} Object.assign(JA,PL_JA);
+const plp=mk('div','pplPane','mpane'); plp.setAttribute('data-noi18n',''); panel.appendChild(plp); PANES.people='pplPane'; PANE_JP.people='オンライン';
+const PLS={L:null,err:'',at:0,busy:false,u:'',p:null,pe:'',sig:'',n:0};
+IC.ppl='<circle cx="9" cy="8.5" r="3.2"/><path d="M3 19c.5-3.4 2.8-5.2 6-5.2s5.5 1.8 6 5.2M15.5 5.6a3.2 3.2 0 0 1 0 5.8M17.6 14.2c1.9.7 3 2.3 3.4 4.8"/>';
+const plB=mk('button',null,'ppl',ico('ppl')+'<span></span>'); { const b=E('lobBar'); if(b){ b.appendChild(plB); plB.addEventListener('click',e=>{ e.stopPropagation(); beep(600); PLS.u=''; selectPane('people'); }); } }
+/** where somebody is, in words: [place, more, plays now] */
+function plSay(x){
+  const m=/^(menu|range|br|play|m(\d{1,2}))(?::([a-z]*))?([+tsrexf]*)$/.exec(x.w); if(!m) return [T('pl_w_menu'),'',false]; const f=m[4], q={}; for(const t of x.d.split(' ')) q[t[0]]=t.slice(1);
+  if(m[1]==='menu') return [T(f.includes('+')?'pl_w_room':'pl_w_menu'),'',false]; if(m[1]==='range') return [T('pl_w_range'),'',false]; if(m[1]==='play') return [T('pl_w_play'),'',true];
+  const int=v=>/^\d{1,3}$/.test(v||'')?+v:0, br=m[1]==='br', L=[br?T('pl_w_br'):MAPS[+m[2]]?stageName(+m[2]):T('pl_w_play')]; if(f.includes('t')) L.push(T('pl_f_t')); else if(f.includes('s')) L.push(T('pl_f_s')); else if(f.includes('+')) L.push(T('pl_f_on'));
+  if(f.includes('r')) return [T('pl_w_rep'),L[0],false]; const r=/^(\d+)-(\d+)$/.exec(q.r||''), v=/^(\d+)-(\d+)$/.exec(q.v||''), M=[]; if(br) M.push(T('pl_w_left',{a:int(q.a)})); else { if(r) M.push((/ B$/.test(x.d)?r[2]+' - '+r[1]:r[1]+' - '+r[2])); if(v) M.push(v[1]+' vs '+v[2]); }
+  M.push(T('pl_w_kill',{k:int(q.k)})); if(f.includes('e')) M.unshift(T('pl_w_end')); return [L.join(' · '),M.join(' · '),!f.includes('e')]; }
+async function plLoad(){ if(PLS.busy) return; PLS.busy=true; PLS.at=performance.now(); try{ const L=await RCPeople.list(); PLS.L=L.sort((a,b)=>(b.me-a.me)||((!!b.r)-(!!a.r))||(plSay(b)[2]-plSay(a)[2])||(a.n<b.n?-1:1)); PLS.err=''; PLS.ok=performance.now(); }catch(e){ PLS.err=e&&e.code==='guest'?'guest':'net'; if(PLS.err==='guest'||performance.now()-(PLS.ok||0)>60000) PLS.L=null; } PLS.busy=false; paintPpl(); paintBtn(); }
+async function plProf(u){ PLS.u=u; PLS.p=null; PLS.pe=''; panel.scrollTop=0; paint(); try{ const p=await RCPeople.get(u); if(PLS.u!==u) return; PLS.p=p; if(!p) PLS.pe='none'; }catch(e){ if(PLS.u===u) PLS.pe='net'; } paintPpl(); }
+const plOf=u=>(PLS.L||[]).find(x=>x.u===u);
+async function plWatch(x){ if(!x||!x.r||!window.RCLive) return; beep(760); RCLive.exit=T('pl_stop'); RCLive.view.over=c=>{ PLS.at=0; toast(T('pl_x_'+c),5000); }; try{ await RCLive.watch(x.r,x.n); }catch(e){ const c=e&&e.code; toast(T('pl_x_'+(['gone','net','full','old','busy','room'].includes(c)?c:'net')),6000); PLS.at=0; } }
+function plHist(L){ const R=window.RCHist, A=L.map(s=>R.parse(s)).filter(Boolean).sort((a,b)=>b.t-a.t); if(!A.length) return '<p class="no">'+H(T('pl_nolast'))+'</p>';
+  return '<div class="hh">'+A.map(e=>{ const br=e.m==='b'; return '<div class="h '+(br&&e.pl>1&&e.pl<=3?'T':e.r)+'"><b>'+(br?'#'+e.pl+'<small>/'+e.of+'</small>':H(J(e.r==='W'?'勝利':e.r==='L'?'敗北':'引き分け'))+'<small>'+e.a+' - '+e.b+'</small>')+'</b><span><strong>'+H(J(R.stName(e)))+'</strong><small>'+H(J(R.modeName(e)))+'</small></span><i>'+e.k+' / '+e.d+' / '+e.as+'<small>K / D / A</small></i><u>'+H(J(R.ago(e.t)))+'</u></div>'; }).join('')+'</div>'; }
+const guest0=()=>!(window.RCPeople&&window.Profile&&Profile.user), n0=()=>performance.now();
+function paintPpl(){
+  { const sp=plB.querySelector('span'), k=!guest0()&&PLS.L&&n0()-PLS.at<90000&&PLS.L.length>1?String(PLS.L.length):''; put(sp,T('pl_t')); if((sp.dataset.n||'')!==k) sp.dataset.n=k; } plB.title=T('pl_t'); if(S.pane!=='people'||!menuOn()) return; const tch=B.classList.contains('touch'), n=performance.now(), guest=!(window.RCPeople&&RCPeople.state&&Profile.user);
+  if(!guest&&!document.hidden&&n-PLS.at>(PLS.err?20000:15000)) plLoad(); let h='', x=PLS.u&&plOf(PLS.u);
+  const empty=(a,b,c)=>'<div class="em"><b>'+H(a)+'</b><span>'+H(b)+'</span>'+(c||'')+'</div>';
+  if(guest) h=empty(T('pl_guest'),T('pl_guest_s'),'<button type="button" data-a="login">'+H(T('pl_login'))+'</button>');
+  else if(PLS.u){ const p=PLS.p, k=p&&p.look||x&&x.look, w=x?plSay(x):null, m=p?p.st.matches:0; if(!k&&!PLS.pe) h=empty(T('pl_load'),''); else h='<div class="pd"><div class="top"><div class="av">'+(k?PR.avatarHTML(k,tch?64:104,{mv:1}):'')+'</div><div class="nm"><div>'+(k?PR.badgeHTML(k.lv,tch?22:30):'')+'<b>'+H(p&&p.n||x&&x.n||'')+'</b></div><p class="hi'+(p&&p.greet?'':' no')+'">'+(p?H(p.greet||T('pl_nohi')):H(T(PLS.pe==='none'?'pl_noprof':PLS.pe?'pl_err':'pl_load')))+'</p>'+(w?'<p class="at'+(w[2]?' go':'')+'"><i></i>'+H(w[0])+(w[1]?'<small>'+H(w[1])+'</small>':'')+'</p>':'')+'</div></div>'+
+      (p?'<div class="t4">'+[['試合',num(m)],['勝利',num(p.st.wins)],['勝率',m?(p.st.wins>=m?'100':(p.st.wins/m*100).toFixed(1))+'%':'—'],['撃破',num(p.st.kills)]].map(q=>'<div><span>'+H(J(q[0]))+'</span><b>'+q[1]+'</b></div>').join('')+'</div><h4>'+H(T('pl_last'))+'</h4>'+plHist(p.hist):'')+'</div>'; }
+  else if(!PLS.L) h=PLS.err?empty(T('pl_err'),T('pl_err_s')):empty(T('pl_load'),'');
+  else { const L=PLS.L, o=L.filter(q=>!q.me); h='<div class="pl">'+L.map(q=>{ const w=plSay(q); return '<div class="p'+(q.me?' me':'')+'" data-u="'+H(q.u)+'"><button type="button" class="m" data-a="prof"><span class="av">'+PR.avatarHTML(q.look,tch?38:48,{still:1})+'</span><span class="tx"><span class="n">'+PR.badgeHTML(q.look.lv,tch?18:22)+'<b>'+H(q.n)+'</b>'+(q.me?'<em>'+H(T('pl_me'))+'</em>':'')+'</span><span class="at'+(w[2]?' go':'')+'"><i></i>'+H(w[0])+'</span>'+(w[1]?'<small>'+H(w[1])+'</small>':'')+'</span><u>'+H(T('pl_prof'))+' ›</u></button>'+(q.r&&!q.me?'<button type="button" class="w" data-a="watch">'+H(T('pl_watch'))+'</button>':'')+'</div>'; }).join('')+'</div>'+(o.length?'':empty(T('pl_none'),T('pl_none_s'))); }
+  if(PLS.sig!==h){ PLS.sig=h; plp.innerHTML=h; } }
+plp.addEventListener('click',e=>{ const b=e.target.closest('[data-a]'); if(!b) return; const a=b.dataset.a, r=b.closest('[data-u]'); if(a==='login'){ beep(560); Profile.askLogin&&Profile.askLogin(); return; } const x=r&&plOf(r.dataset.u); if(!x) return; if(a==='watch') plWatch(x); else { beep(560); if(x.me){ if(PR) PR.open(); selectPane('prof'); } else plProf(x.u); } });
+D.people={title:()=>T('pl_t'),sub:()=>PLS.L&&!PLS.u&&Profile.user?T('pl_n',{n:PLS.L.length}):'',start:()=>{ const x=PLS.u&&plOf(PLS.u); return x&&x.r&&!x.me?{t:T('pl_watch'),s:T('pl_watch_s',{name:x.n}),go:()=>plWatch(x)}:{off:1}; },back:()=>{ if(!PLS.u) return false; PLS.u=''; PLS.p=null; panel.scrollTop=0; paint(); return true; }};
+setInterval(()=>{ try{ if(menuOn()) paintPpl(); if(window.Profile&&Profile.user!==PLS.who){ PLS.who=Profile.user; PLS.L=null; PLS.err=''; PLS.at=0; PLS.u=''; } }catch(e){} },1000);
+/* one's own greeting and the switch for being watched: on the first page of the profile */
+const plHi=mk('div','shHi',null,'<label><span></span><input type="text" maxlength="60" autocomplete="off" enterkeyhint="done"></label><button type="button" class="sv"></button><div class="op"><span></span><div class="sg"></div></div>'); plHi.setAttribute('data-noi18n',''); if(pfOv) pfOv.parentNode.insertBefore(plHi,pfOv);
+{ const I=plHi.querySelector('input'), save=()=>{ const v=RCPeople.greet(I.value); if(I.value!==v) I.value=v; I._v=v; put(plHi.querySelector('.sv'),T('pl_saved')); beep(760); setTimeout(()=>paintHi(),1600); };
+  plHi.querySelector('.sv').addEventListener('click',save); I.addEventListener('keydown',e=>{ e.stopPropagation(); if(e.key==='Enter'&&!e.isComposing){ e.preventDefault(); save(); I.blur(); } else if(e.key==='Escape') I.blur(); }); for(const t of ['keyup','keypress']) I.addEventListener(t,e=>e.stopPropagation()); I.addEventListener('blur',()=>{ if(I.value!==(I._v||'')) save(); });
+  plHi.querySelector('.sg').addEventListener('click',e=>{ const b=e.target.closest('button'); if(b){ beep(600); RCPeople.open(b.dataset.k==='1'); paintHi(); } }); }
+function paintHi(){ const on=!!(window.Profile&&Profile.user); if(plHi.hidden!==!on) plHi.hidden=!on; if(!on) return; const I=plHi.querySelector('input'), v=RCPeople.greet(); put(plHi.querySelector('label span'),T('pl_hi')); if(I.placeholder!==T('pl_hi_ph')) I.placeholder=T('pl_hi_ph'); if(document.activeElement!==I&&I._v!==v){ I.value=v; I._v=v; } put(plHi.querySelector('.sv'),T('pl_save')); put(plHi.querySelector('.op span'),T('pl_open')); seg(plHi.querySelector('.sg'),[['1',T('pl_open_1')],['0',T('pl_open_0')]],RCPeople.open()?'1':'0'); }
+{ const f=paintOv; paintOv=function(){ paintHi(); return f.apply(this,arguments); }; }
+{ const c=document.createElement('style'); c.textContent=`#pplPane .em{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;text-align:center;padding:9vh 16px;color:#a9b3b7;font-size:14px;line-height:1.6}
+#pplPane .em b{font-size:19px;color:var(--bone)}#pplPane .em button,#pplPane .w{font:inherit;font-weight:900;font-size:14px;color:#160c04;background:var(--signal);border:0;border-radius:0;min-height:44px;padding:8px 20px;cursor:pointer}
+#pplPane .em:empty,#pplPane .em span:empty{display:none}
+#pplPane .pl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+#pplPane .p{display:flex;align-items:stretch;min-width:0;background:rgba(255,255,255,.045);border:1px solid var(--ui-line2)}#pplPane .p.me{border-color:rgba(55,200,255,.45)}
+#pplPane .m{flex:1 1 0;min-width:0;display:flex;align-items:center;gap:13px;font:inherit;color:var(--bone);text-align:left;background:transparent;border:0;border-radius:0;padding:10px 12px;cursor:pointer}#pplPane .m:hover{background:rgba(255,255,255,.05)}
+#pplPane .av{flex:none;display:grid;place-items:center}#pplPane .tx{flex:1 1 0;min-width:0;display:flex;flex-direction:column;gap:3px}#pplPane .n{display:flex;align-items:center;gap:8px;min-width:0}#pplPane .n b{font-size:16px;font-weight:900;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#pplPane .n em{font-style:normal;font-size:11px;font-weight:800;color:#37c8ff;flex:none}
+#pplPane .at{display:flex;align-items:center;gap:7px;font-size:13px;color:#c4ced2;min-width:0;line-height:1.35}#pplPane .at i{flex:none;width:8px;height:8px;border-radius:50%;background:#6fe08a}#pplPane .at.go i{background:var(--signal)}#pplPane .tx small{font-size:12px;color:#9aa4a8;line-height:1.35}
+#pplPane .m>u{flex:none;text-decoration:none;font-size:12px;font-weight:800;color:var(--signal2)}#pplPane .w{flex:none;padding:8px 16px}#pplPane .w:hover,#pplPane .em button:hover{filter:brightness(1.1)}
+#pplPane .top{display:flex;align-items:center;gap:24px;margin-bottom:16px}#pplPane .nm{min-width:0;flex:1}#pplPane .nm>div{display:flex;align-items:center;gap:10px}#pplPane .nm>div b{font-size:26px;font-weight:900;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#pplPane .hi{margin:8px 0;font-size:16px;line-height:1.5;overflow-wrap:anywhere;user-select:text}#pplPane .hi.no{color:#8f999d;font-size:14px}#pplPane .nm .at{margin:0;flex-wrap:wrap}#pplPane .nm .at small{color:#9aa4a8;font-size:13px}
+#pplPane .t4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}#pplPane .t4>div{padding:11px 8px 10px;text-align:center;background:rgba(255,255,255,.045);border-top:2px solid var(--ui-line2)}#pplPane .t4 span{display:block;font-size:13px;color:#c4ced2}#pplPane .t4 b{display:block;font-size:23px;font-weight:900;font-variant-numeric:tabular-nums}
+#pplPane h4{margin:18px 0 8px;font-size:16px;font-weight:900}#pplPane .no{margin:0;color:#8f999d;font-size:14px}#pplPane .hh{display:flex;flex-direction:column;gap:5px}
+#pplPane .h{display:grid;grid-template-columns:minmax(104px,.7fr) minmax(0,1.5fr) auto minmax(74px,auto);align-items:center;gap:12px;padding:8px 12px;background:rgba(255,255,255,.035);border-left:4px solid #7f888c;font-size:13.5px}#pplPane .h.W{border-left-color:var(--toxic)}#pplPane .h.L{border-left-color:var(--hostile)}#pplPane .h.T{border-left-color:#ffc46b}
+#pplPane .h b{white-space:nowrap}#pplPane .h b small{margin-left:8px;font-size:12.5px;color:#c4ced2}#pplPane .h span{min-width:0}#pplPane .h strong{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#pplPane .h span small{color:#9aa4a8;font-size:12px}#pplPane .h i{font-style:normal;font-weight:800;text-align:center;font-variant-numeric:tabular-nums;white-space:nowrap}#pplPane .h i small{display:block;font-size:10.5px;font-weight:400;color:#9aa4a8}#pplPane .h u{text-decoration:none;font-size:12px;color:#9aa4a8;text-align:right}
+body.touch #pplPane .pl{gap:6px}body.touch #pplPane .m{padding:6px 9px;gap:10px}body.touch #pplPane .m>u{font-size:0}body.touch #pplPane .m>u:after{content:"›";font-size:20px}body.touch #pplPane .n b{font-size:14px}body.touch #pplPane .at{font-size:12px}body.touch #pplPane .tx small{font-size:11px}body.touch #pplPane .w{padding:6px 12px;font-size:13px}
+body.touch #pplPane .top{gap:14px;margin-bottom:9px}body.touch #pplPane .nm>div b{font-size:18px}body.touch #pplPane .hi{font-size:14px;margin:4px 0}body.touch #pplPane .t4 b{font-size:18px}body.touch #pplPane .t4>div{padding:6px 5px}body.touch #pplPane .em{padding:5vh 12px}
+@media (max-width:700px){#pplPane .pl{grid-template-columns:minmax(0,1fr)}}
+#shHi{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;margin:0 0 14px;flex:none}#shHi[hidden],body.shU #rcProf:not([data-g=ov]) #shHi{display:none}#shHi label{flex:1 1 300px;min-width:0;display:flex;align-items:center;gap:10px;font-size:14px;font-weight:800}#shHi label span,#shHi .op>span{flex:none;font-size:14px;font-weight:800}
+#shHi input{flex:1 1 0;min-width:0;height:44px;font:inherit;font-size:16px;font-weight:400;color:var(--bone);background:rgba(0,0,0,.35);border:1px solid var(--ui-line2);border-radius:0;padding:0 12px;user-select:text;-webkit-user-select:text}#shHi input:focus{outline:2px solid var(--signal);outline-offset:1px}
+#shHi .sv{font:inherit;font-weight:800;font-size:14px;min-height:44px;padding:0 18px;background:rgba(255,255,255,.08);border:1px solid var(--ui-line2);border-radius:0;color:var(--bone);cursor:pointer}#shHi .op{display:flex;align-items:center;gap:10px;flex-wrap:wrap}#shHi .sg{display:flex}#shHi .sg button{font:inherit;font-weight:800;font-size:13.5px;min-height:44px;padding:0 16px;background:rgba(255,255,255,.05);border:1px solid var(--ui-line2);border-radius:0;color:#b9c3c7;cursor:pointer}#shHi .sg button+button{border-left:0}#shHi .sg button.on{background:var(--signal);color:#160c04}
+body.shU #lobBar button.ppl span{display:inline!important}#lobBar button.ppl span:after{content:attr(data-n);margin-left:6px;color:#6fe08a;font-weight:900}
+body.rcLive #replayBar,body.rcLive #replaySeg,body.rcLive #replayT,body.rcLive #replayhud #replayCtl,body.rcLive #replayPins{display:none!important}
+#rpLive{display:flex;align-items:center;gap:7px;min-width:0;font-weight:800;font-size:13px;color:var(--bone);text-shadow:0 1px 2px #000,0 0 6px rgba(0,0,0,.9)}#rpLive i{flex:none;width:9px;height:9px;border-radius:50%;background:#ff3b30}#rpLive b{color:#ff8a80;letter-spacing:.06em}#rpLive span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}`; document.head.appendChild(c); }
 N.addEventListener('click',e=>{ const b=e.target.closest('button'); if(b&&b.dataset.k==='get'){ e.stopImmediatePropagation(); beep(520); selectPane('get'); } },true);
 /** the numbers on the entries: what can be taken stands at 受け取り, the season itself only has a dot */
 function getN(){ const o=getSt(); return o.login+o.box+o.pass; }
 
 /** every time the frame is painted */
-const MINE=new Set(['prof','skins','emote','pass','get']);
+const MINE=new Set(['prof','skins','emote','pass','get','people']);
 function paint3(c,pn){
   const mine=pn&&MINE.has(c), tch=B.classList.contains('touch'); cls(B,'shOwn',mine); cls(B,'shMg',mine&&tch); cls(B,'shLow',!tch&&innerHeight<840);
   if(pf&&PR){ const on=pf.classList.contains('on'); if(S.pane==='prof'&&pn){ S.pOn=1; if(!on){ PR.open(); } if(LOOKS.includes(pt())) S.pl=pt(); paintProf(); } else if(S.pOn){ S.pOn=0; S.flt=false; if(on) PR.close(); } }
   if(!mine){ if(S.flt) S.flt=false; if(S.gf&&c==='home') S.gf=0; }
   { const inH=row.parentNode===head; if(mine&&tch&&!inH) head.insertBefore(row,E('shHelp')); else if(!(mine&&tch)&&inH) inner.insertBefore(row,panel); }
   if(!mine) return; E('start').style.visibility='';
-  if(c==='skins') paintGear(); else if(c==='emote') paintEmo(); else if(c==='pass') dressPass(); else if(c==='get') paintGet();
+  if(c==='skins') paintGear(); else if(c==='emote') paintEmo(); else if(c==='pass') dressPass(); else if(c==='get') paintGet(); else if(c==='people') paintPpl();
 }
 
 /* ================= in a match: the pause, the result, and the notices ================= */
