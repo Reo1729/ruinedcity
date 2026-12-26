@@ -64,7 +64,7 @@ with sync_playwright() as p:
     b = p.chromium.launch(args=['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--mute-audio'])
     t0 = time.time(); pg = boot(b)
     check(pg.evaluate("typeof GAME==='object' && GAME.phase==='menu'"), f'{a.file} が起動してメニューが出る（{time.time()-t0:.0f}秒）')
-    pg.screenshot(path=f'{a.out}/menu.png')
+    pg.screenshot(timeout=90000, path=f'{a.out}/menu.png')
     allst = pg.evaluate('battleStageList()')
     stages = allst if a.stages == 'all' else [int(x) for x in a.stages.split(',')]
     for i in allst:
@@ -86,7 +86,7 @@ with sync_playwright() as p:
             s0 = pg.evaluate(STATE)
             def shot(tag):
                 pg.evaluate("()=>{ renderer.render=window.__draw; window.__nodraw=false; document.documentElement.style.visibility=''; }"); pg.wait_for_timeout(50); pg.wait_for_timeout(300)
-                pg.screenshot(path=f'{a.out}/stage{i}_{tag}.png'); pg.evaluate("()=>{ renderer.render=()=>{}; window.__nodraw=true; document.documentElement.style.visibility='hidden'; }")
+                pg.screenshot(timeout=90000, path=f'{a.out}/stage{i}_{tag}.png'); pg.evaluate("()=>{ renderer.render=()=>{}; window.__nodraw=true; document.documentElement.style.visibility='hidden'; }")
             shot('start')
             moved = 0; dead = 0; s = s0; mem = 0
             for _ in range(a.seconds):
