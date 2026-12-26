@@ -5421,6 +5421,9 @@ body.touch #rcProf .pfit{padding:16px 4px 6px}
 #rcProf .pf-ch.on em{color:#160c04;text-shadow:none}
 #rcProf .pfgrid{margin-top:9px;position:relative}
 #rcProf .pfit{contain:layout paint style}
+/* long lists: what is not in sight is neither laid out nor painted (the size is what a card usually has, until it has been seen once) */
+#rcProf .pfit{content-visibility:auto;contain-intrinsic-size:auto 100px auto 165px}#skinPane .skcard{content-visibility:auto;contain-intrinsic-size:auto 100px auto 170px}#emoPane .emcard{content-visibility:auto;contain-intrinsic-size:auto 100px auto 122px}body.shU #bpPane .bpcard{content-visibility:auto}
+body.touch #rcProf .pfit{contain-intrinsic-size:auto 90px auto 136px}body.touch #skinPane .skcard{contain-intrinsic-size:auto 90px auto 117px}body.touch #emoPane .emcard{contain-intrinsic-size:auto 90px auto 108px}
 #rcProf .pf-av{display:flex;align-items:center;justify-content:center;width:100%;height:56px;flex:0 0 auto}
 #rcProf .pfit.fr .pf-av{height:72px}
 #rcProf .pfit.fr{padding-top:16px}
@@ -7038,8 +7041,15 @@ function rwPic(r,I,av){
   if(I.kind==='box') return '<i class="bpp pic-box'+Math.min(3,I.n)+'"></i>';
   if(I.kind==='skin') return '<img class="bpp '+(I.s&&I.s.kind!=='weapon'?'ch':'gun')+'" src="'+skinPic(r.id)+'" alt="" draggable="false">';
   if(I.kind==='emote') return '<i class="bpp emo pe-'+esc(r.id)+'"></i>';
+  if(rwPic.later) return '<span class="bpp av" style="width:'+av+'px;height:'+av+'px" data-lz="'+r.k+'|'+esc(r.id)+'|'+av+'"></span>';
   const m=meta(), R=window.RCProg; if(!R) return '';
   return '<span class="bpp av">'+(r.k==='frame'?R.avatarHTML({icon:m.icon,iconBg:m.iconBg,frame:r.id},av):R.avatarHTML({icon:r.id,iconBg:m.iconBg||'night',frame:'steel'},av))+'</span>';
+}
+/** the icons and frames in the row of tiers: first the ones in sight, then two in each picture of the screen (all fifty at once made the page stand still when it opened) */
+function rwFill(tr){
+  const L=[...tr.querySelectorAll('[data-lz]')]; if(!L.length) return; const x0=tr.scrollLeft-60, x1=tr.scrollLeft+tr.clientWidth+60, col=e=>e.closest('.bpcol').offsetLeft, P=L.map(e=>[e,col(e)]);
+  const put=e=>{ const a=e.dataset.lz.split('|'); e.outerHTML=rwPic({k:a[0],id:a[1]},{kind:a[0]},+a[2]); }, near=P.filter(q=>q[1]>x0-150&&q[1]<x1), rest=P.filter(q=>!near.includes(q)).sort((a,b)=>Math.abs(a[1]-x0)-Math.abs(b[1]-x0));
+  for(const q of near) put(q[0]); const go=()=>{ if(!tr.isConnected||!rest.length) return; for(const q of rest.splice(0,2)) put(q[0]); requestAnimationFrame(go); }; requestAnimationFrame(go);
 }
 const trs=s=>{ try{ return window.I18N&&I18N.tr?I18N.tr(s):s; }catch(e){ return s; } };
 /** a name; one that is long as it will be read is set a little smaller */
@@ -7189,6 +7199,7 @@ function bpRender(scroll){
   if(UI.tab==='log') h+=bpLogHTML(ss,S,tier);
   if(UI.tab==='row'){
     h+='<div class="bptw"><button type="button" class="bpgo l" data-bp="go" data-v="-1" aria-label="前へ">‹</button><div class="bptrack" id="bpTrack">';
+    rwPic.later=true;
     for(let t=1;t<=T.TIERS;t++){
       const rs=ss.track[t]||[], rcv=taken(t), cn=can(t), cur=t===nextT&&!rcv&&!cn, z=t%5===0, zi=t/5-1;
       const cd=cardInfo(rs), fin=t===T.TIERS&&rs.length>1;
@@ -7199,6 +7210,7 @@ function bpRender(scroll){
         (fin?'<span class="bprib">全点灯</span>':'')+cardHTML(cd)+
         (rcv?'<span class="bpok">受取済</span>':cn?'<span class="bpget">受け取る</span>':'')+'</div></div>';
     }
+    rwPic.later=false;
     h+='</div><button type="button" class="bpgo r" data-bp="go" data-v="1" aria-label="次へ">›</button></div>';
     const st=UI.sel||CL.tiers[0]||nextT, rs=ss.track[st]||[], rcv=taken(st), cn=can(st);
     h+='<div class="bpdet"><b>'+st+'段</b><span>'+rs.map(r=>esc(rewardInfo(r).label)).join(' ＋ ')+'</span><em>'+(rcv?'受け取り済み':cn?'受け取れます':S.pre?'シーズン開始前':'あと '+fmt(st*T.PER_TIER-xp)+' パスXP')+'</em>'+
@@ -7218,7 +7230,7 @@ function bpRender(scroll){
   box.innerHTML=h;
   const tr=gid('bpTrack');
   if(tr){ if(scroll){ const col=tr.querySelector('.bpcol.can')||tr.querySelector('.bpcol.cur')||tr.querySelector('.bpcol.sel')||tr.querySelectorAll('.bpcol')[Math.max(0,got-1)];
-      if(col) tr.scrollLeft=Math.max(0,col.offsetLeft-tr.clientWidth*0.35); } else tr.scrollLeft=keep; }
+      if(col) tr.scrollLeft=Math.max(0,col.offsetLeft-tr.clientWidth*0.35); } else tr.scrollLeft=keep; rwFill(tr); }
 }
 
 /* -- notices -- */
@@ -64049,7 +64061,8 @@ const SK_PROF_POOL=()=>{ try{ return RCProg.sold(); }catch(e){ return []; } }, s
 const skWeeklyProf=w=>['icon','bg','frame'].map((k,i)=>skDeal(skProfIds(x=>x.k===k&&x.grade>=2),w,51+i,[])).filter(Boolean);
 const skDailyProf=d=>{ const not=skWeeklyProf(skWeek(d)); return ['icon','bg','frame'].map((k,i)=>skDeal(skProfIds(x=>x.k===k),d,61+i,not)).filter(Boolean); };
 let _skNow=null;
-function skShopNow(){ const d=skDay(), n=SK_SHOP_POOL().length+SK_EMO_POOL().length+SK_PROF_POOL().length; if(!_skNow||_skNow.day!==d||_skNow.n!==n) _skNow={day:d,n,daily:skDaily(d),weekly:Object.assign(skWeekly(skWeek(d)),{prof:skWeeklyProf(skWeek(d))}),emotes:skDailyEmo(d),prof:skDailyProf(d)}; return _skNow; }
+let _skNowT=-1e9;
+function skShopNow(){ const t0=performance.now(); if(_skNow&&t0-_skNowT<400) return _skNow; _skNowT=t0; const d=skDay(), n=SK_SHOP_POOL().length+SK_EMO_POOL().length+SK_PROF_POOL().length; if(!_skNow||_skNow.day!==d||_skNow.n!==n) _skNow={day:d,n,daily:skDaily(d),weekly:Object.assign(skWeekly(skWeek(d)),{prof:skWeeklyProf(skWeek(d))}),emotes:skDailyEmo(d),prof:skDailyProf(d)}; return _skNow; }
 const skProfInShop=key=>{ const s=skShopNow(); return s.prof.includes(key)||s.weekly.prof.includes(key); };
 const skInShop=id=>{ const s=skShopNow(); return s.daily.includes(id)||s.weekly.items.includes(id); };
 const skEmoInShop=id=>{ const s=skShopNow(); return s.emotes.includes(id)||s.weekly.emotes.includes(id); };
