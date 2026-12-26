@@ -14,7 +14,7 @@ def report(ok, msg):
 CODEC = r"codec:'opus'|codecs=vp[89],opus|OpusHead|A_OPUS|VP8 \+ Opus|await opus\(pcm\)|async function opus\(c\)|let opus=false|opus=!!\(s&&s\.supported\)|if\(opus\) for"
 
 def names(t):
-    return {w: len(re.findall('(?<!oct)' + w, re.sub(CODEC, '', t), re.I)) for w in ('claude', 'opus', 'sonnet', 'gpt-', 'chatgpt')}
+    return {w: len(re.findall('(?<!oct)' + w + '(?!h)', re.sub(CODEC, '', t), re.I)) for w in ('claude', 'opus', 'sonnet', 'gpt-', 'chatgpt')}
 def base(f):
     r = subprocess.run(['git', 'show', 'origin/main:' + f], capture_output=True)
     return r.stdout.decode('utf8', 'replace') if r.returncode == 0 else ''
