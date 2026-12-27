@@ -52,5 +52,13 @@ for f in files:
 credits = open('bgm/CREDITS.md', encoding='utf8').read()
 miss = [x for x in os.listdir('bgm') if x.endswith('.mp3') and x not in credits]
 report(not miss, f'bgm/CREDITS.md に無い曲 {miss or "なし"}')
+# 読み込みの幕（2026-12-27）: 全部届く前にホームが出ないように、最後の印と、別ファイルにした絵・動画がそろっているか
+for f in files:
+    t = open(f, encoding='utf8').read()
+    if 'window.STAGE_CLIPS={' not in t: continue
+    report(t.count('window.RC_END=1') == 1 and t.rfind('window.RC_END=1') > len(t) - 400, f'{f}: 最後まで届いた印 RC_END が、いちばん最後に1つ')
+    report(len(t) < 18_000_000, f'{f}: ファイルの大きさ {len(t)/1e6:.1f}M字（18まで。動画や写真は art/ に置く）')
+    r = set(re.findall(r'art/(s[csk]_[0-9a-f]{10}\.\w+)', t)); gone = [x for x in r if not os.path.exists('art/' + x)]
+    report(r and not gone, f'{f}: ステージの写真・動画とショップの絵 {len(r)}個、無い物 {gone or "なし"}')
 print('\n結果:', 'すべてOK' if not bad else f'NG {bad}件')
 sys.exit(bool(bad))
