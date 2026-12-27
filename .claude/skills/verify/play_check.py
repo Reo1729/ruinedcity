@@ -65,6 +65,9 @@ with sync_playwright() as p:
     t0 = time.time(); pg = boot(b)
     check(pg.evaluate("typeof GAME==='object' && GAME.phase==='menu'"), f'{a.file} が起動してメニューが出る（{time.time()-t0:.0f}秒）')
     pg.screenshot(timeout=90000, path=f'{a.out}/menu.png')
+    # a text key left in place of its words (md_ran and the like), on a first load without any call to setLang
+    raw = pg.evaluate("[...document.querySelectorAll('body *')].filter(e=>!e.children.length&&!/SCRIPT|STYLE/.test(e.tagName)&&/^[a-z]{2,}_[a-z0-9_]+$/.test(e.textContent.trim())).map(e=>e.textContent.trim()).slice(0,8)")
+    check(not raw, f'画面に記号のままの文 {len(raw)}件 {raw}')
     allst = pg.evaluate('battleStageList()')
     stages = allst if a.stages == 'all' else [int(x) for x in a.stages.split(',')]
     for i in allst:
