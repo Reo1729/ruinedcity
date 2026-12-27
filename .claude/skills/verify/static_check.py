@@ -34,6 +34,10 @@ for f in files:
             err += 1
             print(f'    {f}: {t.count(chr(10), 0, m.start())+1}行目からのscript:', r.stderr[:400])
     report(n > 0 and err == 0, f'{f}: script {n}個の構文')
+    # 行末の // の説明に、次の行の処理が巻き込まれて動かなくなっていないか（8.5.0 までに5か所あった）
+    sw = [f'{t.count(chr(10), 0, m.start()) + 1}行' for m in re.finditer(r'(?m)(?<![:\'"\\/])//([^\n]{8,600})$', t)
+          if re.search(r'(?:[a-z,)] )(?:if\(.*\) *(?:return|continue|break)\b.*;|[A-Za-z_$][\w$.]*\([^)]*[,(].*\);)$', m.group(1).rstrip())]
+    report(not sw, f'{f}: 説明書きに巻き込まれた処理 {sw or "なし"}')
     # 通信ライブラリに同梱された開発者一覧があるので、公開済みの版に無いアドレスだけをNGにする
     # 埋め込み画像の長い文字列で止まらないよう、@ の前後だけを見る
     pat = r'[\w.+-]{1,64}@(?:gmail|icloud|yahoo|outlook|hotmail)\.\w+'

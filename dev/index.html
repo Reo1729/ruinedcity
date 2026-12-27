@@ -3995,7 +3995,8 @@ function drawFrame(c,f){
 const FBACK={};
 /** {u: the frame, g: its light alone (tier 2 and up; it breathes behind the frame)} */
 function frameArt(id,px){
-  px=px||256; const f=frameDef(id), pic=f.art&&window.RCArt?RCArt.img(f.art):null, key=f.id+'|'+px+(pic?'|a':'');      // (pic: a frame that is a picture of its own, when it has been read) if(_frCache.has(key)) return _frCache.get(key);
+  px=px||256; const f=frameDef(id), pic=f.art&&window.RCArt?RCArt.img(f.art):null, key=f.id+'|'+px+(pic?'|a':'');      // (pic: a frame that is a picture of its own, when it has been read)
+  if(_frCache.has(key)) return _frCache.get(key);
   const cv=mkCanvas(px), c=cv.getContext('2d'); c.scale(px/200,px/200);
   try{ if(pic) c.drawImage(pic,-22.5,-22.5,245,245); else drawFrame(c,f); }catch(e){ console.error(e); }
   const r={u:'',_g:null}; try{ r.u=cv.toDataURL('image/png'); }catch(e){}
@@ -27243,7 +27244,8 @@ function mapLiner(){
       C(-15.6,1.8,-13.8,3.6,0,1.0,MAT.dark); Q(3,()=>L.piano(Kf(-14.7,2.76),1.6,1.66,1.0));   // the lounge piano
       pv(MAT.wearStain,-17,0.04,2.4,1.8,0.004,1.1,0.7); TR(-21,0,1.6,7);
     } else {
-      B(-25.6,-4.4,-24.6,1.2,0,1.75,MAT.cabinet,false); B(-25.6,-4.4,-24.6,1.2,1.75,WH-1.75,MAT.liner_panel,false); addCollider(X(-25.1),0,Z(-1.6),1.0,WH,5.6);   // one collider, floor to deckhead: no ledge at the joint pv(MAT.liner_neon,-24.585,2.1,-1.6,0.03,0.16,5.6);
+      B(-25.6,-4.4,-24.6,1.2,0,1.75,MAT.cabinet,false); B(-25.6,-4.4,-24.6,1.2,1.75,WH-1.75,MAT.liner_panel,false); addCollider(X(-25.1),0,Z(-1.6),1.0,WH,5.6);   // one collider, floor to deckhead: no ledge at the joint
+      pv(MAT.liner_neon,-24.585,2.1,-1.6,0.03,0.16,5.6);
       for(const z of [-3.6,-2.2,-0.8,0.6]){ sg(liner_slot(),-24.58,1.1,z,1.1,1.1,PI/2); pv(MAT.liner_gold,-24.5,0.42,z,0.12,0.06,0.9); Q(2,()=>L.stool(Kf(-23.8,z),MAT.liner_carpet,0.58)); }
       B(-26.85,-4.4,-26.4,1.2,0,WH,MAT.liner_panel);
       sg(liner_board('casino','CASINO MARINA','カジノ · 24時間営業','#2a0612','#ffd86a'),-26.88,3.2,-1.6,3.6,0.75,PI/2);
@@ -27920,7 +27922,8 @@ function mapCastle(){
     stairs(-43.5,-17.6,Math.PI,16,F1);
     slab(-48,-26,-41.6,-24.3,F2); rail(-41.6,-24.3,-41.6,-26,F2); rail(-41.6,-26,-38,-26,F2); rail(-48,-24.3,-44.7,-24.3,F2); rail(-42.28,-24.3,-41.6,-24.3,F2);
     castle_crate(X(-46.6),Z(-21.6),F1,RY(0.1),1.6,0.9,1.2); castle_crate(X(-46.8),Z(-21.5),F1+0.9,RY(-0.2),1.0,0.7,0.8);
-    castle_armor(X(-39),Z(-12.9),F1,RY(-Math.PI/2));   // away from the stair: no jump lands on its helmet andon(-41.5,-13.2); castle_tansu(X(-38.6),Z(-14.4),F1,RY(-Math.PI/2),1.0,1.6);
+    castle_armor(X(-39),Z(-12.9),F1,RY(-Math.PI/2));   // away from the stair: no jump lands on its helmet
+    andon(-41.5,-13.2); castle_tansu(X(-38.6),Z(-14.4),F1,RY(-Math.PI/2),1.0,1.6);
     for(const z of [-22,-17,-13.5]) lamp(-40.4,F1+6.6,z,F2+4.2,z===-17);
     sign(castle_plaque('昇龍段'),-38.21,F1+3.4,-17.2,2.2,0.68,-Math.PI/2);
     // ===== engawa (north flank): a long boarded corridor between glowing shoji, the gallery above it =====
@@ -40871,6 +40874,7 @@ function playerPing(){
 }
 
 function pushNotice(html,kind){
+  if(!String(html==null?'':html).replace(/<[^>]*>/g,'').trim()) return;                    // (nothing to say: no empty plate)
   const d=document.createElement('div');
   d.className='nt '+(kind||'');
   d.innerHTML=html;
@@ -47814,7 +47818,8 @@ function brShop(x,z,ry,o){
     const IN=oldtown_shop({x,z,ry,w,d,h:4.6,up:3.4,st:o.st||pick(OLDTOWN_ST),doors:[{side:'f',at:0}],wins:[{side:'f',at:-w/2+1.9},{side:'f',at:w/2-1.9},{side:Math.random()<0.5?'l':'r',at:0}],kind:typeof fn==='function'?fn:null,lamps:[-w/4,w/4],balc:false,roof:Math.random()<0.5?'hip':'gable'});
     const F=IN.F; brSpot(F.X(0,0),F.Z(0,0),IN.yFl+0.5,2);
     if(BRM.doors){ const dx=F.X(0,d/2-0.17), dz=F.Z(0,d/2-0.17); BRM.doors.push({x:dx,z:dz,nx:F.X(0,d/2+0.83)-dx,nz:F.Z(0,d/2+0.83)-dz,y:IN.yFl}); }      // the one door (in the front): tell the path-finder
-    for(let k=1;k<=3;k++){ const oz=d/2+0.38+(k-1)*0.55, top=IN.yFl-0.26*k, gx=F.X(0,oz), gz=F.Z(0,oz), gh=terrainH(gx,gz); if(top-gh<0.14) break; GY=0; box(gx,gh-0.3,gz,2.6,top-gh+0.3,0.56,MAT.stoneLt,true,ry); }   // on a slope: stone steps up to the door brSpot(F.X(w/2-1.6,-d/2+1.6),F.Z(w/2-1.6,-d/2+1.6),IN.yFl+0.5,1);
+    for(let k=1;k<=3;k++){ const oz=d/2+0.38+(k-1)*0.55, top=IN.yFl-0.26*k, gx=F.X(0,oz), gz=F.Z(0,oz), gh=terrainH(gx,gz); if(top-gh<0.14) break; GY=0; box(gx,gh-0.3,gz,2.6,top-gh+0.3,0.56,MAT.stoneLt,true,ry); }   // on a slope: stone steps up to the door
+    brSpot(F.X(w/2-1.6,-d/2+1.6),F.Z(w/2-1.6,-d/2+1.6),IN.yFl+0.5,1);
     GY=0; },R+0.8);
 }
 function brOldTown(R){
@@ -57459,7 +57464,7 @@ function touchInit(){
   addEventListener('pageshow',()=>{ if(TOUCHDEV.on) tViewSync(); });
   addEventListener('scroll',()=>{ if(document.documentElement.classList.contains('vfix') && (scrollX||scrollY)) scrollTo(0,0); },{passive:true});
   // haptics on hits and damage
-  { const _pn=pushNotice; pushNotice=function(html,kind){ if(TOUCHDEV.on){ if(!tNoticeOk(html,kind)) return; html=String(html).replace(/<b>\[T\]<\/b>|\[T\]/g,'「練習」ボタン'); } return _pn.call(this,html,kind); }; }
+  { const _pn=pushNotice; pushNotice=function(html,kind){ if(TOUCHDEV.on){ if(!tNoticeOk(html,kind)) return; html=String(html==null?'':html).replace(/<b>\[T\]<\/b>|\[T\]/g,'「練習」ボタン'); } return _pn.call(this,html,kind); }; }
   // radar charts: bigger labels so they stay readable when the chart is drawn small
   { const _r=radarSVG; radarSVG=function(st,mod){ let h=_r(st,mod);
       if(TOUCHDEV.on) h=h.replace(/font-size="10\.5"/g,'font-size="19"').replace('viewBox="0 0 310 262"','viewBox="-38 -8 386 278"');
@@ -79727,7 +79732,8 @@ function plNews(L){
 /** how long between two readings: few players, short (an invitation is seen soon); in a match and with many, long */
 const plGap=()=>{ const k=PLS.L?PLS.L.length:0; return !menuOn()||k>12?45000:k>6?30000:15000; };
 function plTell(){ if(document.hidden||guest0()) return; const n=performance.now(); if((n-PLS.at>plGap()||PLS.re&&n>PLS.re)&&RCPeople.ok()){ PLS.re=0; plLoad(); }
-  { const k=RCParty.tag()+(plain()?netMembers().length:0); if(PLS.rk!==k){ if(PLS.rk!==undefined) PLS.re=n+7000; PLS.rk=k; } }      // somebody came in or left: their marks follow in a few seconds if(!NW.q.length||n-NW.at<6500) return;
+  { const k=RCParty.tag()+(plain()?netMembers().length:0); if(PLS.rk!==k){ if(PLS.rk!==undefined) PLS.re=n+7000; PLS.rk=k; } }      // somebody came in or left: their marks follow in a few seconds
+  if(!NW.q.length||n-NW.at<6500) return;
   if(menuOn()){ if(toastE.classList.contains('on')) return; NW.at=n; beep(760); toast(NW.q.shift(),6000); }
   else if(GAME.phase!=='replay'&&!(player.ads>0.05||player.adsWant)){ NW.at=n; pushNotice('<span data-noi18n>'+H(NW.q.shift())+'</span>','ppl'); } }
 async function plLoad(){ if(PLS.busy) return; PLS.busy=true; PLS.at=performance.now(); try{ const L=await RCPeople.list(); if(PLS.L&&PLS.L.some(x=>!L.some(y=>y.u===x.u))) PLS.ot=-1e9; PLS.L=L.sort((a,b)=>(b.me-a.me)||((!!b.r)-(!!a.r))||(plSay(b)[2]-plSay(a)[2])||(a.n<b.n?-1:1)); PLS.err=''; PLS.ok=performance.now(); plNews(L); ptNews(); }catch(e){ PLS.err=e&&e.code==='guest'?'guest':'net'; if(PLS.err==='guest'||performance.now()-(PLS.ok||0)>60000) PLS.L=null; } PLS.busy=false; paintPpl(); paintBtn(); }
@@ -81686,7 +81692,7 @@ const fin_over=()=>GAME.roundA>=GAME.target||GAME.roundB>=GAME.target;
 function arm(){
   const q=KC.fell; KC.fell=null; if(!q||player.alive||KC.st) return; const a=q.k;
   if(!a||a===player||a.team===player.team||!a.pos||q.part==='storm'||R.id.get(a.id)===undefined||R.id.get(player.id)===undefined) return;
-  if(GAME.mode==='br'&&ROY.done) return;
+  if(GAME.mode!=='br'||ROY.done) return;                                                    // (only in the battle royale: elsewhere one is back in the fight soon)
   const td=R.last, b=KC.mark&&td-KC.mark.td<120&&!R.shots.some(s=>s.id===a.id&&td-s.t<0.6)?KC.mark:null, J=KC.J=b||{k:a.id,ka:a,part:q.part,td,d:a.pos.distanceTo(player.pos),w:a.weapon?a.weapon.id:'ar',S:null}; KC.mark=null;
   J.name=J.ka.name; J.ids=[]; J.out=GAME.mode==='br'&&!matesUp(); J.jobs=null; KC.u=0; KC.st='wait'; J.wait=J.out?1.95:clamp((DCAM.tf||0.5)+0.45,0.85,1.3); }
 /** the hands that would find you on the floor (battle royale): the moment you went down is kept, and shown only if you are lost */
@@ -81772,17 +81778,17 @@ function sound(e,mg){
 for(const k of ['tracer','spark','muzzle']){ const f=FX[k]; FX[k]=function(){ if(LIVE()&&!KC.fx) return; return f.apply(this,arguments); }; }
 
 /* ---------------- on the screen ---------------- */
-const JA={kc_from:'倒した相手の視点',kc_you:'あなた',kc_head:'頭に命中',kc_skip:'スキップ',kc_tap:'タップでスキップ',kc_won:'ラウンド獲得',kc_lost:'ラウンドを落とした',kc_draw:'引き分け',kc_set:'倒された時の映像',kc_on:'見る',kc_off:'見ない',kc_note:'倒された後、相手の目線で短く振り返ります。オンラインで仲間が戦っている間は出ません'};
+const JA={kc_from:'倒した相手の視点',kc_you:'あなた',kc_head:'頭に命中',kc_skip:'スキップ',kc_tap:'タップでスキップ',kc_won:'ラウンド獲得',kc_lost:'ラウンドを落とした',kc_draw:'引き分け',kc_set:'倒された時の映像',kc_on:'見る',kc_off:'見ない',kc_note:'バトロワだけ。倒された後、相手の目線で短く振り返ります。オンラインで仲間が戦っている間は出ません'};
 const TR={
-en:{kc_from:'Seen by your opponent',kc_you:'You',kc_head:'Headshot',kc_skip:'Skip',kc_tap:'Tap to skip',kc_won:'Round won',kc_lost:'Round lost',kc_draw:'Draw',kc_set:'How you went down',kc_on:'Show',kc_off:'Hide',kc_note:'After you go down, a short look back through your opponent\'s eyes. Online it waits while your teammates are still fighting'},
-'zh-CN':{kc_from:'击倒你的对手视角',kc_you:'你',kc_head:'命中头部',kc_skip:'跳过',kc_tap:'点击跳过',kc_won:'本回合获胜',kc_lost:'本回合落败',kc_draw:'平局',kc_set:'被击倒时的回放',kc_on:'显示',kc_off:'不显示',kc_note:'被击倒后，以对手的视角短暂回放。联机时，队友仍在战斗期间不会播放'},
-'zh-TW':{kc_from:'擊倒你的對手視角',kc_you:'你',kc_head:'命中頭部',kc_skip:'略過',kc_tap:'點一下略過',kc_won:'本回合獲勝',kc_lost:'本回合落敗',kc_draw:'平手',kc_set:'被擊倒時的回放',kc_on:'顯示',kc_off:'不顯示',kc_note:'被擊倒後，以對手的視角短暫回放。連線時，隊友仍在戰鬥期間不會播放'},
-ko:{kc_from:'쓰러뜨린 상대의 시점',kc_you:'나',kc_head:'머리에 명중',kc_skip:'건너뛰기',kc_tap:'탭하여 건너뛰기',kc_won:'라운드 승리',kc_lost:'라운드 패배',kc_draw:'무승부',kc_set:'쓰러졌을 때의 영상',kc_on:'보기',kc_off:'보지 않기',kc_note:'쓰러진 뒤 상대의 시점으로 짧게 돌아봅니다. 온라인에서는 팀원이 싸우는 동안 나오지 않습니다'},
-es:{kc_from:'Visto por tu rival',kc_you:'Tú',kc_head:'A la cabeza',kc_skip:'Saltar',kc_tap:'Toca para saltar',kc_won:'Ronda ganada',kc_lost:'Ronda perdida',kc_draw:'Empate',kc_set:'Cómo te derribaron',kc_on:'Ver',kc_off:'No ver',kc_note:'Tras caer, un breve repaso desde los ojos de tu rival. En línea espera mientras tus compañeros sigan luchando'},
-'pt-BR':{kc_from:'Visto pelo adversário',kc_you:'Você',kc_head:'Na cabeça',kc_skip:'Pular',kc_tap:'Toque para pular',kc_won:'Rodada vencida',kc_lost:'Rodada perdida',kc_draw:'Empate',kc_set:'Como você caiu',kc_on:'Ver',kc_off:'Não ver',kc_note:'Depois de cair, uma breve revisão pelos olhos do adversário. On-line, espera enquanto seus colegas ainda lutam'},
-de:{kc_from:'Aus Sicht des Gegners',kc_you:'Du',kc_head:'Kopftreffer',kc_skip:'Überspringen',kc_tap:'Tippen zum Überspringen',kc_won:'Runde gewonnen',kc_lost:'Runde verloren',kc_draw:'Unentschieden',kc_set:'So bist du gefallen',kc_on:'Zeigen',kc_off:'Nicht zeigen',kc_note:'Nach deinem Fall ein kurzer Rückblick mit den Augen des Gegners. Online erst, wenn deine Mitspieler nicht mehr kämpfen'},
-fr:{kc_from:'Vu par ton adversaire',kc_you:'Toi',kc_head:'À la tête',kc_skip:'Passer',kc_tap:'Touche pour passer',kc_won:'Manche gagnée',kc_lost:'Manche perdue',kc_draw:'Égalité',kc_set:'Comment tu es tombé',kc_on:'Voir',kc_off:'Ne pas voir',kc_note:'Après ta chute, un bref retour par les yeux de l\'adversaire. En ligne, il attend que tes coéquipiers aient fini de se battre'},
-ru:{kc_from:'Глазами противника',kc_you:'Вы',kc_head:'В голову',kc_skip:'Пропустить',kc_tap:'Коснитесь, чтобы пропустить',kc_won:'Раунд выигран',kc_lost:'Раунд проигран',kc_draw:'Ничья',kc_set:'Как вас сразили',kc_on:'Показывать',kc_off:'Не показывать',kc_note:'После падения — короткий повтор глазами противника. В сети он ждёт, пока ваши товарищи ещё сражаются'}};
+en:{kc_from:'Seen by your opponent',kc_you:'You',kc_head:'Headshot',kc_skip:'Skip',kc_tap:'Tap to skip',kc_won:'Round won',kc_lost:'Round lost',kc_draw:'Draw',kc_set:'How you went down',kc_on:'Show',kc_off:'Hide',kc_note:'Battle royale only. After you go down, a short look back through your opponent\'s eyes. Online it waits while your teammates are still fighting'},
+'zh-CN':{kc_from:'击倒你的对手视角',kc_you:'你',kc_head:'命中头部',kc_skip:'跳过',kc_tap:'点击跳过',kc_won:'本回合获胜',kc_lost:'本回合落败',kc_draw:'平局',kc_set:'被击倒时的回放',kc_on:'显示',kc_off:'不显示',kc_note:'仅限大逃杀。被击倒后，以对手的视角短暂回放。联机时，队友仍在战斗期间不会播放'},
+'zh-TW':{kc_from:'擊倒你的對手視角',kc_you:'你',kc_head:'命中頭部',kc_skip:'略過',kc_tap:'點一下略過',kc_won:'本回合獲勝',kc_lost:'本回合落敗',kc_draw:'平手',kc_set:'被擊倒時的回放',kc_on:'顯示',kc_off:'不顯示',kc_note:'僅限大逃殺。被擊倒後，以對手的視角短暫回放。連線時，隊友仍在戰鬥期間不會播放'},
+ko:{kc_from:'쓰러뜨린 상대의 시점',kc_you:'나',kc_head:'머리에 명중',kc_skip:'건너뛰기',kc_tap:'탭하여 건너뛰기',kc_won:'라운드 승리',kc_lost:'라운드 패배',kc_draw:'무승부',kc_set:'쓰러졌을 때의 영상',kc_on:'보기',kc_off:'보지 않기',kc_note:'배틀로얄에서만. 쓰러진 뒤 상대의 시점으로 짧게 돌아봅니다. 온라인에서는 팀원이 싸우는 동안 나오지 않습니다'},
+es:{kc_from:'Visto por tu rival',kc_you:'Tú',kc_head:'A la cabeza',kc_skip:'Saltar',kc_tap:'Toca para saltar',kc_won:'Ronda ganada',kc_lost:'Ronda perdida',kc_draw:'Empate',kc_set:'Cómo te derribaron',kc_on:'Ver',kc_off:'No ver',kc_note:'Solo en battle royale. Tras caer, un breve repaso desde los ojos de tu rival. En línea espera mientras tus compañeros sigan luchando'},
+'pt-BR':{kc_from:'Visto pelo adversário',kc_you:'Você',kc_head:'Na cabeça',kc_skip:'Pular',kc_tap:'Toque para pular',kc_won:'Rodada vencida',kc_lost:'Rodada perdida',kc_draw:'Empate',kc_set:'Como você caiu',kc_on:'Ver',kc_off:'Não ver',kc_note:'Só no battle royale. Depois de cair, uma breve revisão pelos olhos do adversário. On-line, espera enquanto seus colegas ainda lutam'},
+de:{kc_from:'Aus Sicht des Gegners',kc_you:'Du',kc_head:'Kopftreffer',kc_skip:'Überspringen',kc_tap:'Tippen zum Überspringen',kc_won:'Runde gewonnen',kc_lost:'Runde verloren',kc_draw:'Unentschieden',kc_set:'So bist du gefallen',kc_on:'Zeigen',kc_off:'Nicht zeigen',kc_note:'Nur im Battle Royale. Nach deinem Fall ein kurzer Rückblick mit den Augen des Gegners. Online erst, wenn deine Mitspieler nicht mehr kämpfen'},
+fr:{kc_from:'Vu par ton adversaire',kc_you:'Toi',kc_head:'À la tête',kc_skip:'Passer',kc_tap:'Touche pour passer',kc_won:'Manche gagnée',kc_lost:'Manche perdue',kc_draw:'Égalité',kc_set:'Comment tu es tombé',kc_on:'Voir',kc_off:'Ne pas voir',kc_note:'Battle royale seulement. Après ta chute, un bref retour par les yeux de l\'adversaire. En ligne, il attend que tes coéquipiers aient fini de se battre'},
+ru:{kc_from:'Глазами противника',kc_you:'Вы',kc_head:'В голову',kc_skip:'Пропустить',kc_tap:'Коснитесь, чтобы пропустить',kc_won:'Раунд выигран',kc_lost:'Раунд проигран',kc_draw:'Ничья',kc_set:'Как вас сразили',kc_on:'Показывать',kc_off:'Не показывать',kc_note:'Только в королевской битве. После падения — короткий повтор глазами противника. В сети он ждёт, пока ваши товарищи ещё сражаются'}};
 try{ I18N.add('ja',JA); for(const l in TR) I18N.add(l,TR[l]); }catch(e){}
 const t=k=>{ let s=null; try{ s=I18N.t(k); }catch(e){} return s==null||s===k?JA[k]:s; };
 let E=null;
@@ -83021,10 +83027,10 @@ function say(a,kind,sec,b,sm){ if(!H||!GAME.md) return; const now=GAME.time; if(
 const place=i=>{ const q=lampAt(i); if(!q) return ''; const t=mine(), a=LAY.home[t], b=LAY.home[other(t)], dx=b.x-a.x, dz=b.z-a.z, w=p=>dx*(p.z-a.z)-dz*(p.x-a.x), L=LAY.lamps.map(w).sort((x,y)=>x-y), k=L.indexOf(w(q)); return T(k===0?'md_p_left':k===L.length-1?'md_p_right':'md_p_mid'); };
 const _mk=new V3();
 /** a mark over a place: at the edge of the picture (with an arrow) when it is behind one */
-let VW=innerWidth, VH=innerHeight; addEventListener('resize',()=>{ VW=innerWidth; VH=innerHeight; });      // (asked for in the middle of a frame these two make the page lay itself out)
+/* the size of the picture is taken from VIEW: innerWidth asked for in the middle of a frame makes the page lay itself out, and right after a phone is turned it still is the old one */
 function mark(e,x,y,z,c,txt,show){
   if(!show){ if(e._on){ e._on=0; e.style.display='none'; } return; } if(!e._on){ e._on=1; e.style.display='block'; }
-  const W=VW, Hh=VH; _mk.set(x,y,z).applyMatrix4(camera.matrixWorldInverse); const bh=_mk.z>-0.1; _mk.applyMatrix4(camera.projectionMatrix); let u=_mk.x, v=_mk.y; if(bh){ u=-u; v=-Math.abs(v)-0.6; }
+  const W=VW(), Hh=VH(); _mk.set(x,y,z).applyMatrix4(camera.matrixWorldInverse); const bh=_mk.z>-0.1; _mk.applyMatrix4(camera.projectionMatrix); let u=_mk.x, v=_mk.y; if(bh){ u=-u; v=-Math.abs(v)-0.6; }
   const mx=0.56, my0=-0.5, my1=0.41; const out=bh||Math.abs(u)>mx||v>my1||v<my0; if(out){ const k=Math.min(mx/Math.max(Math.abs(u),1e-3),(v>0?my1:-my0)/Math.max(Math.abs(v),1e-3)); if(k<1||bh){ u*=Math.min(k,bh?k:1); v*=Math.min(k,bh?k:1); } u=clamp(u,-mx,mx); v=clamp(v,my0,my1); }
   const X=(u*0.5+0.5)*W, yl=clamp(0.172*Hh,70,124)+(TOUCHDEV.on?76:88), Y=Math.max((-v*0.5+0.5)*Hh,Math.abs(X-W/2)<clamp(0.35*Hh,196,252)/2+22?yl:0), tr='translate('+X.toFixed(1)+'px,'+Y.toFixed(1)+'px)'; if(e._x!==tr) e.style.transform=e._x=tr; if(e._o!==out){ e._o=out; e.classList.toggle('edge',out); } if(out) e.children[1].style.transform='rotate('+Math.atan2(-v,u).toFixed(2)+'rad)';
   if(e._c!==c){ e._c=c; e.style.setProperty('--c',c); } if(e._t!==txt){ e._t=txt; e.children[2].textContent=txt; }
