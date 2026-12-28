@@ -4447,6 +4447,7 @@ function matchParts(o){
   if(o.won) p.push(['勝利',r(X.win*x.up*len)]);
   if(o.kills>0) p.push(['撃破 ×'+o.kills,r(Math.min(X.killMax,X.kill*o.kills)*x.k)]);
   if(o.rounds>0) p.push([GAME.md?RCMode.xpWord(o.rounds):'ラウンド取得 ×'+o.rounds,r(X.round*o.rounds*x.up)]);
+  if(GAME.md) p.push(...RCMode.xpMore(X,x));
   if(o.daily) p.push(['今日の初勝利',r(X.daily*x.day)]);
   return p;
 }
@@ -12007,6 +12008,11 @@ const Audio3D = (()=>{
       else if(k==='mdLand'){ v(96,0,0.002,0.14,0.42,'sine',48); z(0,0.001,0.07,0.34,900,240,0.8); wood(0.004,310,0.26); wood(0.085,260,0.12); v(1720,0.02,0.002,0.12,0.022,'triangle'); v(2290,0.09,0.002,0.09,0.014,'triangle'); }
       else if(k==='mdPut'){ z(0,0.02,0.10,0.10,1200,420,0.9); wood(0.06,360,0.18); creak(0.02,104,0.022,0.10); }
       else if(k==='mdBackHome'){ [523,440,349].forEach((f,i)=>{ v(f,i*0.12,0.006,0.42,0.17,'triangle'); v(f*2,i*0.12,0.004,0.16,0.035); }); z(0,0.16,0.34,0.12,2200,520,0.9); wood(0.38,290,0.24); drum(0.38,78,0.26); }
+      else if(k==='mdRing'){ if(n===2){ v(587,0,0.004,0.16,0.07,'triangle',440,0.10); z(0,0.01,0.10,0.05,1500,600,0.9); } else { z(0,0.03,0.16,0.11,600,2400,0.8); v(440,0.01,0.004,0.20,0.11,'triangle'); v(660,0.08,0.004,0.34,0.12,'triangle'); v(1320,0.08,0.003,0.18,0.03); wood(0.08,660,0.16); } }
+      else if(k==='mdFill'){ const S=[0,2,4,7,9,12,14,16,19,21,24], f=294*Math.pow(2,S[Math.max(0,Math.min(10,(n||1)-1))]/12); v(f,0,0.003,0.17,0.10,'triangle'); v(f*2,0,0.002,0.08,0.035); wood(0,f*1.5,0.09+0.006*(n||1)); }
+      else if(k==='mdJam'){ const p=n===2?0.6:1; v(196,0,0.004,0.16,0.13*p,'triangle',185); v(208,0.01,0.004,0.16,0.10*p,'triangle',196); wood(0,240,0.26*p); wood(0.09,205,0.20*p); if(n!==2) drum(0.02,66,0.26); }
+      else if(k==='mdSent'){ z(0,0.05,0.42,0.13,500,3600,0.8); [440,587,740,880].forEach((f,i)=>{ v(f,0.02+i*0.065,0.005,0.55-i*0.05,0.085,'triangle'); v(f*2,0.02+i*0.065,0.004,0.2,0.022); }); drum(0.22,84,0.36); bell(0.24,880,0.09,1.1); wood(0.22,440,0.22); }
+      else if(k==='mdSentF'){ z(0,0.05,0.40,0.12,2600,420,0.8); [440,370,294].forEach((f,i)=>v(f,0.02+i*0.10,0.006,0.42,0.10,'triangle',f*0.985)); drum(0.24,60,0.34); wood(0.24,270,0.22); }
       else if(k==='mdReady'){ wood(0,520,0.20); wood(0.13,520,0.16); wood(0.26,780,0.24); drum(0.26,92,0.22); }
       else if(k==='mdTick'){ const f=560*Math.pow(1.122,(n||1)-1); wood(0,f,0.22); v(f*0.5,0,0.002,0.10,0.08); }
       else if(k==='mdHome'){ v(92,0,0.002,0.2,0.36,'sine',46); wood(0.004,300,0.26); wood(0.09,250,0.12); drum(0.16,70,0.40); [294,370,440,587].forEach((f,i)=>{ v(f,0.16+i*0.085,0.008,0.85-i*0.07,0.085,'triangle'); v(f*2,0.16+i*0.085,0.008,0.35,0.020); }); bell(0.44,587,0.12,1.6); z(0.14,0.2,0.5,0.05,900,3600,0.8); }
@@ -82783,7 +82789,7 @@ window.RCVideo={open,close,state:VX,way,make,make_:{mp4,webm,AAC}};
    needed, so the score, the result, the room's messages and the replay read them as they always did.
    One place for down -> back: fall() / backTick() / rise(). In a room the host alone decides points, the load and where one comes back. */
 const MD_K=['ran','hako'], MD_ST=[4,16,17,2];
-const RULE={ran:{time:300,back:4,pt:[0,12,20,30,40,50]}, hako:{time:420,ot:60,back:7,pt:3,touch:1.2,pad:2.2,lost:15,ret:18,idle:18,out:26,walk:0.75,run:0.51,deep:3,fore:1,wide:15,want:0.34,ch:2,hm:0.5,dp:[0.7,0.54,0.62,0.4]}};
+const RULE={ran:{time:360,back:4,pt:[0,8,20,28,35,40]}, hako:{time:300,ot:60,back:7,pt:3,touch:1.2,pad:2.2,lost:15,ret:16,idle:18,out:26,walk:0.75,run:0.51,deep:3,fore:1,wide:15,want:0.34,ch:2,hm:0.5,dp:[0.7,0.54,0.62,0.4],sb:{edge:0.3,r:3.5,t:4,t2:2.6,fade:6,left:5}}};
 const PROT=2, OTMAX=120;
 const T=(k,v)=>{ try{ return I18N.t(k,v); }catch(e){ return k; } };
 const E=id=>document.getElementById(id);
@@ -82837,7 +82843,7 @@ function dress(){
 { const f=startMatch; startMatch=function(){ if(GAME.md){ const k=GAME.md.k; RC.arm(k,GAME.md.solo); GAME.roundA=GAME.roundB=0; } const r=f.apply(this,arguments); if(GAME.md) dress(); return r; }; }
 { const f=startRound; startRound=function(){
     const M=GAME.md; if(!M) return f.apply(this,arguments);
-    dress(); for(const a of actors){ born(a); a.mdCap=a.mdStop=0; }
+    dress(); for(const a of actors){ born(a); a.mdCap=a.mdStop=a.mdSent=0; }
     const r=f.apply(this,arguments);
     GAME.timer=GAME.roundTime; GAME.roundNote=''; if(!GAME.introPending&&GAME.phase!=='intro') el.notice.innerHTML='';
     loadReset(); baseLine(); fxOn(); hudOn(); return r; }; }
@@ -82904,6 +82910,8 @@ function decide(w,last){ const M=GAME.md; if(M.done) return; M.done=1; M.fin=w; 
     const r=f.apply(this,arguments); el.banner.classList.remove('on'); fxEnd(w); return r; }; }
 /** what the match counts as in rounds (experience, tasks): the winner's three, the other side in proportion */
 RC.rounds=t=>{ if(solo()){ const p=RC.place(), n=contest().length; return !p||t!==player.team?0:p===1?3:p>=n?0:p<=3?2:p<=n/2?1:0; } const o=pts(other(t)), p=pts(t); if(GAME.md.load) return Math.min(3,p); return p>o?3:Math.min(2,Math.floor(3*p/Math.max(1,o))); };
+/** a little experience for each load one has sent back (as much as a takedown, five at the most) */
+RC.xpMore=(X,x)=>{ const n=GAME.md.load?Math.min(5,player.mdSent|0):0; return n?[[T('md_xp_sent')+' ×'+n,Math.round(X.kill*n*x.k)]]:[]; };
 
 /* ---------- once a frame ---------- */
 { const f=tickIntel; tickIntel=function(dt){ const r=f.apply(this,arguments); if(GAME.md) try{ tick(dt); }catch(e){ if(!RC.err){ RC.err=1; console.error('mode',e); } } return r; }; }
@@ -82920,6 +82928,7 @@ function tick(dt){
   } else netTake(dt);
   for(const a of actors) lateBody(a);
   for(const a of actors) if(!a.spectator&&!a.alive&&!a.gone) backTick(a,dt);
+  if(host()&&!M.load&&farOf()>42) openTick();
   protEnd(); gateWatch(dt); brainTick(dt); soundTick(); fxTick(dt);
 }
 /** the clock runs out: who leads has won, unless it is level (the next point decides) or the side one behind is on its way with the load (until it is there or falls) */
@@ -82937,7 +82946,7 @@ function ev(k,x,y){ const M=GAME.md; M.ev++; deed(k,x,y); try{ show(k,x,y); }cat
 /* ---------- back ---------- */
 function backTick(a,dt){
   a.mdBack=(a.mdBack||0)-dt; if(a.mdBack>0||!host()) { if(a.mdBack<0) a.mdBack=0; return; }
-  a.mdBack=0; const s=GAME.md.load?baseSpot(a):GAME.md.solo?soloSpot(a):openSpot(a); if(!s){ a.mdWait=(a.mdWait||0)+dt; return; }
+  a.mdBack=0; const t0=RC.log?performance.now():0, s=GAME.md.load?baseSpot(a):GAME.md.solo?soloSpot(a):openSpot(a); if(RC.log) (RC.spT=RC.spT||[]).push(performance.now()-t0); if(!s){ a.mdWait=(a.mdWait||0)+dt; return; }
   if(RC.log) RC.log.push({e:'rise',t:GAME.md.t,v:a.id,vt:a.team,x:s.p.x,z:s.p.z,q:s.q||0,w:a.mdWait||0});
   rise(a,s.p,s.yaw);
   if(NET.match&&NET.role==='host') nsend({t:'mdr',mid:NET.mid,i:a.netId,x:+s.p.x.toFixed(2),y:+s.p.y.toFixed(2),z:+s.p.z.toFixed(2),w:+s.yaw.toFixed(3)});
@@ -82953,7 +82962,7 @@ function rise(a,p,yaw){
   fxRise(a);
 }
 RC.rise=rise;
-function protEnd(){ for(const a of actors){ if(!a.alive||a.protUntil<=GAME.time||a.protPos!==a.pos) continue; if(!a.remote){ if((a.ads||0)>0.35) a.protUntil=0; continue; }
+function protEnd(){ const L=GAME.md.load; for(const a of actors){ if(!a.alive||a.protUntil<=GAME.time||a.protPos!==a.pos) continue; if(L&&L.gr&&L.st==='down'&&inRing(a,L)){ a.protUntil=0; continue; } if(!a.remote){ if((a.ads||0)>0.35) a.protUntil=0; continue; }
     if(a.nShot>=0){ if(a.mdN===undefined||a.mdN<0) a.mdN=a.nShot; if(a.nShot>a.mdN||(a.nf&16)&&a.mdAt===null) a.protUntil=0; } } }
 const guarded=a=>!!(a.alive&&a.protUntil>GAME.time&&a.protPos&&GAME.phase==='live');
 
@@ -82988,36 +82997,62 @@ function mainland(){
   const x=go(fw), y=go(bw); for(let i=0;i<n;i++) x[i]&=y[i]; MAIN={gen:_msGen,n,s:x}; return x;
 }
 const eye=(a,o,dt)=>o.set(a.pos.x+(a.vel?a.vel.x*dt:0),a.pos.y+(a.crouch>0.5?1.1:1.6),a.pos.z+(a.vel?a.vel.z*dt:0));
+/** what is drawn counts (one looks through a railing or an iron fence), and what a body or a shot is stopped by too */
+const sees=(a,b)=>VR.on&&eyeSees(a,b)||sightLine(a,b);
 /** can somebody of the other side see a body that stands at p, now or in a second's walk? */
 function seenAt(p,foes){ for(const f of foes){ if(f.pos.distanceToSquared(p)>9000) continue;
-    for(const u of [0,0.15,0.4,0.9]){ eye(f,_a,u); for(const h of [1.55,0.6]){ _b.set(p.x,p.y+h,p.z); if(sightLine(_a,_b)) return true; } }
-    eye(f,_a,0); const dx=_a.x-p.x, dz=_a.z-p.z, l=Math.hypot(dx,dz)||1; for(const e of [-0.45,0.45]){ _b.set(p.x+dz/l*e,p.y+1.5,p.z-dx/l*e); if(sightLine(_a,_b)) return true; } } return false; }      // (nor past an edge by a hair)
+    for(const u of [0,0.15,0.4,0.9]){ eye(f,_a,u); for(const h of [1.55,0.6]){ _b.set(p.x,p.y+h,p.z); if(sees(_a,_b)) return true; } }
+    eye(f,_a,0); const dx=_a.x-p.x, dz=_a.z-p.z, l=Math.hypot(dx,dz)||1; for(const e of [-0.45,0.45]){ _b.set(p.x+dz/l*e,p.y+1.5,p.z-dx/l*e); if(sees(_a,_b)) return true; } } return false; }      // (nor past an edge by a hair)
+/** and to the very end of the stage, by somebody who has just stepped half a metre to either side, or past an edge by a hair */
+function seenEdge(p,foes){ for(const f of foes){ eye(f,_a,0.05); const x=_a.x, z=_a.z, dx=x-p.x, dz=z-p.z, l=Math.hypot(dx,dz)||1; for(const [e,g] of EDGE){ _a.x=x+dz/l*e; _a.z=z-dx/l*e; _b.set(p.x+dz/l*g,p.y+1.5,p.z-dx/l*g); if(sees(_a,_b)) return true; } } return false; }
+const EDGE=[[0,0],[0,-0.12],[0,0.12]]; for(let i=1;i<9;i++) for(const k of [-1,1]) EDGE.push([k*i*0.06,(i%3-1)*0.06]);
+/** the best of the places fill() lists ([worth, place]), looked at more closely by val: at most k of them. No more than a few milliseconds a frame: what is left over goes on in the next one (null: not done yet), and
+    at the end what has been found is looked at once more, for the others have moved meanwhile */
+function bestOf(a,foes,k,most,val,fill){ let Z=a.mdS; if(!Z||GAME.time-Z.t>0.5||GAME.time<Z.t){ const t1=performance.now(), C=[]; fill(C); C.sort((x,y)=>y[0]-x[0]); Z=a.mdS={t:GAME.time,C,i:0,k:0,bs:null,bq:-1e9}; if(performance.now()-t1>1.5) return null; }
+  const t0=performance.now(); while(Z.i<Z.C.length&&Z.i<=most&&Z.k<k){ const [sc,s]=Z.C[Z.i]; if(sc<Z.bq) break; Z.i++; if(!crowded(s.p)&&!seenAt(s.p,foes)){ Z.k++; const q=val(sc,s); if(q>Z.bq&&!seenEdge(s.p,foes)){ Z.bq=q; Z.bs=s; } } if(performance.now()-t0>1.2) return null; }
+  a.mdS=null; if(Z.bs&&(foes.some(f=>f.pos.distanceToSquared(Z.bs.p)<190)||GAME.time!==Z.t&&(crowded(Z.bs.p)||seenAt(Z.bs.p,foes)||seenEdge(Z.bs.p,foes)))) return null; return Z; }
+/** where a body will be in t seconds: a CPU goes on along its way (the host knows it), a person as he runs now */
+function later(a,o,t){ const P=a.path; if(!P||!P.length||a.visible||t<0.3) return eye(a,o,a.visible?0:Math.min(t,2)); let l=t*4.9, x=a.pos.x, y=a.pos.y, z=a.pos.z;
+  for(let i=Math.min(a.pathI,P.length-1);i<P.length;i++){ const q=P[i], d=Math.hypot(q.x-x,q.z-z); if(d>=l){ const k=l/d; return o.set(x+(q.x-x)*k,y+(q.y-y)*k+1.6,z+(q.z-z)*k); } l-=d; x=q.x; y=q.y; z=q.z; } return o.set(x,y+1.6,z); }
+/** the same for the first four seconds, over a wider ring (a wide place has long lanes): from how many of the points is one seen, the near ones counting more */
+function openRing(s,foes){ if(!s.r){ const N=NAV.nodes, i=nearestNode(s.p), W=[]; if(i>=0){ const seen=new Set([i]); let q=[i]; for(let k=0;k<16&&q.length&&W.length<10;k++){ const nx=[]; for(const a of q) for(const j of N[a].nb){ if(seen.has(j)) continue; seen.add(j); nx.push(j); const p=N[j].p, d=Math.hypot(p.x-s.p.x,p.z-s.p.z); if(d>2.5&&d<18&&!W.some(o=>Math.hypot(o[0].x-p.x,o[0].z-p.z)<(d<8?4:6.5))) W.push([p,d<6?1.7:d<10?1.3:0.9,d/5]); } q=nx; } } s.r=W; }
+  let n=0; for(const [p,w,t] of s.r) for(const f of foes){ if(f.pos.distanceToSquared(p)>4600) continue; _b.set(p.x,p.y+1.5,p.z); if(sees(eye(f,_a,0.1),_b)||sees(later(f,_a,t),_b)){ n+=w; break; } } return n; }      // (he as he is, and as he will be when one gets there)
 /** and the first steps from there: at how many of the points a few metres on would somebody of the other side have a clear line? */
 function openWalk(s,foes){ if(!s.w){ const N=NAV.nodes, i=nearestNode(s.p), W=[]; if(i>=0){ const seen=new Set([i]); let q=[i]; for(let k=0;k<9&&q.length&&W.length<5;k++){ const nx=[]; for(const a of q) for(const j of N[a].nb){ if(seen.has(j)) continue; seen.add(j); nx.push(j); const p=N[j].p, d=Math.hypot(p.x-s.p.x,p.z-s.p.z); if(d>4&&d<8&&!W.some(o=>Math.hypot(o.x-p.x,o.z-p.z)<4)) W.push(p); } q=nx; } } s.w=W; }
-  let n=0; for(const p of s.w) for(const f of foes){ if(f.pos.distanceToSquared(p)>5200) continue; eye(f,_a,0); _b.set(p.x,p.y+1.5,p.z); if(sightLine(_a,_b)){ n+=f.pos.distanceToSquared(p)<1200?1.5:1; break; } } return n; }
+  let n=0; for(const p of s.w) for(const f of foes){ if(f.pos.distanceToSquared(p)>5200) continue; eye(f,_a,0); _b.set(p.x,p.y+1.5,p.z); if(sees(_a,_b)){ n+=f.pos.distanceToSquared(p)<1200?1.5:1; break; } } return n; }
 function crowded(p){ for(const a of actors) if(a.alive&&!a.spectator&&Math.abs(a.pos.y-p.y)<2&&(a.pos.x-p.x)**2+(a.pos.z-p.z)**2<2.4) return true; const M=GAME.md; for(const u of M.used) if(GAME.time-u.t<1.5&&(u.x-p.x)**2+(u.z-p.z)**2<4) return true; return false; }
-/** how far one is seen from a place at the most, in metres (a bridge, the end of a long street): asked once a place */
-function viewOf(s){ if(s.fv===undefined){ let m=0; _a.set(s.p.x,s.p.y+1.5,s.p.z); for(let k=0;k<20;k++){ const w=k*TAU/20, x=Math.sin(w), z=Math.cos(w); for(const d of [18,26,34,44,56,70]){ if(d<=m) continue; _b.set(s.p.x+x*d,s.p.y+1.4,s.p.z+z*d); if(!clearLine(_a,_b,0)) break; m=d; } } s.fv=m; } return s.fv; }
+/** how open every place is: from how many of the others (every third is asked), 12 to 70 m away, one is seen there and a few steps round it, in percent (s.fm). A little every
+    frame, so that nobody feels it: done some seconds after the start */
+function openTick(){ const S=spots(), n=S.length; if(S.vd||!n) return; const t0=performance.now(); let i=S.vi|0, j=S.vj===undefined?i%3:S.vj;
+  while(i<n){ const s=S[i]; for(;j<n;j+=3){ const p=S[j].p, d=p.distanceToSquared(s.p); if(d<144||d>4900) continue; _a.set(s.p.x,s.p.y+1.5,s.p.z); _b.set(p.x,p.y+1.5,p.z); if(sees(_a,_b)) s.fv=(s.fv|0)+1; if(performance.now()-t0>0.7){ S.vi=i; S.vj=j+3; return; } } i++; j=i%3; }
+  S.vd=1; for(const s of S){ let k=0,v=0; for(const o of S){ const q=(o.p.x-s.p.x)**2+(o.p.z-s.p.z)**2; if(q<225&&Math.abs(o.p.y-s.p.y)<3){ k++; v+=o.fv|0; } } s.fm=v/k*300/n; } }
+/** and what that costs a place */
+const viewLoss=s=>s.fm>0.9?(s.fm-0.9)*10:0;
 /** how far from the others one best comes back: a wide place of the mode's own says so itself (WIDE[idx].far) */
 const farOf=()=>(RC.wide(GAME.stage)||{}).far||42;
+/** how few there are on a wide place: 0 with eight or more, 1 with two. The fewer, the nearer to each other they come back, and the more the CPUs look for the others round the middle */
+const fewOf=()=>{ if(!RC.wide(GAME.stage)) return 0; let n=0; for(const a of actors) if(!a.spectator&&!a.gone) n++; return 1-clamp((n-2)/6,0,1); };
+/** and the longer a CPU has met nobody, the more it makes for the middle (1..2.8 after half a minute) */
+const loneOf=b=>1+1.8*clamp((Math.min(b.seenT||0,GAME.time-(b.mdBorn||0))-9)/20,0,1);
+/** how far from the middle of the stage (0..1) */
+const outOf=(x,z)=>Math.hypot(x-(MAP.minx+MAP.maxx)/2,z-(MAP.minz+MAP.maxz)/2)/Math.max(20,Math.hypot(MAP.maxx-MAP.minx,MAP.maxz-MAP.minz)/2);
 /** 乱戦: away from the enemy and out of his sight, near one's own, not where one of them has just gone down. The side that is far behind gets the
     best of the places, the other one of the good ones: nothing else is changed for it */
 function openSpot(a){
   const M=GAME.md, S=spots(), foes=actors.filter(o=>o.alive&&!o.spectator&&o.team!==a.team), mates=actors.filter(o=>o.alive&&!o.spectator&&o.team===a.team&&o!==a), wait=a.mdWait||0;
-  const fr=farOf(), big=fr>42, near=wait<0.6?big?46:26:wait<1.2?big?30:20:big?16:14, C=[], behind=pts(other(a.team))-pts(a.team)>=Math.max(4,GAME.target*0.2);
+  const fw=fewOf(), big=farOf()>42, fr=farOf()*lerp(1,0.63,fw), near=wait<0.6?big?Math.min(46,fr*0.75):26:wait<1.2?big?Math.min(30,fr*0.6):20:big?16:14, behind=pts(other(a.team))-pts(a.team)>=Math.max(4,GAME.target*0.2), Z=bestOf(a,foes,big?12:7,big?90:30,(sc,s)=>sc-openWalk(s,foes)*(big?2.6:1.7),C=>{
   for(const s of S){ const p=s.p; let d=1e9; for(const f of foes){ const q=Math.hypot(f.pos.x-p.x,f.pos.z-p.z)+Math.abs(f.pos.y-p.y)*0.7; if(q<d) d=q; } if(d<near) continue;
-    let sc=d<fr?0:-(d-fr)*0.5; if(d<fr-8) sc-=(fr-8-d)*0.7;
+    let sc=d<fr?0:-(d-fr)*(0.5+fw*0.4)-fw*8*outOf(p.x,p.z); if(d<fr-8) sc-=(fr-8-d)*0.7;
     let m=1e9; for(const o of mates){ const q=o.pos.distanceTo(p); if(q<m) m=q; } if(m<1e8) sc-=m<7?(7-m)*0.8:big?m>30?Math.min(14,(m-30)*0.3):0:m>20?Math.min(14,(m-20)*0.45):0;
     for(const f of M.falls){ const age=GAME.time-f.t; if(age>12) continue; const q=Math.hypot(f.x-p.x,f.z-p.z); if(q<14) sc-=(f.team===a.team?16:7)*(1-q/14)*(1-age/12); }
     for(const u of M.used){ const age=GAME.time-u.t; if(age<7&&Math.hypot(u.x-p.x,u.z-p.z)<9) sc-=8*(1-age/7); }
-    C.push([sc+Math.random()*(behind?1.5:6),s]); }
-  C.sort((x,y)=>y[0]-x[0]); let n=0,k=0,bs=null,bq=-1e9;
-  for(const [sc,s] of C){ if(n++>(big?90:30)||k>=(big?12:7)||sc<bq) break; if(crowded(s.p)||seenAt(s.p,foes)) continue; k++; const q=sc-openWalk(s,foes)*(big?2.6:1.7)-(big?Math.max(0,viewOf(s)-26)*0.22:0); if(q>bq){ bq=q; bs=s; } }
+    if(big) sc-=viewLoss(s)*0.6;
+    C.push([sc+Math.random()*(behind?1.5:6),s]); } }); if(!Z) return null; const bs=Z.bs, bq=Z.bq;
   if(bs) return {p:bs.p.clone(),yaw:lookOut(bs.p,foes,mates),q:bq};
   if(wait<2) return null; const b=lastSpot(a,S,foes); return b?{p:b.p.clone(),yaw:lookOut(b.p,foes,mates),q:-99}:null;
 }
 /** none of the good places is hidden: of all there are the farthest that nobody looks at, asked five times a second; only after a long while one that somebody may see */
-function lastSpot(a,S,foes){ if(GAME.time<(a.mdTry||0)&&a.mdTry<GAME.time+1) return null; a.mdTry=GAME.time+0.2; const wait=a.mdWait||0, L=[]; for(const s of S){ if(crowded(s.p)) continue; let d=1e9; for(const f of foes) d=Math.min(d,f.pos.distanceTo(s.p)); if(d>7) L.push([d,s]); } L.sort((a,b)=>b[0]-a[0]); for(const [,s] of L) if(!seenAt(s.p,foes)) return s; return wait>5&&L.length?L[0][1]:null; }
+function lastSpot(a,S,foes){ if(GAME.time<(a.mdTry||0)&&a.mdTry<GAME.time+1) return null; a.mdTry=GAME.time+0.2; const wait=a.mdWait||0, L=[]; for(const s of S){ if(crowded(s.p)) continue; let d=1e9; for(const f of foes) d=Math.min(d,f.pos.distanceTo(s.p)); if(d>7) L.push([d,s]); } L.sort((a,b)=>b[0]-a[0]); for(const [,s] of L) if(!seenAt(s.p,foes)&&!seenEdge(s.p,foes)) return s; return wait>5&&L.length?L[0][1]:null; }
 /** which way one looks: along open ground, towards one's own side's fight rather than at a wall (never told where the enemy is: his middle is taken over the whole stage) */
 function lookOut(p,foes,mates){ const c=_c.set(0,p.y,0); let n=0; for(const m of mates){ if(m.pos.distanceTo(p)>6){ c.x+=m.pos.x; c.z+=m.pos.z; n++; } } if(n){ c.x/=n; c.z/=n; } const y=spawnFacing(p,c); if(y!==null) return y;
   let b=0,bd=-1; for(let k=0;k<16;k++){ const w=k*TAU/16; let d=0.8; for(;d<9;d+=0.8) if(spawnBodyBlocked(p.x+Math.sin(w)*d,p.y,p.z+Math.cos(w)*d,0.3)) break; if(d>bd){ bd=d; b=w; } } return b; }
@@ -83033,7 +83068,7 @@ function lines(){ const H=homes(); if(H.line) return H.line; const W_=ways().T, 
   return H.line=R; }
 function lineSpot(t,i){ const H=homes(), R=lines(), L=H[t]; if(!L.length) return null; return R.length>=5?R[i%5][t==='A'?0:1]:L[Math.floor(i*L.length/5)%L.length]; }
 /** where: out of everybody's sight, nobody of the others near. The load on its way to the others' place: as near to that way as it is safe, so that one is not out of it; else about half-way */
-function baseSpot(a){ const M=GAME.md, L=homes()[a.team], ld=M.load, W=ways(), foes=actors.filter(o=>o.alive&&!o.spectator&&o.team!==a.team), wait=a.mdWait||0, run=ld.st==='held'&&ld.who&&ld.who.team!==a.team; if(!L.length){ const s=spawnSlot(a.team,Math.max(0,TEAMS[a.team].indexOf(a))); return {p:s.p,yaw:s.yaw}; }
+function baseSpot(a){ const M=GAME.md, L=homes()[a.team], ld=M.load, W=ways(), foes=actors.filter(o=>o.alive&&!o.spectator&&o.team!==a.team), wait=a.mdWait||0, run=ld.st==='held'&&ld.who&&ld.who.team!==a.team, own=ld.st==='down'&&ld.gr===a.team; if(!L.length){ const s=spawnSlot(a.team,Math.max(0,TEAMS[a.team].indexOf(a))); return {p:s.p,yaw:s.yaw}; }
   const near=wait<0.7?28:wait<1.4?20:12; let b=null, bs=-1e9; const C=[]; for(const s of L){ let d=1e9; for(const f of foes) d=Math.min(d,f.pos.distanceTo(s.p)); if(d<near||crowded(s.p)) continue; let q=Math.random()*7-Math.max(0,34-d)*0.5-Math.abs(s.m-(run?16:W.T*RULE.hako.hm))*(run?0.6:0.35); for(const f of M.falls){ const age=GAME.time-f.t; if(age<9){ const e=Math.hypot(f.x-s.p.x,f.z-s.p.z); if(e<14) q-=7*(1-e/14); } } C.push([q,s]); }
   C.sort((x,y)=>y[0]-x[0]); let n=0,k=0; for(const [v,s] of C){ if(n++>30||k>=7||v<=bs) break; if(seenAt(s.p,foes)) continue; k++; const q=v-openWalk(s,foes)*2.2; if(q>bs){ bs=q; b=s; } }                 // (and the first steps from there out of sight too, where that can be had)
   return b?{p:b.p.clone(),yaw:b.yaw,q:bs}:wait>2.2&&(b=lastSpot(a,L,foes))?{p:b.p.clone(),yaw:b.yaw,q:-99}:null; }
@@ -85280,12 +85315,25 @@ HSHAPE[15]=idx=>q5_mir(F=>{ const H=(x,z,r,L,y)=>sb_hoard(F,x,z,r,L,y), E=Math.P
               'away' brought home, or on its way back: in L.left seconds it stands in the middle again
    L.n counts the changes. What is to be seen of it is worked out on every computer from these few numbers; the host alone changes them. */
 const LST=['mid','held','down','away'];
-function loadReset(){ const M=GAME.md; M.load=null; if(M.k!=='hako'||!LAY||!LAY.mid) return; if(LAY.two){ const k=firstOf(); placeIs(1-k); homes(); placeIs(k); } const q=LAY.mid; M.load={st:'mid',who:null,last:null,x:q.x,y:q.y+STANDH,z:q.z,w:0,t:0,left:0,n:0,no:null,wait:0,best:1e9,still:0,warn:0,fx:0,fy:0,fz:0,fresh:0,got:{A:0,B:0},far:{A:0,B:0},ev:0}; }
+function loadReset(){ const M=GAME.md; M.load=null; if(M.k!=='hako'||!LAY||!LAY.mid) return; if(LAY.two){ const k=firstOf(); placeIs(1-k); homes(); placeIs(k); } const q=LAY.mid; M.load={st:'mid',who:null,last:null,x:q.x,y:q.y+STANDH,z:q.z,w:0,t:0,left:0,n:0,no:null,wait:0,best:1e9,still:0,warn:0,fx:0,fy:0,fz:0,fresh:0,got:{A:0,B:0},far:{A:0,B:0},ev:0,gr:null,bs:0,bk:0}; }
 const holds=a=>{ const L=GAME.md&&GAME.md.load; return !!L&&L.st==='held'&&L.who===a; };
 RC.holds=holds;
 /** where it is now (where it is carried: with him) */
 function loadAt(o){ const L=GAME.md.load; if(L.st==='held'&&L.who) return o.copy(L.who.pos); if(L.st==='away') return o.copy(LAY.mid); return o.set(L.x,L.y,L.z); }
-function turnTo(st,o){ const L=GAME.md.load; L.st=st; L.n++; L.t=0; L.home=null; L.fresh=GAME.time; if(o) Object.assign(L,o); }
+function turnTo(st,o){ const L=GAME.md.load; L.st=st; L.n++; L.t=0; L.home=null; L.fresh=GAME.time; if(o) Object.assign(L,o); L.bk=0; L.bs=0; L.gr=st==='down'?groundOf(L):null; }
+/* ---- sent back ----
+   Where the load lies well on one side's own ground, that side has only to touch it; the others do not take it up there, they send it back to the middle: one of
+   them has to stand in the ring round it for a few seconds, two are quicker. While somebody of either side is in the ring nothing moves; when they leave it, it runs down slowly. */
+/** on whose ground it lies ('A' / 'B'; null: about the middle, where it is anybody's), by the way on foot */
+function groundOf(p){ const W=ways(), a=W.D('A',p), b=W.D('B',p), t=a<b?'A':'B'; return 1-Math.min(a,b)/W.T>RULE.hako.sb.edge?t:null; }
+const inRing=(a,L)=>a.alive&&!a.spectator&&!a.gone&&!a.isRangeDummy&&(a.pos.x-L.x)**2+(a.pos.z-L.z)**2<RULE.hako.sb.r**2&&Math.abs(a.pos.y-L.y)<1.7&&clearLine(_a.set(a.pos.x,a.pos.y+1,a.pos.z),_b.set(L.x,L.y+0.7,L.z),0);      // (nobody a floor above or below, nobody behind a wall)
+/** (host) true: it has gone */
+function ringStep(L,dt){ const R=RULE.hako.sb; let n=0, m=0, w=null; for(const a of actors){ if(!inRing(a,L)) continue; if(a.team===L.gr) m++; else { n++; if(!w||a===L.bw) w=a; } }
+  L.bs=n?m?2:n>1?3:1:0; if(n&&!m){      // (1, 3: one, or more, send it back; 2: nothing moves)
+    L.bw=w; L.bk+=dt/(n>1?R.t2:R.t); } else if(!n) L.bk=Math.max(0,L.bk-dt/R.fade);
+  if(L.bk<1) return false; const x={x:L.x,y:L.y,z:L.z}; if(RC.log) RC.log.push({e:'sent',t:GAME.md.t,v:w.id,g:L.gr}); nextPlace(); turnTo('away',{who:null,last:null,no:null,left:R.left,...x}); ev('sent',kn(w)); return true; }
+/** seconds that are still missing, by how many are at it */
+const ringLeft=L=>Math.max(0,1-L.bk)*(L.bs===3?RULE.hako.sb.t2:RULE.hako.sb.t);
 /* ---- (host) ---- */
 function loadStep(dt){
   const M=GAME.md, L=M.load; if(!L) return; const R=RULE.hako; L.t+=dt; if(L.wait>0) L.wait-=dt;
@@ -85295,11 +85343,12 @@ function loadStep(dt){
     const d=ways().D(a.team,a.pos); if(d<L.best-2.5){ L.best=d; L.still=0; L.warn=0; } else L.still+=dt;
     if(L.still>R.idle&&!L.warn) L.warn=1; if(L.still>R.out){ L.far[a.team]=Math.max(L.far[a.team],L.from-L.best); sendBack('slow',a); } return; }
   if(L.st==='away'){ L.left-=dt; if(L.left<=0){ const q=LAY.mid; turnTo('mid',{who:null,last:null,no:null,x:q.x,y:q.y+STANDH,z:q.z,w:0,wait:0.35}); ev('ready',null); } return; }
-  if(L.st==='down'&&L.t>R.lost){ sendBack('back',null); return; }
+  if(L.gr&&ringStep(L,dt)) return;
+  if(L.st==='down'&&L.t>R.lost&&!L.bs){ sendBack('back',null); return; }
   if(L.no&&(!L.no.alive||(L.no.pos.x-L.x)**2+(L.no.pos.z-L.z)**2>2.6)) L.no=null;                       // who has put it down takes it again after a step away, or standing at it once he has not fired for a while
   if(L.no){ const a=L.no; if(a.shotsFired!==L.nf){ L.nf=a.shotsFired; L.nt=L.t; } if(L.t-(L.nt||0)>3) L.no=null; }
   if(L.wait>0) return; let b=null, bd=1e9;
-  for(const a of actors){ if(!a.alive||a.spectator||a.gone||a.isRangeDummy) continue; const d=Math.hypot(a.pos.x-L.x,a.pos.z-L.z), r=R.touch; if(L.no===a||d>r||a.pos.y<L.y-1.5||a.pos.y>L.y+1.1) continue;
+  for(const a of actors){ if(!a.alive||a.spectator||a.gone||a.isRangeDummy||L.gr&&a.team!==L.gr) continue; const d=Math.hypot(a.pos.x-L.x,a.pos.z-L.z), r=R.touch; if(L.no===a||d>r||a.pos.y<L.y-1.5||a.pos.y>L.y+1.1) continue;
     if(d>0.7&&!clearLine(_a.set(a.pos.x,a.pos.y+0.9,a.pos.z),_b.set(L.x,L.y+0.42,L.z),0)) continue; const v=d+Math.random()*0.02; if(v<bd){ bd=v; b=a; } }
   if(b) takeLoad(b);
 }
@@ -85310,10 +85359,10 @@ function dropLoad(a,hand){
   if(has){ L.far[a.team]=Math.max(L.far[a.team],L.from-L.best); x=a.pos.x; y=a.pos.y; z=a.pos.z; w=a.isPlayer||a.human?a.yaw:a.aimYaw===undefined?a.yaw:a.aimYaw; }
   const f=[x,y,z]; if(has){ const x0=x, z0=z; for(const [d,b] of hand?[[0.95,0],[0.7,0]]:[[0.65,0],[0.65,1.2],[0.65,-1.2],[0.65,2.2],[0.65,-2.2],[0.65,Math.PI]]){ const u=x0+Math.sin(w+b)*d, v=z0+Math.cos(w+b)*d; if(spawnBodyBlocked(u,y,v,0.3)||!clearLine(_a.set(x,y+0.9,z),_b.set(u,y+0.5,v),0)) continue; const g=groundHeight(u,v,0.05,y+0.4); if(Math.abs(g-y)<0.6){ x=u; z=v; y=g; break; } } }
   const r=restAt(x,y,z); turnTo('down',{who:null,last:has?a:null,no:hand?a:null,nf:a&&a.shotsFired,nt:0,x:r.x,y:r.y,z:r.z,w,wait:hand?0.3:1.1,fx:f[0],fy:f[1]+1.0,fz:f[2]});
-  if(RC.log) RC.log.push({e:'drop',t:GAME.md.t,v:has?a.id:null,vt:has?a.team:null,hand:!!hand,x:r.x,z:r.z,moved:Math.hypot(r.x-f[0],r.z-f[2])}); const by=!hand&&has&&!a.alive&&a.mdBy&&a.mdBy.team!==a.team?a.mdBy:null; ev(hand?'put':'fell',has?kn(a):null,by?kn(by):null);
+  if(RC.log) RC.log.push({e:'drop',t:GAME.md.t,v:has?a.id:null,vt:has?a.team:null,hand:!!hand,x:r.x,z:r.z,f:(()=>{ const W=ways(), q=GAME.md.load; return [W.D('A',q),W.D('B',q),W.T].map(v=>+v.toFixed(1)); })(),moved:Math.hypot(r.x-f[0],r.z-f[2])}); const by=!hand&&has&&!a.alive&&a.mdBy&&a.mdBy.team!==a.team?a.mdBy:null; ev(hand?'put':'fell',has?kn(a):null,by?kn(by):null);
 }
 /** what one has done for one's side: brought it home, or stopped the one who was running off with it (counted on every computer from what the host tells) */
-function deed(k,x,y){ const L=GAME.md.load, a=L&&typeof x==='number'?byKn(x):null; if(!a) return; if(k==='home') a.mdCap=(a.mdCap|0)+1; else if(k==='fell'&&typeof y==='number'){ const b=byKn(y); if(b&&b.team!==a.team) b.mdStop=(b.mdStop|0)+1; } }
+function deed(k,x,y){ const L=GAME.md.load, a=L&&typeof x==='number'?byKn(x):null; if(!a) return; if(k==='home') a.mdCap=(a.mdCap|0)+1; else if(k==='sent'){ a.mdStop=(a.mdStop|0)+1; a.mdSent=(a.mdSent|0)+1; } else if(k==='fell'&&typeof y==='number'){ const b=byKn(y); if(b&&b.team!==a.team) b.mdStop=(b.mdStop|0)+1; } }
 /** the order of the lists: who has brought the most home, then who has stopped the most, then the takedowns */
 RC.byDeed=()=>GAME.md&&GAME.md.load?(x,y)=>(y.mdCap|0)-(x.mdCap|0)||(y.mdStop|0)-(x.mdStop|0)||y.kills-x.kills||x.deaths-y.deaths:null;
 function sendBack(k,a){ nextPlace(); const o={who:null,last:null,no:null,left:LAY.two?5:2.2}; if(a&&a.pos){ o.x=a.pos.x; o.y=a.pos.y; o.z=a.pos.z; } turnTo('away',o); if(RC.log) RC.log.push({e:k,t:GAME.md.t}); ev(k,a?kn(a):null); }
@@ -85375,14 +85424,14 @@ function wayYaw(p){ let q=null; for(const s of [8,6,4.5,3]){ q=along('mid',p,s);
 /* ---- what goes round in a room and into the replay ---- */
 const rd=v=>Math.round(v*20);
 RC.pack=()=>{ const M=GAME.md; if(!M) return undefined; if(M.solo) return soloPack(); const o=[pts('A'),pts('B'),M.ot|0,aliveBits()], L=M.load;
-  if(L) o.push(LST.indexOf(L.st),L.who||L.home?kn(L.who||L.home):-1,rd(L.x),rd(L.y),rd(L.z),rd(L.w),Math.round((L.st==='away'?L.left:L.t)*10),L.n&1023,L.warn?Math.max(1,Math.ceil(RULE.hako.out-L.still)):0,LAY&&LAY.no?1:0); return o; };
+  if(L) o.push(LST.indexOf(L.st),L.who||L.home?kn(L.who||L.home):-1,rd(L.x),rd(L.y),rd(L.z),rd(L.w),Math.round((L.st==='away'?L.left:L.t)*10),L.n&1023,L.warn?Math.max(1,Math.ceil(RULE.hako.out-L.still)):0,LAY&&LAY.no?1:0,L.gr?L.gr==='A'?1:2:0,L.bs|0,Math.round((L.bk||0)*200)); return o; };
 /** one of these lists onto L. who: finds the body of a number */
 function loadFrom(L,o,who){ if(o.length>13) placeIs(o[13]?1:0); const st=LST[o[4]]||'mid', n=o[11]|0; if(L.n!==n||L.st!==st){ const w=L.who; if(st==='down'&&w&&w.pos){ L.fx=w.pos.x; L.fy=w.pos.y+1; L.fz=w.pos.z; } else { L.fx=o[6]/20; L.fy=o[7]/20; L.fz=o[8]/20; } if(st==='held'||w) L.last=who(o[5])||w; L.n=n; L.st=st; L.fresh=GAME.time; }
-  L.who=st==='held'?who(o[5]):null; L.home=st==='away'?who(o[5]):null; L.x=o[6]/20; L.y=o[7]/20; L.z=o[8]/20; L.w=o[9]/20; if(st==='away') L.left=o[10]/10; else L.t=o[10]/10; L.warn=o[12]|0; }
+  L.who=st==='held'?who(o[5]):null; L.home=st==='away'?who(o[5]):null; L.x=o[6]/20; L.y=o[7]/20; L.z=o[8]/20; L.w=o[9]/20; if(st==='away') L.left=o[10]/10; else L.t=o[10]/10; L.warn=o[12]|0; L.gr=st==='down'&&(o[14]===1?'A':o[14]===2?'B':0)||null; L.bs=L.gr?o[15]|0:0; L.bk=L.gr?clamp((o[16]||0)/200,0,1):0; }
 const onPack=o=>Array.isArray(o)&&o.length>12&&o.every(v=>typeof v==='number'&&isFinite(v));
 function unpack(o){ const M=GAME.md, L=M.load; if(!Array.isArray(o)) return; if(M.solo){ soloUnpack(o); return; } for(const [t,v] of [['A',o[0]],['B',o[1]]]) if(pts(t)!==(v|0)){ GAME['round'+t]=v|0; paintScore(t); }
   const a=pts('A'), b=pts('B'), ld=a>b?'A':b>a?'B':null; if(ld) M.lead=ld; if(o[2]&&!M.ot){ M.ot=1; M.otT=0; } M.up=o[3]|0; if(L&&onPack(o)) loadFrom(L,o,byKn); }
-function netTake(dt){ const M=GAME.md, L=M.load, g=NET.hostG; if(g&&g.md&&g.md!==M.lastG){ M.lastG=g.md; unpack(g.md); } else if(L){ if(L.st==='away') L.left=Math.max(0,L.left-dt); else L.t+=dt; } if(M.up!==undefined) heal(M.up,dt); if(M.ot) M.otT+=dt; }
+function netTake(dt){ const M=GAME.md, L=M.load, g=NET.hostG; if(g&&g.md&&g.md!==M.lastG){ M.lastG=g.md; unpack(g.md); } else if(L){ if(L.st==='away') L.left=Math.max(0,L.left-dt); else L.t+=dt; if(L.gr){ const R=RULE.hako.sb; L.bk=clamp(L.bk+(L.bs===2?0:L.bs?dt/(L.bs===3?R.t2:R.t):-dt/R.fade),0,0.995); } } if(M.up!==undefined) heal(M.up,dt); if(M.ot) M.otT+=dt; }
 /** seconds left before it goes back because he does not bring it on (0: no hurry). The host counts, the others are told */
 const slowLeft=L=>L.st!=='held'||!L.warn?0:host()?Math.max(1,Math.ceil(RULE.hako.out-L.still)):L.warn;
 /** the crate is before the chest: whoever has it keeps that much room to a wall or a counter he looks at */
@@ -85487,16 +85536,24 @@ function planHako(b){
   // it is there for whoever comes first
   const q=_v3a.set(L.x,L.y,L.z), dl=toLoad(b.pos), hum=K.mine.find(a=>!cpu(a)&&a.alive&&toLoad(a.pos)<Math.min(9,dl-1.5)), R=all.filter(cpu).map(a=>[toLoad(a.pos)+(a.md&&a.md.role==='fetch'?-3:0),a]).sort((x,y)=>x[0]-y[0]), i=R.findIndex(r=>r[1]===b), seen=near(K.see,q,13);
   if(sharp&&!K.press&&dl>9&&(K.up===1&&seen>=2&&K.soon<4||b.hp<38&&b.regenT<8&&i>0)){ const s=b.coverSpot(_thr.set(q.x,q.y+1.4,q.z),12,null); if(s) return rec(b,'gather',b.hp<38?'hurt':'mates',s); }
+  // on the others' ground it is sent back: the nearest stand in the ring, the rest between it and those who are on their way to it. On one's own it is taken before that is done
+  if(L.gr&&L.gr!==t){ const w=near(K.see.filter(e=>e.t<2),q,15)>near(K.mine,q,15)+1&&!L.bk&&sharp&&L.t<6; if(!w&&(i===0||i===1&&(R[1][0]<16||R[1][0]<R[0][0]+8))) return ringRole(b,q); if(i<3&&W.D(o,q)<16) return postFor(b,'cover','fight',q,'l'+L.n,1); }
+  else if(L.gr&&(L.bs||L.bk>0.25)&&(i<2||dl<14&&i<3)&&(b.hp>30||i===0)) return rec(b,'fetch','danger',q);
+  else if(L.gr&&i===0&&dl<18&&!(near(K.see.filter(e=>e.t<1.5),q,9)>1)&&b.hp>40) return rec(b,'fetch','lost',q);      // (they will be at it in no time: it is taken now if nobody much stands there)
   let n=K.press||K.up<=2?2:K.late&&K.diff>0?1:i===1&&R[1][0]<R[0][0]+9?2:1; if(hum&&L.t<4&&L.fresh) n=Math.max(0,n-1);                    // (somebody of flesh and blood who is nearly there may have it; one who does not come does not hold the others up)
   // (with some of them looking at it nobody takes it up only to fall at once: first the fight, then the load)
   if(i<n&&sharp&&!K.press&&hot(b,K,q)) return postFor(b,'cover','fight',q,L.st==='mid'?'mid':'l'+L.n,0.4);
-  if(i<n) return rec(b,'fetch',L.st==='mid'?'mid':'lost',q);
-  if(L.st==='down'&&W.D(o,q)<16&&i<n+2) return rec(b,'fetch','danger',q);
+  if(i<n&&!(L.gr&&L.gr!==t)) return rec(b,'fetch',L.st==='mid'?'mid':'lost',q);
+  if(L.st==='down'&&!L.gr&&W.D(o,q)<16&&i<n+2) return rec(b,'fetch','danger',q);
   // (one more of them when the others need only one)
   // the ones who stand farther on, on the way the others would take home with it: a run does not go through because everybody was in the middle
   { const dq=W.D(o,q), F=R.slice(n), deep=dq<24||K.up<3?0:Math.min(LAY.deep+(pts(o)>=GAME.target-1?1:0),F.length-(K.up>3?1:0)), r=farPost(b,K,F.map(r=>r[1]),deep,q,L.st==='mid'?'mid':L.n); if(r) return r; }
   return postFor(b,'cover',seen?'fight':'wait',q,L.st==='mid'?'mid':'l'+L.n,i%2?1:0.4); }
 const _v3a=new V3();
+/** in the ring: where there is something to stand behind, not where a mate stands */
+function ringRole(b,q){ const m=b.md; if(m&&m.role==='ring'&&m.k===GAME.md.load.n&&m.goal) return m; const N=NAV.nodes, main=mainland(), r=RULE.hako.sb.r-0.9, W=ways(), o=other(b.team); let g=null, bs=-1e9;
+  for(let i=0;i<N.length;i++){ const p=N[i].p, d=Math.hypot(p.x-q.x,p.z-q.z); if(d>r||!main[i]||Math.abs(p.y-q.y)>1.2||!clearLine(_a.set(p.x,p.y+1,p.z),_b.set(q.x,q.y+0.7,q.z),0)) continue; let s=(N[i].cover||0)*2+Math.random()*1.5-b.pos.distanceTo(p)*0.15; for(const a of actors) if(a!==b&&a.alive&&a.team===b.team&&a.pos.distanceTo(p)<1.8) s-=3; if(s>bs){ bs=s; g=p; } }
+  const w=along(o,q,9), z=rec(b,'ring','back',g||q,new V3(w.x,w.y+1.3,w.z)); z.k=GAME.md.load.n; return z; }
 /** is it no good to take it up now? With some of them looking on and too few of one's own by, or nobody by to go along, first the ground is cleared. Not for ever: it goes back, or they come for it */
 function hot(b,K,q){ const L=GAME.md.load, B=bent(b).bold>0.55, lay=L.t||0; let n=0, by=0; for(const e of K.see){ if(e.t>3) continue; const d=Math.hypot(e.pos.x-q.x,e.pos.z-q.z); if(d<4) return false; if(d<42&&(d<9||clearLine(_a.set(e.pos.x,e.pos.y+1.5,e.pos.z),_b.set(q.x,q.y+1.3,q.z),0))) n++; }
   if(L.st==='down'&&lay>RULE.hako.lost-6) return false; for(const a of K.mine) if(Math.hypot(a.pos.x-q.x,a.pos.z-q.z)<15) by++; if(K.foes<=K.up-2&&n<2) return false;
@@ -85533,7 +85590,7 @@ function planRan(b){
   // where the fight is: what one's own side has seen, then where men went down lately, then what nobody has looked at for a while
   const C=[]; for(const e of K.see) C.push([e.pos,12-e.t*1.1,'seen']);
   for(const f of M.falls){ const age=GAME.time-f.t; if(age<14) C.push([f,6-age*0.35,'fall']); }
-  const vis=SQUAD[b.team].visited; MAPZONES.forEach((z,i)=>{ const v=vis.get(i), age=v===undefined?40:GAME.time-v; C.push([z,Math.min(age,40)*0.12-1,'zone',i]); });
+  const vis=SQUAD[b.team].visited, fw=fewOf()*6*loneOf(b); MAPZONES.forEach((z,i)=>{ const v=vis.get(i), age=v===undefined?40:GAME.time-v; C.push([z,Math.min(age,40)*0.12-1-(fw?fw*outOf(z.x,z.z):0),'zone',i]); });
   let bs=-1e9, g=null; for(const [p,w,k,i] of C){ const py=p.y||0, d=Math.hypot(p.x-b.pos.x,p.z-b.pos.z); if(d<7) continue; let s=w*(k==='zone'?(r.role==='sweep'?2.2:1):(r.role==='sweep'?0.6:1.4))-d*(r.role==='sweep'?0.11:0.09)+Math.random()*lerp(6,2.5,tl);
     for(const a of mates) if(a.md.goal){ const q=Math.hypot(a.md.goal.x-p.x,a.md.goal.z-p.z); if(q<9) s-=(1-q/9)*(k==='zone'?6:3.2); }
     for(const a of K.mine) if(k==='zone'&&Math.hypot(a.pos.x-p.x,a.pos.z-p.z)<10) s-=3; if(s>bs){ bs=s; g={x:p.x,y:py,z:p.z,k,i}; } }
@@ -85547,11 +85604,11 @@ function planRan(b){
 
 /* ---- thinking, and doing it ---- */
 function brainTick(dt){
-  const M=GAME.md, L=M.load, sig=L?L.n+'|'+(M.ot|0):''+(M.ot|0), hot=sig!==M.sig; M.sig=sig;
+  const M=GAME.md, L=M.load, sig=L?L.n+'|'+(L.bs|0)+(M.ot|0):''+(M.ot|0), hot=sig!==M.sig; M.sig=sig;
   for(const b of actors){ if(!cpu(b)||!b.alive) continue; const tl=tlOf(b);
     if(hot) b.mdThink=Math.min(b.mdThink===undefined?9:b.mdThink,holds(b)?0:rand(0.2,0.8)*lerp(2.2,0.7,tl)); b.mdThink=(b.mdThink||0)-dt;
     if(b.mdThink<=0||!b.md){ b.mdThink=L?L.st==='held'?lerp(1.5,0.7,tl)*rand(0.8,1.25):lerp(2.2,1.0,tl)*rand(0.8,1.25):lerp(4.2,1.7,tl)*rand(0.8,1.25); const was=b.md, r=L?planHako(b):M.solo?planSolo(b):planRan(b); if(r&&r!==was){ r.n=was?(was.n|0)+1:0; b.md=r; b.repathT=0; b.path.length=0; b.mdHold=0; } if(RC.log&&r&&(r!==was||r.why!==r.lw)){ r.lw=r.why; RC.log.push({e:'role',t:M.t,v:b.id,vt:b.team,r:r.role,w:r.why,st:L?L.st:'',hp:b.hp|0,d:r.goal?+b.pos.distanceTo(r.goal).toFixed(1):0}); } }
-    const m=b.md; if(m&&(m.role==='chase'||m.role==='cut'||m.role==='carry')) b.sniperWary=null; b.stance=m&&(m.role==='fetch'||m.role==='chase'||m.role==='cut'||m.role==='carry'||m.role==='front'||m.role==='back')?'press':'normal';
+    const m=b.md; if(m&&(m.role==='chase'||m.role==='cut'||m.role==='carry')) b.sniperWary=null; b.stance=m&&(m.role==='fetch'||m.role==='ring'||m.role==='chase'||m.role==='cut'||m.role==='carry'||m.role==='front'||m.role==='back')?'press':'normal';
   }
 }
 { const f=Bot.prototype.assess; Bot.prototype.assess=function(){ if(GAME.md&&!this.ura){ this.holdGo=false; this.holdLook=null; return; } return f.apply(this,arguments); }; }
@@ -85586,10 +85643,10 @@ function hold(b,look,dt){
   let x,z; if(b.hasInfo&&b.seenT<5){ x=b.lastKnown.x; z=b.lastKnown.z; } else if(look){ x=look.x; z=look.z; } else return; b.aimYaw=dampAng(b.aimYaw,Math.atan2(x-b.pos.x,z-b.pos.z)+b.idleLook*0.6,4,dt); b.yaw=b.aimYaw; }
 { const f=Bot.prototype.doAdvance; Bot.prototype.doAdvance=function(wish,dt){ if(!GAME.md||this.ura) return f.apply(this,arguments); advance(this,wish,dt); }; }
 /** a contact is followed only as far as one's part allows: who goes with the load does not run after somebody at the other end */
-function leash(b){ const m=b.md, L=GAME.md.load; if(!m||!L) return false; const s=b.pos.distanceTo(b.lastKnown), c=L.who; if(m.role==='chase'||m.role==='cut') return b.ch_fk!==c&&s>7||!!c&&c.pos.distanceTo(b.pos)>10; if(m.role==='fetch') return s>8; if(m.role==='front'||m.role==='back') return s>9||c&&c.pos.distanceTo(b.pos)>12; if(m.role==='gather'||m.role==='deep') return s>9; return s>16; }
+function leash(b){ const m=b.md, L=GAME.md.load; if(!m||!L) return false; const s=b.pos.distanceTo(b.lastKnown), c=L.who; if(m.role==='chase'||m.role==='cut') return b.ch_fk!==c&&s>7||!!c&&c.pos.distanceTo(b.pos)>10; if(m.role==='fetch') return s>8; if(m.role==='ring') return s>5; if(m.role==='front'||m.role==='back') return s>9||c&&c.pos.distanceTo(b.pos)>12; if(m.role==='gather'||m.role==='deep') return s>9; return s>16; }
 for(const k of ['doPush','doCover','doEngage']){ const f=Bot.prototype[k]; Bot.prototype[k]=function(wish,dt){ if(!GAME.md||this.ura) return f.apply(this,arguments); if(holds(this)||k==='doPush'&&leash(this)){ advance(this,wish,dt); return; } const r=f.apply(this,arguments), L=GAME.md.load, m=this.md; if(k==='doEngage'&&L&&m) drawTo(this,m,L,wish); return r; }; }
 /** in a fight too: who runs after the load does not let it get away, who covers it stays with it, and the last steps to a free one are taken */
-function drawTo(b,m,L,wish){ let x,z,d,w=0; if(L.who&&L.who!==b){ x=L.who.pos.x-b.pos.x; z=L.who.pos.z-b.pos.z; d=Math.hypot(x,z)||1; w=L.who.team!==b.team?(d>9?(d>16&&m.mv&&!(b.target&&b.target!==L.who&&b.target.pos.distanceTo(b.pos)<13)?1.8:0.9):0):(m.role==='front'||m.role==='back')&&d>10?0.8:0; } else if(!L.who&&L.st!=='away'){ x=L.x-b.pos.x; z=L.z-b.pos.z; d=Math.hypot(x,z)||1; w=m.role==='fetch'?(d<4&&b.target&&b.target.pos.distanceTo(b.pos)>9?0.9:d>7?0.45:0):m.role==='cover'&&d>13?0.6:0; } if(w){ wish.x+=x/d*w; wish.z+=z/d*w; } }
+function drawTo(b,m,L,wish){ let x,z,d,w=0; if(L.who&&L.who!==b){ x=L.who.pos.x-b.pos.x; z=L.who.pos.z-b.pos.z; d=Math.hypot(x,z)||1; w=L.who.team!==b.team?(d>9?(d>16&&m.mv&&!(b.target&&b.target!==L.who&&b.target.pos.distanceTo(b.pos)<13)?1.8:0.9):0):(m.role==='front'||m.role==='back')&&d>10?0.8:0; } else if(!L.who&&L.st!=='away'){ x=L.x-b.pos.x; z=L.z-b.pos.z; d=Math.hypot(x,z)||1; w=m.role==='ring'?(d>2.4?1.3:0):m.role==='fetch'?(d<4&&b.target&&b.target.pos.distanceTo(b.pos)>9?0.9:d>7?0.45:0):m.role==='cover'&&d>13?0.6:0; } if(w){ wish.x+=x/d*w; wish.z+=z/d*w; } }
 /** with the load in one's arms: no gun, eyes on the way, always at a run */
 { const f=Bot.prototype.sense; Bot.prototype.sense=function(){ const r=f.apply(this,arguments); if(GAME.md&&holds(this)){ this.visible=false; this.target=null; this.hasInfo=false; this.regenHold=false; this.holdT=0; } return r; }; }
 { const f=Bot.prototype.move; Bot.prototype.move=function(wish,sprint){ if(!GAME.md||!holds(this)) return f.apply(this,arguments); const s=this.speedMul; this.speedMul=RULE.hako.run; this.wantCrouch=false; this.slideT=0; this.slideCd=0.6; try{ f.call(this,wish,true,false,arguments[3],arguments[4]); keepRoom(this,this.aimYaw===undefined?this.yaw:this.aimYaw,arguments[4]||0.016); } finally{ this.speedMul=s; } }; }
@@ -85604,7 +85661,7 @@ RC.want=(b,e)=>e.alive&&holds(e)?RULE.hako.want:1;
    GAME.roundA / roundB = one's own points and the best of the others, so the head of the screen, the result, the records and the replay read them as ever.
    The points themselves: M.pt, one entry a body, counted by the host. The stage is the stage as it is: nothing is built, no ground belongs to anybody. */
 const SOLO_N=10, SOLO_ST=[2,4,16,17].filter(i=>WIDE[i]);              // (the ones that are wide enough for ten who are all against each other)
-RULE.solo={time:420,back:3,pt:[0,10,10,12,15,18,20,20,20,25,25]};
+RULE.solo={time:420,back:3,pt:[0,6,8,10,12,13,14,15,16,16,16]};
 const soloGoal=n=>RULE.solo.pt[clamp(n,1,10)];
 RC.soloList=SOLO_ST; RC.soloMax=()=>SOLO_N; RC.soloGoal=soloGoal;
 const solo=()=>!!(GAME.md&&GAME.md.solo);
@@ -85662,22 +85719,21 @@ function soloLook(p,cx,cz){ let b=0,bd=-1e9; const m=Math.atan2(cx-p.x,cz-p.z), 
     const S=spots(); if(!S.length) return f.call(this,'A',0); const o=S[Math.floor(Math.random()*S.length)].p; return {p:o.clone(),yaw:soloLook(o,0,0)}; }; }
 /** where one comes back: anywhere on the stage, never the same corner twice, out of everybody's sight and away from everybody; far from where one has just gone down */
 function soloSpot(a){
-  const M=GAME.md, S=spots(), foes=actors.filter(o=>o.alive&&!o.spectator&&o!==a), wait=a.mdWait||0, big=farOf()>42, near=(wait<0.5?30:wait<1?25:wait<1.6?20:15)*(big?1.2:1), C=[], F=a.mdFell;
+  if(a.mdNext>GAME.time&&a.mdNext<GAME.time+1) return null; const M=GAME.md, S=spots(), foes=actors.filter(o=>o.alive&&!o.spectator&&o!==a), wait=a.mdWait||0, big=farOf()>42, fw=fewOf(), c=mapMid(), Z=bestOf(a,foes,big?20:14,90,(sc,s)=>sc-(big?openRing(s,foes)*4.5:openWalk(s,foes)*3.2)-(seenSoon(s.p,foes)?12:0),C=>{ const near=(wait<0.5?30:wait<1?25:wait<1.6?20:15)*(big?lerp(1.2,1,fw):1), F=a.mdFell;
   for(const s of S){ const p=s.p; let d=1e9, n=0; for(const f of foes){ const q=Math.hypot(f.pos.x-p.x,f.pos.z-p.z)+Math.abs(f.pos.y-p.y)*0.7; if(q<d) d=q; if(q<44) n++; } if(d<near) continue;
-    let sc=Math.random()*11-Math.max(0,(big?48:38)-d)*0.55-Math.max(0,n-1)*2.2-Math.max(0,d-(big?80:60))*0.25;
+    let sc=Math.random()*11-Math.max(0,(big?lerp(52,36,fw):38)-d)*(big?0.8:0.55)-Math.max(0,n-1)*2.2-Math.max(0,d-(big?lerp(80,46,fw):60))*lerp(0.25,0.7,fw)-fw*8*outOf(p.x,p.z);
     if(F){ const q=Math.hypot(F.x-p.x,F.z-p.z); if(q<34) sc-=(1-q/34)*18; }
     for(const f of M.falls){ const age=GAME.time-f.t; if(age>9) continue; const q=Math.hypot(f.x-p.x,f.z-p.z); if(q<18) sc-=8*(1-q/18)*(1-age/9); }
     for(const u of M.used){ const age=GAME.time-u.t; if(age<12){ const q=Math.hypot(u.x-p.x,u.z-p.z); if(q<18) sc-=12*(1-q/18)*(1-age/12); } }
     if(a.mdUp){ const q=Math.hypot(a.mdUp.x-p.x,a.mdUp.z-p.z); if(q<16) sc-=9*(1-q/16); }
-    C.push([sc,s]); }
-  C.sort((x,y)=>y[0]-x[0]); let n=0,k=0,bs=null,bq=-1e9;
-  for(const [sc,s] of C){ if(n++>90||k>=14||sc<bq) break; if(crowded(s.p)||seenAt(s.p,foes)) continue; k++; const q=sc-openWalk(s,foes)*3.2-(seenSoon(s.p,foes)?12:0)-Math.max(0,viewOf(s)-26)*0.25; if(q>bq){ bq=q; bs=s; } }
-  if(bs&&bq<-10&&wait<1.3) return null;                                    // (a poor place: a moment later there is a better one)
+    if(big) sc-=viewLoss(s);
+    C.push([sc,s]); } }); if(!Z) return null; let bs=Z.bs; const bq=Z.bq;
+  if(bs&&bq<(big&&fw<0.5?wait<0.7?0:wait<1.4?-4:wait<2.2?-8:-99:wait<1.3?-10:-99)){ a.mdNext=GAME.time+0.15; return null; }      // (a poor place: a moment later there is a better one)
   let q=bq; if(!bs){ if(wait<2.2) return null; bs=lastSpot(a,S,foes); q=-99; if(!bs) return null; }
-  a.mdUp={x:bs.p.x,z:bs.p.z}; const c=mapMid(); return {p:bs.p.clone(),yaw:soloLook(bs.p,c.x,c.z),q};
+  a.mdUp={x:bs.p.x,z:bs.p.z}; return {p:bs.p.clone(),yaw:soloLook(bs.p,c.x,c.z),q};
 }
 /** will somebody who runs on as he does now have it in sight when the light round the newcomer goes out? */
-function seenSoon(p,foes){ for(const f of foes){ if(f.pos.distanceToSquared(p)>3600) continue; eye(f,_a,1.9); _b.set(p.x,p.y+1.5,p.z); if(sightLine(_a,_b)) return true; } return false; }
+function seenSoon(p,foes){ for(const f of foes){ if(f.pos.distanceToSquared(p)>3600) continue; later(f,_a,1.9); _b.set(p.x,p.y+1.5,p.z); if(sees(_a,_b)) return true; } return false; }
 const mapMid=()=>({x:(MAP.minx+MAP.maxx)/2,z:(MAP.minz+MAP.maxz)/2});
 
 /* ---- points ---- */
@@ -85713,9 +85769,9 @@ function soloUnpack(o){ const M=GAME.md; const P=Array.isArray(o[5])?o[5]:[]; le
 const HEARD=[];
 { const f=notifyGunshot; notifyGunshot=function(s){ if(solo()&&GAME.phase==='live'&&s&&s.pos){ const now=GAME.time, k=kn(s); let e=HEARD.find(n=>n.k===k&&now-n.t<3&&(n.x-s.pos.x)**2+(n.z-s.pos.z)**2<100); if(!e){ e={k}; HEARD.push(e); if(HEARD.length>40) HEARD.shift(); } e.x=s.pos.x; e.y=s.pos.y; e.z=s.pos.z; e.t=now; } return f.apply(this,arguments); }; }
 /** the fights it can hear: places where two or more have fired in the last seconds */
-function fights(b){ const now=GAME.time, R=52*lerp(0.8,1.2,tlOf(b)), me=kn(b), L=[]; for(const n of HEARD){ if(now-n.t>4||n.t>now||n.k===me) continue; const d=Math.hypot(n.x-b.pos.x,n.z-b.pos.z); if(d>R||d<7) continue; const g=L.find(q=>Math.hypot(q.x-n.x,q.z-n.z)<24); if(g){ if(!g.w.includes(n.k)) g.w.push(n.k); g.x=(g.x+n.x)/2; g.z=(g.z+n.z)/2; g.t=Math.min(g.t,now-n.t); } else L.push({x:n.x,y:n.y,z:n.z,w:[n.k],t:now-n.t}); } return L; }
+function fights(b){ const now=GAME.time, R=52*lerp(0.8,1.2,tlOf(b))*(1+fewOf()*0.5), me=kn(b), L=[]; for(const n of HEARD){ if(now-n.t>4||n.t>now||n.k===me) continue; const d=Math.hypot(n.x-b.pos.x,n.z-b.pos.z); if(d>R||d<7) continue; const g=L.find(q=>Math.hypot(q.x-n.x,q.z-n.z)<24); if(g){ if(!g.w.includes(n.k)) g.w.push(n.k); g.x=(g.x+n.x)/2; g.z=(g.z+n.z)/2; g.t=Math.min(g.t,now-n.t); } else L.push({x:n.x,y:n.y,z:n.z,w:[n.k],t:now-n.t}); } return L; }
 function planSolo(b){
-  const M=GAME.md, B=bent(b), tl=tlOf(b), sharp=Math.random()<lerp(0.6,0.97,tl), m=b.md||{}, S=SQUAD[b.team], see=[], me=ptOf(b), T2=soloTop(), left=GAME.timer, late=left<75||!!M.ot, r={role:'roam',why:'look',goal:null,via:null,look:null,at:0,T:GAME.time};
+  const M=GAME.md, B=bent(b), tl=tlOf(b), sharp=Math.random()<lerp(0.6,0.97,tl), m=b.md||{}, S=SQUAD[b.team], see=[], me=ptOf(b), T2=soloTop(), left=GAME.timer, late=left<75||!!M.ot, fresh=GAME.time-(b.mdBorn||0)<6&&!b.visible?clamp((6-(GAME.time-b.mdBorn))/3,0,1):0, r={role:'roam',why:'look',goal:null,via:null,look:null,at:0,T:GAME.time};
   if(S) S.mem.forEach(e=>{ if(e.a.alive&&e.t<8) see.push(e); });
   const F=fights(b), top=T2[0], lead=me>=top&&me>T2[1], behind=top-me, ld=M.ld, hurt=b.hp<lerp(38,58,b.ai.cover)&&!b.visible, push=late&&!lead||top>=GAME.target-4&&!lead;
   const C=[], add=(p,w,role,why,x)=>C.push(Object.assign({x:p.x,y:p.y||0,z:p.z,w,role,why},x));
@@ -85726,8 +85782,10 @@ function planSolo(b){
   for(const f of F){ const two=f.w.length>1; if(two) add(f,6+B.sly*4.5+(push?2.5:0)-f.t*0.5-(hurt?8:0),'third','fight',{side:1}); else add(f,3.6+B.bold*2+(push?2:0)-f.t*0.6-(hurt?6:0),'hunt','heard'); }
   for(const f of M.falls){ const age=GAME.time-f.t, d=Math.hypot(f.x-b.pos.x,f.z-b.pos.z); if(age>8||d<8||d>62) continue; add(f,3.4+B.sly*2.4-age*0.45-(hurt?5:0),'third','after',{side:1}); }
   // nothing known: the places one has not looked at for a while; near the end rather the middle, where the others pass
-  const vis=S.visited, c=mapMid(), sz=Math.max(20,Math.hypot(MAP.maxx-MAP.minx,MAP.maxz-MAP.minz)/2);
-  MAPZONES.forEach((z,i)=>{ const v=vis.get(i), age=v===undefined?45:GAME.time-v; add({x:z.x,y:0,z:z.z},Math.min(age,45)*0.11-1-Math.hypot(z.x-c.x,z.z-c.z)/sz*(push?3:1.2)+(lead&&late?Math.hypot(z.x-c.x,z.z-c.z)/sz*3:0),'roam',push?'push':lead&&late?'lead':'look',{i}); });
+  const vis=S.visited, c=mapMid(), sz=Math.max(20,Math.hypot(MAP.maxx-MAP.minx,MAP.maxz-MAP.minz)/2), fw=fewOf()*5*loneOf(b);
+  MAPZONES.forEach((z,i)=>{ const v=vis.get(i), age=v===undefined?45:GAME.time-v; add({x:z.x,y:0,z:z.z},Math.min(age,45)*0.11-1-Math.hypot(z.x-c.x,z.z-c.z)/sz*((push?3:1.2)+fw)+(lead&&late?Math.hypot(z.x-c.x,z.z-c.z)/sz*3:0),'roam',push?'push':lead&&late?'lead':'look',{i}); });
+  // just come back: first a look round where one is, not straight into the nearest shots
+  if(fresh&&!push) for(const q of C) if(q.role!=='roam'&&q.why!=='seen') q.w-=5*fresh;
   let g=null,bs=-1e9; const ms=b.pos; for(const q of C){ const dx=q.x-ms.x, dz=q.z-ms.z, d=Math.hypot(dx,dz); if(d<6) continue; let s=q.w-d*0.085+Math.random()*lerp(5,2,tl);
     // not into the middle between two one knows of
     if(sharp&&q.role!=='third'){ let n=0; for(const e of see) if(Math.hypot(e.pos.x-q.x,e.pos.z-q.z)>5&&Math.hypot(e.pos.x-q.x,e.pos.z-q.z)<20) n++; s-=n*1.6; }
@@ -85854,13 +85912,17 @@ body.mdLoad #mdHud{width:max-content;min-width:clamp(236px,42vh,300px);max-width
 #mdCard{position:absolute;left:50%;bottom:15%;transform:translateX(-50%);opacity:0;transition:opacity .35s;background:linear-gradient(180deg,rgba(9,12,14,.86),rgba(9,12,14,.74));padding:14px 24px 15px;min-width:330px;border-top:2px solid var(--signal)} #mdCard.on{opacity:1} #mdCard h4{margin:0 0 8px;font-size:23px;font-weight:800;letter-spacing:.08em} #mdCard p{margin:5px 0;font-size:14.5px;font-weight:600;line-height:1.35;display:flex;gap:10px;align-items:center;white-space:nowrap} #mdCard p svg{width:20px;height:20px;flex:0 0 auto;color:var(--signal)}
 #mdIn{position:fixed;inset:0;pointer-events:none;opacity:0;z-index:3;background:radial-gradient(ellipse at 50% 58%,rgba(180,236,255,0) 22%,rgba(120,214,255,.34) 74%,rgba(210,244,255,.8) 100%)} #mdIn.on{animation:mdin .95s ease-out} body.mdQ #spec{display:none!important} #mdIn{transition:opacity .4s} #mdIn.gd:not(.on){opacity:.26}
 @keyframes mdin{0%{opacity:1;transform:scale(1.02)}30%{opacity:.85}100%{opacity:0;transform:scale(1.35)}}
+.mdMk .rg{display:none;z-index:-1;position:absolute;left:-25px;top:-44.5px;width:50px!important;height:50px!important;filter:drop-shadow(0 0 2px rgba(0,0,0,.85))!important;transform:rotate(-90deg)} .mdMk.mdrg .rg{display:block} .mdMk .rg circle{fill:rgba(9,12,14,.5);stroke:rgba(255,255,255,.2);stroke-width:5} .mdMk .rg circle+circle{fill:none;stroke:var(--r)} .mdMk.mdrg .g svg{transform:scale(.66)} .mdMk.mdrg em{top:7px} .mdMk.mdrg.mdlow em{top:-60px} .mdMk.mdjm .rg circle+circle,#mdSend.mdjm circle+circle{animation:mdjam .34s linear infinite} @keyframes mdjam{0%,49%{stroke:#37c8ff}50%,100%{stroke:#ff3b30}}
+#mdSend{position:absolute;left:50%;bottom:17%;transform:translateX(-50%);display:none;align-items:center;gap:13px;padding:8px 20px 8px 12px;background:rgba(9,12,14,.76);border-bottom:3px solid var(--r);z-index:6;color:var(--bone);pointer-events:none} #mdSend.on{display:flex;animation:mdsend .24s cubic-bezier(.2,1.5,.5,1)} @keyframes mdsend{0%{transform:translateX(-50%) scale(1.22);opacity:0}100%{transform:translateX(-50%);opacity:1}} #mdSend svg{width:58px;height:58px;transform:rotate(-90deg)} #mdSend circle{fill:none;stroke-width:5;stroke:rgba(255,255,255,.16)} #mdSend circle+circle{stroke:var(--r)} #mdSend .n{position:absolute;left:12px;width:58px;text-align:center;font-size:20px;font-weight:800;font-variant-numeric:tabular-nums} #mdSend .w{font-size:18px;font-weight:800;line-height:1.2;max-width:46vw} #mdSend.mdjm .w{color:#ffc37a}
+#mdIn.sd{animation:mdinS .6s ease-out} @keyframes mdinS{0%{opacity:.95}100%{opacity:0}}
+body.touch .mdMk .rg{left:-22px;top:-39px;width:44px!important;height:44px!important} body.touch #mdSend{bottom:12%;padding:4px 12px 4px 7px;gap:8px;border-bottom-width:2px} body.touch #mdSend svg{width:42px;height:42px} body.touch #mdSend .n{left:7px;width:42px;font-size:15px} body.touch #mdSend .w{font-size:13px;max-width:30vw}
 body.mdOn #spec{bottom:calc(17% - 34px)} body.touch.mdOn #spec{top:auto!important;bottom:7%} body.touch.mdOn #hud:has(#mdBack.on) #spec{bottom:calc(12% + 46px)}
 body.mdOn #enemyct,body.mdOn #edots{display:none!important}
-body.touch #mdHud{top:calc(var(--tbh,34px) + 3px);width:188px} body.touch #mdHud .go i{height:3px} body.touch.mdLoad #mdHud .go i{height:auto} body.touch #mdHud .go u{font-size:10px;min-width:22px} body.touch.mdLoad #mdHud{width:max-content;min-width:206px;max-width:46vw} body.touch.mdCarry #hud .tcc[data-id="brPick"],body.touch.mdCarry .tcc[data-id="brPick"]{border-color:var(--ally);background:rgba(16,44,58,.72)} body.touch.mdCarry .tcc[data-id="brPick"] svg{transform:translateY(-16%) scale(.84)} body.touch.mdCarry .tcc[data-id="brPick"] b{display:block!important;position:absolute;left:-20%;right:-20%;bottom:13%;font-size:12px;line-height:1;font-weight:800;text-align:center;color:#fff;opacity:1;visibility:visible;text-shadow:0 1px 2px #000} body.touch #mdHud .go s{width:14px;height:11.5px} body.touch #mdHud .la{margin-top:3px;padding:4px 9px 5px 6px;gap:6px;border-left-width:3px} body.touch #mdHud .la svg{width:20px;height:20px} body.touch #mdHud .la .t{font-size:13px} body.touch #mdHud .la .s{font-size:13px} @media (max-width:700px){ body.touch.mdLoad #mdHud{min-width:180px} body.touch #mdHud .la{gap:5px;padding:4px 7px 5px 5px;transform:translateX(9px)} body.touch #mdHud .la svg{width:18px;height:18px} body.touch #mdHud .la .t,body.touch #mdHud .la .s{font-size:12px} } @media (max-width:600px){ body.touch.mdLoad #mdHud{min-width:150px} body.touch #mdHud .la{gap:4px;transform:translateX(23px)} body.touch #mdHud .la svg{width:16px;height:16px} body.touch #mdHud .la .t,body.touch #mdHud .la .s{font-size:11px} }
+body.touch #mdHud{top:calc(var(--tbh,34px) + 3px);width:188px} body.touch #mdHud .go i{height:3px} body.touch.mdLoad #mdHud .go i{height:auto} body.touch #mdHud .go u{font-size:10px;min-width:22px} body.touch.mdLoad #mdHud{width:max-content;min-width:206px;max-width:46vw} body.touch.mdCarry #hud .tcc[data-id="brPick"],body.touch.mdCarry .tcc[data-id="brPick"]{border-color:var(--ally);background:rgba(16,44,58,.72)} body.touch.mdCarry .tcc[data-id="brPick"] svg{transform:translateY(-16%) scale(.84)} body.touch.mdCarry .tcc[data-id="brPick"] b{display:block!important;position:absolute;left:-20%;right:-20%;bottom:13%;font-size:12px;line-height:1;font-weight:800;text-align:center;color:#fff;opacity:1;visibility:visible;text-shadow:0 1px 2px #000} body.touch #mdHud .go s{width:14px;height:11.5px} body.touch #mdHud .la{margin-top:3px;padding:4px 9px 5px 6px;gap:6px;border-left-width:3px} body.touch #mdHud .la svg{width:20px;height:20px} body.touch #mdHud .la .t{font-size:13px} body.touch #mdHud .la .s{font-size:13px} body.touch.mdOn #comms .cm:nth-last-child(n+3){display:none} body.touch.mdOn #comms{max-height:126px} body.touch.mdOn #comms .cm span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden} body.touch.mdLoad #comms{top:calc(var(--cmy) + 5px)} @media (max-width:700px){ body.touch.mdLoad #mdHud{min-width:180px} body.touch #mdHud .la{gap:5px;padding:4px 7px 5px 5px;transform:translateX(9px)} body.touch #mdHud .la svg{width:18px;height:18px} body.touch #mdHud .la .t,body.touch #mdHud .la .s{font-size:12px} } @media (max-width:600px){ body.touch #mdSend{bottom:20%} body.touch.mdLoad #mdHud{min-width:150px} body.touch #mdHud .la{gap:4px;transform:translateX(23px)} body.touch #mdHud .la svg{width:16px;height:16px} body.touch #mdHud .la .t,body.touch #mdHud .la .s{font-size:11px} }
 body.touch .mdMk svg{width:28px;height:28px} body.touch .mdMk .g{top:-31px} body.touch .mdMk .ar{top:-17px} body.touch .mdMk .ar::after{left:21px;top:-15px;width:17px;height:30px} body.touch .mdMk em{font-size:11px} body.touch .mdMk.mdlow em{top:-45px} body.touch #mdSay .a{font-size:20px} body.touch #mdSay .b{font-size:11.5px;margin-top:1px} body.touch #mdSay.sm .a{font-size:15px} body.touch #mdSay .l{margin-top:3px} body.touch #mdSay{top:27%;padding:3px 38px 4px}
 body.touch #mdBack{bottom:12%;padding:4px 12px 4px 7px;gap:8px} body.touch #mdBack svg{width:32px;height:32px} body.touch #mdBack .n{left:7px;width:32px;font-size:15px} body.touch #mdBack .by{font-size:12.5px} body.touch #mdBack .w{font-size:11px} body.touch #mdCard{padding:8px 14px 9px;min-width:0;width:max-content;max-width:40vw;box-sizing:border-box;bottom:9%} body.touch #mdCard p{white-space:normal;line-height:1.25} body.touch #mdCard h4{font-size:16px;margin-bottom:3px} body.touch #mdCard p{font-size:12px;margin:2px 0} body.touch #mdCard p svg{width:15px;height:15px}
 body.shU.mdOn:is(.w3,.w3h):not(.rmbr) #endcard .card:has(>.shRt){column-gap:34%} body.shU.mdOn.mdSolo:not(.touch):is(.w3,.w3h):not(.rmbr) #endcard .card:has(>.shRt){column-gap:37%} body.shU.mdOn.touch:is(.w3,.w3h):not(.rmbr) #endcard .card:has(>.shRt){column-gap:24%} body.shU.mdOn.touch.mdSolo:is(.w3,.w3h):not(.rmbr) #endcard .card:has(>.shRt){column-gap:33%}
-@media (prefers-reduced-motion:reduce){ #mdSay.on{animation-timing-function:steps(1)} #mdHud .la.hot::before,#mdHud .la.hot svg,#mdHud .la.hot .t,#mdHud .go s.new{animation:none} }
+@media (prefers-reduced-motion:reduce){ #mdSay.on{animation-timing-function:steps(1)} #mdHud .la.hot::before,#mdHud .la.hot svg,#mdHud .la.hot .t,#mdHud .go s.new,#mdSend.on,#mdIn.sd{animation:none} .mdMk.mdjm .rg circle+circle,#mdSend.mdjm circle+circle{animation:none;stroke:#ffc37a} }
 body.mdLoad .mdT{display:grid!important;grid-template-columns:minmax(0,1fr) 38px 38px 38px 38px 38px!important;gap:6px!important;align-items:center} body.mdLoad .mdT svg{width:20px;height:20px;vertical-align:middle} body.mdLoad .mdT .c{font-weight:800;color:#ffc37a} body.mdLoad .mdT .d{font-weight:800;color:#8fdcff} body.mdLoad .mdT .z{font-weight:400;color:var(--steel);opacity:.55}
 .mdLg{display:flex;flex-wrap:wrap;gap:4px 22px;font-size:12px;color:#c4ced2;padding:8px 2px 0} .mdLg span{display:inline-flex;align-items:center;gap:7px} .mdLg svg{width:18px;height:18px;flex:none} .mdLg .c{color:#ffc37a} .mdLg .d{color:#8fdcff}
 body.touch.mdLoad .mdT{grid-template-columns:minmax(0,1fr) 25px 25px 24px 24px!important;gap:3px!important} body.touch.mdLoad .mdT>.a{display:none!important} body.touch.mdLoad .mdT svg{width:17px;height:17px}
@@ -85877,7 +85939,7 @@ const BOXM=PIC('<g transform="translate(2 1.500)">'+CRATE('currentColor',INK)+'<
   BOXO=PIC('<path fill="rgba(9,12,14,.8)" stroke="currentColor" stroke-width="2.800" stroke-linejoin="round" d="M16 1.800 29 5.500v11c0 7-5 11.500-13 14-8-2.500-13-7-13-14v-11z"/><g transform="translate(8.300 8.500) scale(.55)">'+CRATE('currentColor',INK,2.4)+'</g>'), BOXF=PIC('<path fill="currentColor" stroke="'+INK+'" stroke-width="1.200" stroke-linejoin="round" d="M16 .8 31.200 16 16 31.200.8 16z"/><g transform="translate(7.700 8.800) scale(.59)">'+CRATE(INK,'currentColor',2.4)+'</g>');
 /* the place it is brought to: a flag over a deck */
 const FLG=PIC('<path fill="currentColor" d="M7 1.500h3.400l19 7.300-19 7.300V25H7z"/><path fill="currentColor" d="M1.500 27.200c0-2 3.200-3.400 7.200-3.400s7.200 1.400 7.200 3.400-3.200 3.400-7.200 3.400-7.200-1.400-7.200-3.400z"/>');
-const ICO={swords:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 4l12 12M20 4L8 16M14 18l4-4M6 14l4 4M17 17l3 3M7 17l-3 3"/></svg>',back:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20V7M6 12l6-6 6 6M5 3h14"/></svg>',one:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3h10M7 21h10M8 3c0 5 8 6 8 9s-8 4-8 9M16 3c0 5-8 6-8 9s8 4 8 9"/></svg>',box:BOX,flag:FLG,nogun:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9h15v3h-6l-1.500 4H6.500L7.500 12H3zM4 21 20 3"/></svg>',plus:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>',move:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h14M13 6l6 6-6 6"/></svg>'};
+const ICO={swords:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 4l12 12M20 4L8 16M14 18l4-4M6 14l4 4M17 17l3 3M7 17l-3 3"/></svg>',back:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20V7M6 12l6-6 6 6M5 3h14"/></svg>',send:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4.500 9.500A8 8 0 1 1 4 13M4 4.500v5h5"/><circle cx="12" cy="12" r="2.200" fill="currentColor" stroke="none"/></svg>',one:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3h10M7 21h10M8 3c0 5 8 6 8 9s-8 4-8 9M16 3c0 5-8 6-8 9s8 4 8 9"/></svg>',box:BOX,flag:FLG,nogun:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9h15v3h-6l-1.500 4H6.500L7.500 12H3zM4 21 20 3"/></svg>',plus:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>',move:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h14M13 6l6 6-6 6"/></svg>'};
 RC.ico=ICO;
 const HX=h=>'#'+h.toString(16).padStart(6,'0');
 /* ---- who has done what: in the list during the match (TAB) and in the one after it ---- */
@@ -85890,23 +85952,28 @@ const deedLegend=()=>'<div class="mdLg" data-noi18n><span class="c">'+BOX+'<b>'+
 { const f=showScoreboard; showScoreboard=function(on){ const r=f.apply(this,arguments); if(!on||!GAME.md||!GAME.md.load||GAME.phase==='menu') return r;
     const by=RC.byDeed(); E('sbwrap').innerHTML=['A','B'].map(t=>'<div class="sbteam"><div class="sbhead"><span style="color:'+(t==='A'?'var(--ally)':'var(--hostile)')+'">'+(t==='A'?GAME.nameA:GAME.nameB)+'</span><span>DELIVERED '+pts(t)+'</span></div><div class="sbcols mdT">'+deedHead('OPERATOR')+'</div>'+actors.filter(a=>a.team===t&&!a.spectator).sort(by).map(a=>'<div class="sbrow mdT'+(a.alive?'':' dead')+'"><span>'+a.name+(a.isPlayer?' ◂':'')+'</span>'+deedCells(a)+'</div>').join('')+'</div>').join('')+deedLegend(); return r; }; }
 let H=null;
+const RGL=2*Math.PI*21, RGC='<circle cx="25" cy="25" r="21"/><circle cx="25" cy="25" r="21" stroke-dasharray="'+RGL.toFixed(1)+'" stroke-dashoffset="'+RGL.toFixed(1)+'"/>';
 function hudMake(){
   if(H) return H; const h=el.hud, mk=(id,html,cls)=>{ const d=document.createElement('div'); if(id) d.id=id; if(cls) d.className=cls; d.innerHTML=html||''; h.appendChild(d); return d; };
-  const b=mk('mdHud','<div class="go"><i class="a"><b></b></i><u></u><i class="b"><b></b></i></div><div class="la"><span class="ic"></span><div class="t"></div><div class="s"></div></div>'), m=mk('','<div class="g">'+BOX+'</div><span class="ar"></span><em></em>','mdMk');
+  const b=mk('mdHud','<div class="go"><i class="a"><b></b></i><u></u><i class="b"><b></b></i></div><div class="la"><span class="ic"></span><div class="t"></div><div class="s"></div></div>'), m=mk('','<div class="g">'+BOX+'</div><span class="ar"></span><em></em><svg class="rg" viewBox="0 0 50 50">'+RGC+'</svg>','mdMk'), snd_=mk('mdSend','<svg viewBox="0 0 50 50">'+RGC+'</svg><span class="n"></span><span class="w"></span>');
   const say=mk('mdSay','<div class="a"></div><div class="b"></div><div class="l"></div>'), bk=mk('mdBack','<svg viewBox="0 0 46 46"><circle cx="23" cy="23" r="20"/><circle cx="23" cy="23" r="20" stroke-dasharray="125.7"/></svg><span class="n"></span><span class="q"><b class="by"></b><span class="w"></span></span>'), card=mk('mdCard',''), put=mk('mdPut','<span></span><i style="font-style:normal"></i>'), inn=document.createElement('div'); inn.id='mdIn'; document.body.appendChild(inn);
   say.setAttribute('aria-live','polite');
-  return H={put,b,a:b.querySelector('i.a b'),f:b.querySelector('i.b b'),u:b.querySelector('u'),la:b.querySelector('.la'),t:b.querySelector('.t'),ic:b.querySelector('.ic'),s:b.querySelector('.s'),pa:b.querySelector('i.a'),pb:b.querySelector('i.b'),m,mg:m.querySelector('.g'),say,bk,bc:bk.querySelectorAll('circle')[1],bn:bk.querySelector('.n'),bw:bk.querySelector('.w'),by:bk.querySelector('.by'),card,inn,c:{}};
+  return H={sd:snd_,sdc:snd_.querySelectorAll('circle')[1],sdn:snd_.querySelector('.n'),sdw:snd_.querySelector('.w'),mc:m.querySelectorAll('.rg circle')[1],put,b,a:b.querySelector('i.a b'),f:b.querySelector('i.b b'),u:b.querySelector('u'),la:b.querySelector('.la'),t:b.querySelector('.t'),ic:b.querySelector('.ic'),s:b.querySelector('.s'),pa:b.querySelector('i.a'),pb:b.querySelector('i.b'),m,mg:m.querySelector('.g'),say,bk,bc:bk.querySelectorAll('circle')[1],bn:bk.querySelector('.n'),bw:bk.querySelector('.w'),by:bk.querySelector('.by'),card,inn,c:{}};
 }
 const set=(k,e,v)=>{ if(H.c[k]!==v){ H.c[k]=v; e.textContent=v; } }, css=(k,e,p,v)=>{ if(H.c[k]!==v){ H.c[k]=v; e.style.setProperty(p,v); } };
-function hudOn(){ hudMake(); const B=document.body.classList, M=GAME.md; B.add('mdOn'); B.toggle('mdLoad',!!M.load); if(M.load){ const one='<s>'+BOX+'</s>'; H.pa.innerHTML=H.pb.innerHTML=one.repeat(RULE.hako.pt); } else if(!H.a.isConnected){ H.pa.innerHTML=H.pb.innerHTML=''; H.pa.appendChild(H.a); H.pb.appendChild(H.f); } H.u.style.display=M.load?'none':''; H.c={}; H.say.classList.remove('on'); H.bk.classList.remove('on'); H.m.style.display='none'; H.m._on=0; H.cardU=0; cardOff(); }
-function hudOff(){ document.body.classList.remove('mdOn','mdLoad','mdQ','mdCarry'); el.comms.style.opacity=''; if(!H) return; H.m.style.display='none'; H.m._on=0; H.say.classList.remove('on'); H.bk.classList.remove('on'); H.inn.classList.remove('on','gd'); cardOff(); }
+function hudOn(){ hudMake(); const B=document.body.classList, M=GAME.md; B.add('mdOn'); B.toggle('mdLoad',!!M.load); if(M.load){ const one='<s>'+BOX+'</s>'; H.pa.innerHTML=H.pb.innerHTML=one.repeat(RULE.hako.pt); } else if(!H.a.isConnected){ H.pa.innerHTML=H.pb.innerHTML=''; H.pa.appendChild(H.a); H.pb.appendChild(H.f); } H.u.style.display=M.load?'none':''; H.c={}; H.say.classList.remove('on'); H.bk.classList.remove('on'); H.sd.classList.remove('on'); H.m.style.display='none'; H.m._on=0; H.cardU=0; cardOff(); }
+function hudOff(){ document.body.classList.remove('mdOn','mdLoad','mdQ','mdCarry'); el.comms.style.opacity=''; if(!H) return; H.m.style.display='none'; H.m._on=0; H.say.classList.remove('on'); H.bk.classList.remove('on'); H.sd.classList.remove('on'); H.inn.classList.remove('on','gd','sd'); cardOff(); }
 const HAKO_L=[['box','md_hako_1'],['flag','md_hako_2'],['nogun','md_hako_3']];
 /** the three lines before it begins: what this is about, in the time the count takes */
 function cardOn(){ const M=GAME.md, L=M.solo?SOLO_L:M.k==='hako'?HAKO_L:[['swords','md_ran_1'],['back','md_ran_2'],['one','md_ran_3']]; H.card.innerHTML='<h4>'+esc(RC.title(M.k,M.solo))+'</h4>'+L.map(([i,k])=>'<p>'+ICO[i]+'<span>'+esc(T(k,{n:GAME.target}))+'</span></p>').join(''); H.card.classList.add('on'); }
 function cardOff(){ if(H) H.card.classList.remove('on'); }
 /** one line for what has happened. sm: a small one; a big one is not pushed off by a small one */
 let sayB=0;
-function say(a,kind,sec,b,sm){ if(!H||!GAME.md) return; const now=GAME.time; if(sm&&now<sayB) return; const c=kind==='you'||kind==='good'?HX(OWN):kind==='bad'?HX(FOE):kind==='free'?'#ffc37a':'var(--bone)'; const e=H.say; e.classList.remove('on'); e.classList.toggle('sm',!!sm); e.style.setProperty('--c',c); e.style.setProperty('--t',(sec||1.8)+'s'); e.children[0].textContent=a; e.children[1].textContent=b||''; e.children[1].style.display=b?'':'none'; void e.offsetWidth; e.classList.add('on'); if(!sm) sayB=now+(sec||1.8)*0.8; GAME.md.sayU=now+(sec||1.8)*0.9; }
+function say(a,kind,sec,b,sm){ if(!H||!GAME.md) return; const now=GAME.time; if(sm&&now<sayB) return; const c=kind==='you'||kind==='good'?HX(OWN):kind==='bad'?HX(FOE):kind==='free'?'#ffc37a':'var(--bone)'; const e=H.say; e.classList.remove('on'); e.classList.toggle('sm',!!sm); e.style.setProperty('--c',c); e.style.setProperty('--t',(sec||1.8)+'s'); e.children[0].textContent=a; e.children[1].textContent=b||''; e.children[1].style.display=b?'':'none'; void e.offsetWidth; e.classList.add('on'); if(!sm) sayB=now+(sec||1.8)*0.8; GAME.md.sayU=now+(sec||1.8)*0.9; { const t=e.offsetTop-sayM(); H.sy=[e.offsetWidth/2-20,t,t+e.offsetHeight]; } }
+/** the words go down below a kill notice (its margin): so far */
+const sayM=()=>H.say._hl&&H.say._hl.marginTop||0;
+/** words that no longer hold are taken down at once */
+function unsay(a){ if(a&&H.say.children[0].textContent===a&&GAME.md.sayU>GAME.time){ H.say.classList.remove('on'); GAME.md.sayU=0; sayB=0; } }
 const _mk=new V3();
 /** a mark over a place: at the edge of the picture (with an arrow) when it is behind one */
 function mark(e,x,y,z,c,txt,show,by){
@@ -85916,6 +85983,7 @@ function mark(e,x,y,z,c,txt,show,by){
   const out=bh||Math.abs(u)>mx||v>my1||v<my0; if(out){ const k=Math.min(mx/Math.max(Math.abs(u),1e-3),(v>0?my1:-my0)/Math.max(Math.abs(v),1e-3)); if(k<1||bh){ u*=Math.min(k,bh?k:1); v*=Math.min(k,bh?k:1); } v=clamp(v,my2,my1); u=clamp(u,-(TOUCHDEV.on?mx:mx-0.16*clamp((-v-0.02)/0.14,0,1)),mx); }      // (and beside the mates' words, not on them)
   const X=(u*0.5+0.5)*W, yl=clamp(0.172*Hh,70,124)+(TOUCHDEV.on?76:88); let Y=Math.max((-v*0.5+0.5)*Hh,Math.abs(X-W/2)<clamp(0.35*Hh,196,252)/2+22?yl:0);
   { const t=Hh/2-(TOUCHDEV.on?26:34), k=clamp(1.5-Math.abs(X-W/2)/44,0,1); if(!out&&Y>t&&Y<Hh/2+40) Y=lerp(Y,t,k); }      // above the crosshair, not on it
+  if(!out&&H.sy&&GAME.md.sayU>GAME.time&&Math.abs(X-W/2)<H.sy[0]+20){ const m=sayM(); if(Y>H.sy[1]+m-8&&Y<H.sy[2]+m+50) Y=H.sy[2]+m+50; }      // (nor on the words that are up just now)
   if(by&&by._on&&Math.abs(X-by._px)<58&&Math.abs(Y-by._py)<36) Y=by._py-36>yl?by._py-36:by._py+36;      // two marks one over the other
   e._px=X; e._py=Y; const tr='translate('+X.toFixed(1)+'px,'+Y.toFixed(1)+'px)'; if(e._x!==tr) e.style.transform=e._x=tr; if(e._o!==out){ e._o=out; e.classList.toggle('edge',out); } { const dn=out&&v<0&&Math.abs(v)*Hh>Math.abs(u)*W*0.4; if(e._dn!==dn){ e._dn=dn; e.classList.toggle('mdlow',dn); } } if(out) e.children[1].style.transform='rotate('+Math.atan2(-v*Hh,u*W).toFixed(2)+'rad)';
   if(e._c!==c){ e._c=c; e.style.setProperty('--c',c); } if(e._t!==txt){ e._t=txt; e.children[2].textContent=txt; }
@@ -85940,15 +86008,31 @@ const _hp=new V3();
 function nowDo(L,t){
   const c=L.st==='held'?L.who:null, sp=player.spectator;
   if(L.st==='away') return ['md_h_wait',FREE,_hp.copy(LAY.mid).setY(LAY.mid.y+1.1),BOXM,Math.max(1,Math.ceil(L.left))];
+  if(!c&&L.gr&&L.bs) return [L.bs===2&&!sp&&t!==L.gr?'md_h_sendX':!sp&&t===L.gr?'md_h_sendF':'md_h_send',L.bs===2?FREE:sp?tint(other(L.gr)):t===L.gr?FOE:OWN,_hp.set(L.x,L.y+1.0,L.z),BOXD,sec1(ringLeft(L))];
+  if(!c&&L.gr&&!sp&&t!==L.gr) return ['md_h_sendGo',FREE,_hp.set(L.x,L.y+1.0,L.z),BOXD];
   if(!c) return [L.st==='mid'?'md_h_get':'md_h_lost',FREE,_hp.set(L.x,L.y+1.0,L.z),L.st==='mid'?BOXM:BOXD];
   if(c===player&&!sp){ const q=LAY.pad[t], w=slowLeft(L); return [w?'md_h_slow':'md_h_home',OWN,_hp.set(q.x,q.y+2.0,q.z),FLG,w||null]; }
   const y=c.pos.y+(c.crouch>0.5?1.75:2.25); _hp.set(c.pos.x,y,c.pos.z); if(sp) return ['md_h_by',tint(c.team),_hp,c.team==='A'?BOXO:BOXF,null,c.name]; return c.team===t?['md_h_ours',OWN,_hp,BOXO]:['md_h_theirs',FOE,_hp,BOXF]; }
 let hotK='';
+/** seconds with one figure behind the point, as the language writes it */
+const sec1=v=>{ const s=v.toFixed(1), l=I18N.lang||'ja'; return /^(es|pt|fr|de|ru)/.test(l)?s.replace('.',','):s; };
+/** the ring, on the screen: round the mark for everybody, and before one's feet for who stands in it to send it back. Being in it is judged here just as the host does it */
+let rgIn=false;
+function ringHud(L,t,live){
+  const g=L.st==='down'&&L.gr, on=!!g&&(L.bs>0||L.bk>0.004), col=g?HX(tint(other(L.gr))):'', off=(RGL*(1-(g?L.bk:0))).toFixed(1), jam=!!g&&L.bs===2, e=H.m; if(H.c.rn!==on){ H.c.rn=on; e.classList.toggle('mdrg',on); } if(H.c.rx!==jam){ H.c.rx=jam; e.classList.toggle('mdjm',jam); H.sd.classList.toggle('mdjm',jam); }
+  if(g){ css('rc',e,'--r',col); css('ro',H.mc,'stroke-dashoffset',off); }
+  const me=!!g&&live&&player.alive&&!player.spectator&&t!==L.gr&&inRing(player,L); if(me!==rgIn){ rgIn=me; H.sd.classList.toggle('on',me); if(me){ H.inn.classList.remove('on','sd'); void H.inn.offsetWidth; H.inn.classList.add('sd'); H.inn.onanimationend=()=>H.inn.classList.remove('sd'); } if(live) snd('mdRing',me?1:0.6,0,me?1:2); }
+  if(me){ css('sc',H.sd,'--r',jam?'#ffc37a':col); css('so',H.sdc,'stroke-dashoffset',off); set('sn',H.sdn,sec1(ringLeft(L))); set('sw',H.sdw,T(jam?'md_b_jam':'md_b_send')); }
+  // the first times it lies on somebody's ground: what that means
+  if(H.c.tp&&L.st!=='down'){ unsay(H.c.tp); H.c.tp=''; }      // (taken up: the hint is over)
+  if(g&&live&&!player.spectator&&player.alive&&L.t>1.2&&L.t<6&&!L.bs&&H.c.tip!==L.n&&GAME.time>(GAME.md.sayU||0)){ H.c.tip=L.n; const k=t===L.gr?'rc_md_r2':'rc_md_r1'; let n=9; try{ n=+localStorage.getItem(k)||0; localStorage.setItem(k,String(n+1)); }catch(x){} if(n<3) say(H.c.tp=T(t===L.gr?'md_t_own':'md_t_send'),'you',4.2,T(t===L.gr?'md_t_own2':'md_t_send2')); }
+}
 function loadHud(L,t,live,dt){
   const on=GAME.phase!=='over'&&GAME.phase!=='intro'&&!GAME.md.done, q=nowDo(L,t), p=q[2], me=player.alive&&!player.spectator, hv=me&&holds(player), at=!!SPOV.t&&!player.alive&&!player.spectator?SPOV.t:null, d=Math.hypot(camera.position.x-p.x,camera.position.y-1-(p.y-1),camera.position.z-p.z), own=at&&holds(at); if(!GAME.md.mk) GAME.md.mk=[H.m];
-  if(H.c.mk!==q[3]){ H.c.mk=q[3]; H.mg.innerHTML=q[3]; } mark(H.m,p.x,p.y,p.z,HX(q[1]),q[0]==='md_h_wait'?q[4]+'':Math.round(d)+'m',on&&!own&&!(d<2.2&&!L.who)); { const c=(GAME.phase==='prep'?GAME.phaseT<3.1:GAME.md.t<0.9)&&Math.abs(H.m._px-VW()/2)<VW()*0.15&&Math.abs(H.m._py-VH()*0.36)<VH()*0.2?'0':''; if(H.c.mo!==c){ H.c.mo=c; H.m.style.opacity=c; } }      // (3, 2, 1: the figures alone)
+  if(H.c.mk!==q[3]){ H.c.mk=q[3]; H.mg.innerHTML=q[3]; } mark(H.m,p.x,p.y,p.z,HX(q[1]),q[0]==='md_h_wait'?q[4]+'':Math.round(d)+'m',on&&!own&&!rgIn&&!(d<2.2&&!L.who)); { const c=(GAME.phase==='prep'?GAME.phaseT<3.1:GAME.md.t<0.9)&&Math.abs(H.m._px-VW()/2)<VW()*0.15&&Math.abs(H.m._py-VH()*0.36)<VH()*0.2?'0':''; if(H.c.mo!==c){ H.c.mo=c; H.m.style.opacity=c; } }      // (3, 2, 1: the figures alone)
+  ringHud(L,t,live);
   hudT2-=dt; if(hudT2>0) return; hudT2=0.08; css('lc',H.la,'--c',HX(q[1])); if(H.c.ic!==q[3]){ H.c.ic=q[3]; H.ic.innerHTML=q[3]; }
-  set('t',H.t,T(q[0],{n:q[4]||0,name:q[5]||''})); set('s',H.s,on&&q[0]!=='md_h_wait'&&!own?Math.round(d)+'m':''); H.la.style.visibility=on||GAME.phase==='prep'?'':'hidden';
+  set('t',H.t,T(q[0],{n:q[4]||0,name:q[5]||''})); set('s',H.s,on&&q[0]!=='md_h_wait'&&!own&&!rgIn?Math.round(d)+'m':''); H.la.style.visibility=on||GAME.phase==='prep'?'':'hidden';
   const k=q[0]; if(k!==hotK){ hotK=k; H.la.classList.remove('hot'); void H.la.offsetWidth; if(live) H.la.classList.add('hot'); }
   for(const [e,s] of [[H.pa,t],[H.pb,other(t)]]) for(let i=0,n=e.children.length;i<n;i++){ const b=e.children[e===H.pa?n-1-i:i], y=i<pts(s); if(b._y!==y){ b.classList.toggle('new',y&&b._y===false); b._y=y; b.classList.toggle('on',y); } }
   if(hv){ const pd=window.RCPad&&RCPad.use?RCPad.name('fire'):''; if(H.c.pd!==pd){ H.c.pd=pd; H.put.children[0].innerHTML=pd?'<b>'+esc(pd)+'</b>':'<svg viewBox="0 0 24 34" fill="none" stroke="currentColor" stroke-width="2"><path fill="var(--signal)" stroke="none" d="M11.200 2.500C6 2.500 3 6.500 3 11v3h8.200z"/><rect x="2.500" y="2" width="19" height="30" rx="9.500"/><path d="M2.500 14.500h19M12 2v12.500"/></svg>'; } set('pt',H.put.children[1],T('md_h_put')); }
@@ -85960,7 +86044,7 @@ RC.map=function(c,map,px,b,big){
   const M=GAME.md; if(!M||!LAY) return; const r=big?1.7:1, t=mine();
   const L=M.load; if(L){ const clip=(x,y)=>{ if(!big){ const d=Math.hypot(x-90,y-90); if(d>76){ x=90+(x-90)*76/d; y=90+(y-90)*76/d; } } return [x,y]; };
     for(const s of ['A','B']){ const q=LAY.pad[s], [x,y]=clip(...map(q.x,q.z)), col=s===t?'#37c8ff':'#ff3b30'; c.save(); c.translate(x,y); c.scale(r,r); c.fillStyle='rgba(8,10,12,.85)'; c.fillRect(-7.5,-7.5,15,15); c.strokeStyle=col; c.lineWidth=1.8; c.strokeRect(-6.6,-6.6,13.2,13.2); c.fillStyle=col; c.beginPath(); c.moveTo(-3,-4.6); c.lineTo(4.2,-4.6); c.lineTo(2.4,-1.9); c.lineTo(4.2,0.8); c.lineTo(-1.6,0.8); c.lineTo(-1.6,4.8); c.lineTo(-3,4.8); c.closePath(); c.fill(); c.restore(); }
-    const own=L.st==='held'&&L.who===player&&!player.spectator; loadAt(_mk); if(!own){ const [x,y]=clip(...map(_mk.x,_mk.z)), col=L.st==='away'?'rgba(190,176,156,.75)':HX(L.who?tint(L.who.team):FREE); c.save(); c.translate(x,y); c.scale(r*1.08,r*1.08); if(L.st!=='away'){ const k=(GAME.time*0.9)%1; c.strokeStyle=col; c.globalAlpha=1-k; c.lineWidth=1.6; c.beginPath(); c.arc(0,0,6+8*k,0,TAU); c.stroke(); c.globalAlpha=1; } if(L.who){ const f=L.who.team!==t; c.beginPath(); if(f){ c.moveTo(0,-11.5); c.lineTo(11.5,0); c.lineTo(0,11.5); c.lineTo(-11.5,0); } else { c.moveTo(0,-10.5); c.lineTo(9.5,-7.5); c.lineTo(9.5,2); c.quadraticCurveTo(8.5,9,0,12); c.quadraticCurveTo(-8.5,9,-9.5,2); c.lineTo(-9.5,-7.5); } c.closePath(); c.fillStyle='rgba(8,10,12,.9)'; c.fill(); c.strokeStyle=col; c.lineWidth=1.8; c.stroke(); c.scale(0.78,0.78); } c.beginPath(); c.moveTo(-6,-3); c.lineTo(0,-6.2); c.lineTo(6,-3); c.lineTo(6,3.6); c.lineTo(0,6.8); c.lineTo(-6,3.6); c.closePath(); c.lineWidth=2.6; c.strokeStyle='rgba(8,10,12,.95)'; c.stroke(); c.fillStyle=col; c.fill(); c.lineWidth=1.3; c.beginPath(); c.moveTo(-5.4,-2.8); c.lineTo(0,0); c.lineTo(5.4,-2.8); c.moveTo(0,0); c.lineTo(0,6); c.stroke(); c.restore(); } }
+    const own=L.st==='held'&&L.who===player&&!player.spectator; loadAt(_mk); if(!own){ const [x,y]=clip(...map(_mk.x,_mk.z)), col=L.st==='away'?'rgba(190,176,156,.75)':HX(L.who?tint(L.who.team):FREE); c.save(); c.translate(x,y); c.scale(r*1.08,r*1.08); if(L.st!=='away'){ const k=(GAME.time*0.9)%1; c.strokeStyle=col; c.globalAlpha=1-k; c.lineWidth=1.6; c.beginPath(); c.arc(0,0,6+8*k,0,TAU); c.stroke(); c.globalAlpha=1; } if(L.who){ const f=L.who.team!==t; c.beginPath(); if(f){ c.moveTo(0,-11.5); c.lineTo(11.5,0); c.lineTo(0,11.5); c.lineTo(-11.5,0); } else { c.moveTo(0,-10.5); c.lineTo(9.5,-7.5); c.lineTo(9.5,2); c.quadraticCurveTo(8.5,9,0,12); c.quadraticCurveTo(-8.5,9,-9.5,2); c.lineTo(-9.5,-7.5); } c.closePath(); c.fillStyle='rgba(8,10,12,.9)'; c.fill(); c.strokeStyle=col; c.lineWidth=1.8; c.stroke(); c.scale(0.78,0.78); } c.beginPath(); c.moveTo(-6,-3); c.lineTo(0,-6.2); c.lineTo(6,-3); c.lineTo(6,3.6); c.lineTo(0,6.8); c.lineTo(-6,3.6); c.closePath(); c.lineWidth=2.6; c.strokeStyle='rgba(8,10,12,.95)'; c.stroke(); c.fillStyle=col; c.fill(); c.lineWidth=1.3; c.beginPath(); c.moveTo(-5.4,-2.8); c.lineTo(0,0); c.lineTo(5.4,-2.8); c.moveTo(0,0); c.lineTo(0,6); c.stroke(); if(L.gr&&(L.bs||L.bk>0.02)){ c.lineWidth=5; c.strokeStyle='rgba(8,10,12,.85)'; c.beginPath(); c.arc(0,0,11,0,TAU); c.stroke(); c.lineWidth=3; c.strokeStyle=L.bs===2&&GAME.time%0.34<0.17?HX(tint(L.gr)):HX(tint(other(L.gr))); c.beginPath(); c.arc(0,0,11,-Math.PI/2,-Math.PI/2+TAU*Math.max(0.03,L.bk)); c.stroke(); } c.restore(); } }
   for(const a of actors) if(a.alive&&!a.spectator&&a.team!==t&&a.mdMark>GAME.time){ const [x,y]=map(a.pos.x,a.pos.z); c.fillStyle='#ff3b30'; c.beginPath(); c.arc(x,y,4*r,0,TAU); c.fill(); c.strokeStyle='#ffd0c8'; c.lineWidth=1.4; c.beginPath(); c.arc(x,y,(6+3*((GAME.time*1.6)%1))*r,0,TAU); c.stroke(); }
 };
 /* ---- moments ---- */
@@ -85985,6 +86069,7 @@ function showLoad(k,x,me,sp,y){
   else if(k==='fell'){ snd('mdFell',g,s.pan); const mineIt=!sp&&typeof y==='number'&&byKn(y)===player; say(T(mineIt?'md_e_stopY':'md_e_fell'),mineIt?'you':'free',mineIt?1.9:1.4,'',!mineIt); if(!sp&&a&&a!==player&&a.pos.distanceTo(player.pos)<22) voxLoad('fell',1); }
   else if(k==='put'){ snd('mdFell',g*0.7,s.pan); if(self){ snd('mdPut',1,0); } }
   else if(k==='back'||k==='slow'){ snd('mdBackHome',1,0); say(T('md_e_back'),'free',1.9,k==='slow'?T('md_e_slow'):'',k!=='slow'||!self); }
+  else if(k==='sent'){ if(!a) return; snd(own?'mdSent':'mdSentF',1,0); say(sp?sideName(a.team):T(self?'md_e_sentY':own?'md_e_sent':'md_e_sentF',{name:nm}),self?'you':own?'good':'bad',2.0,T(LAY.two?'md_e_sent3':'md_e_sent2')); if(!sp) voxLoad(own?'sent':'sentF',1,own?a:null,900); }
   else if(k==='ready'){ snd('mdReady',0.8,0); }
   else if(k==='home'){ if(!a) return; fxWave(a.team); const late=guest()&&M.load.st!=='away'?1:0, A=pts(me)+(own?late:0), B=pts(other(me))+(own?0:late);      // (a guest hears of it before the new numbers are there)
      snd(own?'mdHome':'mdHomeF',1,0); const last=(own?A:B)>=GAME.target||!!M.ot&&A!==B; if(!sp&&!last){ M.vox=-99; voxLoad(own?'home':'homeF',1,own?a:null,1300); }
@@ -86007,7 +86092,7 @@ const MUS=window.MD_MUS||(window.MD_MUS={sec:'start',want:null,n:0,fill:0});
 /** what the music should be doing: level, nearly over, past the end; it stays with an answer for a while so that it is a piece and not a meter */
 function musicTick(){
   const M=GAME.md, q=M.solo?soloTop():null, a=q?q[0]:pts('A'), b=q?q[1]:pts('B'), g=GAME.target, top=Math.max(a,b); let w='base';
-  if(M.ot) w='ot'; else if(GAME.timer<=45||top>=g-(M.load?1:Math.max(3,Math.round(g/6)))) w='last'; else if(M.load?M.load.st==='held'&&M.load.t>0.6:top>g*0.2&&Math.abs(a-b)<=2) w='close';
+  if(M.ot) w='ot'; else if(GAME.timer<=45||top>=g-(M.load?1:Math.max(3,Math.round(g/6)))) w='last'; else if(M.load?M.load.st==='held'&&M.load.t>0.6||M.load.bs>0:top>g*0.2&&Math.abs(a-b)<=2) w='close';
   if(w===M.mus) return; const hard=w==='ot'||w==='last'; if(!hard&&(M.mus==='last'||GAME.time-(M.musT||-99)<(M.load?w==='close'?1.5:5:9))) return; M.mus=w; M.musT=GAME.time; MUS.want=w;
 }
 /** what everybody is told on the way (host): one side nearly there, the last minute */
@@ -86019,11 +86104,16 @@ function saidTick(){
 }
 /** the last seconds before the next load stands there are heard: three knocks, each a little higher, and then it is there */
 function nextTick(){ const L=GAME.md.load; if(!L) return; const n=L.st==='away'&&L.home?Math.ceil(L.left):0; if(n!==L.tk){ L.tk=n; if(n>=1&&n<=3) snd('mdTick',0.8,0,4-n); } }
-function soundTick(){ musicTick(); nextTick(); if(host()) saidTick(); }
+/** the ring fills: a step higher each twelfth of it, from where it lies; somebody of theirs comes in: it jams */
+function ringTick(){ const M=GAME.md, L=M.load; if(!L) return; const g=L.st==='down'&&L.gr, b=g?L.bs|0:0, k=g?Math.floor(L.bk*12):0, near=()=>{ const s=Audio3D.spat({x:L.x,y:L.y+0.6,z:L.z},camera.position,camDirFlat,62); return {g:rgIn?1:Math.max(0.30,s.g),pan:rgIn?0:s.pan}; };
+  if(b!==M.rb){ const w=M.rb|0; M.rb=b; if(b===2){ const s=near(); snd('mdJam',s.g,s.pan); M.rj=GAME.time+0.8; } else if(b&&!w&&!player.spectator&&L.bk<0.3){ const own=mine()!==L.gr, r=actors.find(a=>a!==player&&a.team===player.team&&own&&inRing(a,L)); if(!own) voxLoad('ringF',1); else if(r) voxLoad('ring',2,r); else if(rgIn) voxLoad('ringY',1); } }
+  if(b===2&&GAME.time>(M.rj||0)){ M.rj=GAME.time+0.8; const s=near(); snd('mdJam',s.g*0.55,s.pan,2); }
+  if(k!==M.rk){ if(k>(M.rk||0)&&(b===1||b===3)){ const s=near(); snd('mdFill',s.g,s.pan,k); } M.rk=k; } }
+function soundTick(){ musicTick(); nextTick(); ringTick(); if(host()) saidTick(); }
 /** a body goes down: embers in the colour of the side that did it, going up */
 const _u=new V3(0,1,0);
 function fxFall(v,a,was){ v.chestPos(_a); if(camera.position.distanceToSquared(_a)<3600) FX.spark(_a,_u,a.team===mine()?0x7fdcff:0xff8a66,(SET.qual|0)<=0?7:14,0.9,0.05,3.2); }
-function fxEnd(w){ if(!GAME.md) return; if(w) fxWave(w); if(H){ H.bk.classList.remove('on'); H.m.style.display='none'; H.m._on=0; H.la.style.visibility='hidden'; H.say.classList.remove('on'); document.body.classList.remove('mdCarry'); H.c.cy=false; cardOff(); } }
+function fxEnd(w){ if(!GAME.md) return; if(w) fxWave(w); if(H){ rgIn=false; H.sd.classList.remove('on'); H.bk.classList.remove('on'); H.m.style.display='none'; H.m._on=0; H.la.style.visibility='hidden'; H.say.classList.remove('on'); document.body.classList.remove('mdCarry'); H.c.cy=false; cardOff(); } }
 /* ---------- the load, the places it is brought to, and their light ----------
    A wooden crate with iron at its edges, a leather belt round it, a rope at each side to take it by, and a small lantern on a bent rod that swings.
    There is one of it: it stands on its pallet, lies on the ground, or is in somebody's arms (hung in his trunk, so it moves with him); in one's own arms
@@ -86107,6 +86197,24 @@ function groundDisc(q,R){ const na=48, nr=7, P=[], U=[], K=[], I=[], H=[], hy=(x
 const discMat=()=>new THREE.ShaderMaterial({name:'mdDisc',transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,polygonOffset:true,polygonOffsetFactor:-3,polygonOffsetUnits:-3,uniforms:{uT:{value:0},uC:{value:raw(FREE)},uK:{value:0.4},uF:{value:0},uW:{value:9}},
   vertexShader:'attribute float aK; varying vec2 vP; varying float vK; void main(){ vP=uv; vK=aK; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
   fragmentShader:NOISE+'uniform float uT,uK,uF,uW; uniform vec3 uC; varying vec2 vP; varying float vK; void main(){ float r=length(vP); float n=n3(vec3(vP*3.4,uT*0.3)); float a=exp(-abs(r-0.86)*30.0)*(0.75+0.25*n)+pow(max(0.0,1.0-r),0.8)*0.26*(0.7+0.6*n)*smoothstep(0.0,0.3,r+0.2); float q=fract(r*2.0+uT*0.75); a+=uF*exp(-abs(q-0.5)*9.0)*smoothstep(0.98,0.70,r)*0.34; a+=exp(-abs(r-uW)*10.0)*max(0.0,1.0-uW); gl_FragColor=vec4(uC*a*uK*vK*smoothstep(1.0,0.92,r),1.0); }'});
+/* ---- the ring round a load that can be sent back ----
+   Drawn on the floor just as wide as it counts, and dark where a wall keeps one from the load (there it does not count either). It fills like a clock in the colour of the side
+   that sends back; with somebody of either side in it the two colours stand against each other and run round. A low veil of light at its edge shows it from the side. */
+const RGE=1.07;
+function ringGeo(q){ const R=RULE.hako.sb.r, na=72, S=[0,0.2,0.4,0.58,0.74,0.86,0.94,1,RGE], P=[], U=[], K=[], I=[], H=[], sf=[], hy=(x,z,y0)=>{ sf.length=0; surfacesAt(x,z,0.05,sf,[]); let b=null; for(const y of sf) if(Math.abs(y-y0)<0.6&&(b===null||Math.abs(y-y0)<Math.abs(b-y0))) b=y; return b; };
+  for(let r=0;r<S.length;r++) for(let a=0;a<na;a++){ const w=a*TAU/na, d=R*S[r], x=q.x+Math.sin(w)*d, z=q.z+Math.cos(w)*d, y0=r?H[(r-1)*na+a]:q.y; let y=r?hy(x,z,y0):q.y; const ok=y!==null&&Math.abs(y-q.y)<1.7; if(y===null) y=y0; H.push(y); P.push(x,y+0.035,z); U.push(Math.sin(w)*S[r],Math.cos(w)*S[r],0);
+    K.push(ok&&(r<3||clearLine(_a.set(x,y+1,z),_b.set(q.x,q.y+0.7,q.z),0))?1:0); }
+  for(let r=0;r<S.length-1;r++) for(let a=0;a<na;a++){ const n=(a+1)%na, i=r*na+a, j=i+na, k=(r+1)*na+n, l=r*na+n, lo=Math.min(H[i],H[j],H[k],H[l]), hi=Math.max(H[i],H[j],H[k],H[l]); if(hi-lo>0.14+R*(S[r+1]-S[r])*0.95) continue; I.push(i,j,k,i,k,l); }      // (over the edge of a step there is nothing to draw it on)
+  const e=(S.length-2)*na, b=P.length/3; for(let h=0;h<2;h++) for(let a=0;a<na;a++){ const i=(e+a)*3; P.push(P[i],P[i+1]+h*0.42,P[i+2]); U.push(U[i],U[i+1],h?1:0.001); K.push(K[e+a]); if(!h){ const n=(a+1)%na; if(Math.abs(H[e+a]-H[e+n])<0.45) I.push(b+a,b+na+a,b+na+n,b+a,b+na+n,b+n); } }
+  const g=new THREE.BufferGeometry(); g.setAttribute('position',new THREE.Float32BufferAttribute(P,3)); g.setAttribute('aU',new THREE.Float32BufferAttribute(U,3)); g.setAttribute('aK',new THREE.Float32BufferAttribute(K,1)); g.setIndex(I); return g; }
+const ringMat=()=>new THREE.ShaderMaterial({name:'mdRing',transparent:true,depthWrite:false,side:THREE.DoubleSide,blending:THREE.CustomBlending,blendEquation:THREE.AddEquation,blendSrc:THREE.OneFactor,blendDst:THREE.OneMinusSrcAlphaFactor,polygonOffset:true,polygonOffsetFactor:-4,polygonOffsetUnits:-4,uniforms:{uT:{value:0},uP:{value:0},uB:{value:0},uK:{value:0},uS:{value:1},uG:{value:0},uC:{value:raw(OWN)},uD:{value:raw(FOE)}},
+  vertexShader:'attribute vec3 aU; attribute float aK; varying vec3 vU; varying float vK; void main(){ vU=aU; vK=aK; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
+  fragmentShader:NOISE+'uniform float uT,uP,uB,uK,uS,uG; uniform vec3 uC,uD; varying vec3 vU; varying float vK; void main(){ float r=length(vU.xy), w=fwidth(r)*1.2+0.004; float g=fract(atan(vU.x,vU.y)/6.2831853+1.0); float n=n3(vec3(vU.xy*5.0,uT*0.5));'+
+   ' float f=1.0-smoothstep(uP-0.004,uP+0.004,g); f*=step(0.001,uP); float seg=smoothstep(0.42,0.58,abs(fract(g*8.0+uT*0.55)-0.5)*2.0); vec3 c=mix(uC,mix(uC,uD,seg),uB); float a;'+
+   ' if(vU.z>0.0005){ a=pow(1.0-vU.z,2.0)*(0.20+0.34*f+0.22*uB)*(0.7+0.6*n); }'+
+   ' else { float e=1.0-smoothstep(0.024,0.024+w,abs(r-0.976)); float b=smoothstep(0.80-w,0.80+w,r)*(1.0-smoothstep(1.0-w,1.0+w,r)); float tk=1.0-smoothstep(0.05,0.09,abs(fract(g*12.0+0.5)-0.5)); float h=(1.0-smoothstep(0.004,0.012,abs(g-uP)))*step(0.002,uP)*smoothstep(0.1,0.3,r)*step(r,1.0);'+
+   '  float in1=1.0-smoothstep(1.0-w,1.0,r); a=e*0.95; a=max(a,b*(0.10+tk*0.30+f*(0.62+0.16*n))); a=max(a,in1*(0.045+f*0.20*(0.6+0.7*n)+uB*0.10*(0.5+0.5*sin(uT*14.0)))); a=max(a,h*0.8*(1.0-uB)); }'+
+   ' a*=1.0+uG*1.2; a=clamp(a,0.0,1.0)*vK*uK*smoothstep(uS+0.02,uS-0.02,r); vec3 k=mix(c,vec3(1.0),0.10+uG*0.5); gl_FragColor=vec4(k*a,a*0.72); }',extensions:{derivatives:true}});
 /** the whole load as a group; the lantern swings by itself */
 function loadMake(){ const G=new THREE.Group(), P=parts(); crate(P); rod(P); P.done(0,0,0,G); const lan=new THREE.Group(), Q=parts(); lantern(Q,mats().glass,1); Q.done(0,0,0,lan); lan.position.set(HOOK[0],HOOK[1],HOOK[2]); G.add(lan); G.lan=lan; G.name='mdLoad'; G.traverse(o=>{ o.userData.emoProp=1; o.userData.skKit=1; if(o.isMesh&&o.material===mats().glass) o.castShadow=false; }); return G; }
 function fxOn(){
@@ -86120,10 +86228,11 @@ function fxOn(){
       vertexShader:'attribute float aS; uniform float uT; varying vec2 vU; varying float vA; varying float vH; void main(){ float a=fract(aS+uT*0.045); vH=a; float s=0.55+a*3.6; vec3 o=vec3(sin(a*7.0+uT*0.22+aS*3.0)*a*1.5+a*a*2.6,a*17.0,cos(a*6.0+uT*0.17)*a*1.1); vec4 q=modelViewMatrix*vec4(o,1.0); float r=aS*40.0+uT*0.12; vec2 p=position.xy*s; p=mat2(cos(r),-sin(r),sin(r),cos(r))*p; q.xy+=p; vU=uv; vA=smoothstep(0.0,0.10,a)*smoothstep(1.0,0.45,a); gl_Position=projectionMatrix*q; }',
       fragmentShader:NOISE+'uniform vec3 uC; uniform vec3 uF; uniform float uK,uT; varying vec2 vU; varying float vA; varying float vH; void main(){ vec2 d=vU-0.5; float r=length(d)*2.0; float n=n3(vec3(vU*5.0,vH*9.0+uT*0.1)); float a=smoothstep(1.0,0.15,r+(n-0.5)*0.7)*vA*0.34*uK; vec3 c=mix(mix(vec3(1.0),uC,0.85),uF,smoothstep(0.0,0.55,vH)); gl_FragColor=vec4(c*(0.75+0.35*n),a); }'}); if(scene.fog) F.mS.uniforms.uF.value.copy(scene.fog.color).convertLinearToSRGB().lerp(new THREE.Color(1,1,1),0.25);
     F.smo=new THREE.Mesh(g,F.mS); F.smo.frustumCulled=false; F.smo.renderOrder=9; G.add(F.smo); }
+  { const q=LAY.mid, o=F.ring=new THREE.Mesh(ringGeo(q),ringMat()); o.renderOrder=4; o.frustumCulled=false; G.add(o); F.rN=-1; F.rA=0; F.rE=9; }      // (there from the start, unseen, so its shader is ready)
   F.L=new THREE.PointLight(0xffffff,0,9,1.6); G.add(F.L);                  // (made with the place, so no shader is built anew in the middle of a match)
   fpOn();
 }
-function fxOff(){ const F=FX3; if(!F) return; FX3=null; if(F.box&&F.box.parent) F.box.parent.remove(F.box); fpOff(F); if(F.box) F.box.traverse(o=>{ if(o.geometry) o.geometry.dispose(); }); for(const a of actors) if(a.model) a.model.__box=0; scene.remove(F.g); F.g.traverse(o=>{ if(o.geometry) o.geometry.dispose(); if(o.material&&/^md(Disc|Smoke)/.test(o.material.name)) o.material.dispose(); if(o.isInstancedMesh) o.dispose(); }); }
+function fxOff(){ const F=FX3; if(!F) return; FX3=null; if(F.box&&F.box.parent) F.box.parent.remove(F.box); fpOff(F); if(F.box) F.box.traverse(o=>{ if(o.geometry) o.geometry.dispose(); }); for(const a of actors) if(a.model) a.model.__box=0; scene.remove(F.g); F.g.traverse(o=>{ if(o.geometry) o.geometry.dispose(); if(o.material&&/^md(Disc|Smoke|Ring)/.test(o.material.name)) o.material.dispose(); if(o.isInstancedMesh) o.dispose(); }); }
 /** a body whose model is taken apart lets go of the load first (its shapes are not that body's) */
 { const f=freeSoldier; freeSoldier=function(m){ const F=FX3; if(F&&F.box&&m&&m.root){ let p=F.box.parent; while(p&&p!==m.root) p=p.parent; if(p) F.g.add(F.box); } return f.apply(this,arguments); }; }
 /** the flags and their lanterns: the viewer's own blue, the others' red */
@@ -86158,8 +86267,13 @@ function fxTick(dt){
   // the two places: the one it is on its way to is awake
   for(const s of ['A','B']){ const U=F.disc[s].material.uniforms, on=t===s?1:0, k=Math.min(1,dt*4); U.uT.value=now%600; U.uC.value.setHex(tint(s)); U.uF.value+=(on-U.uF.value)*k; U.uK.value+=((on?0.95:s===mine()?0.42:0.26)-U.uK.value)*k; U.uW.value=Math.min(9,U.uW.value+dt*1.1); }
   { const n=[Math.min(6,pts('A')),Math.min(6,pts('B'))], mv=L.st==='away'&&L.home&&u<0.42?L.home.team:null; if(mv==='A') n[0]--; if(mv==='B') n[1]--; const sg=n.join(); if(sg!==F.dn){ F.dn=sg; let c=0; ['A','B'].forEach((s,j)=>{ for(let i=0;i<Math.max(0,n[j])&&c<6;i++){ slotAt(s,i,_b); _ee.set(0,LAY.pad[s].yaw+[0.05,-0.07,0.03][i%3],0); _m4.compose(_b,_qq.setFromEuler(_ee),_sc); for(const o of F.done) o.setMatrixAt(c,_m4); c++; } }); for(const o of F.done){ o.count=c; o.visible=c>0; o.instanceMatrix.needsUpdate=true; } } }
+  ringFx(F,L,dt);
   fpTick(dt);
 }
+function ringFx(F,L,dt){ const o=F.ring, U=o.material.uniforms, on=L.st==='down'&&L.gr; if(on){ if(F.rN!==L.n||F.rX!==L.x){ F.rN=L.n; F.rX=L.x; o.geometry.dispose(); o.geometry=ringGeo(L); o.geometry.computeBoundingSphere(); o.frustumCulled=true; F.rA=F.jump?1:0; F.rE=9; F.rP=L.bk; } F.rA=Math.min(1,F.rA+dt*2.4); F.rP+=(L.bk-F.rP)*Math.min(1,dt*16); if(L.bk<0.02) F.rP=L.bk; F.rO=other(L.gr); }
+  else if(F.rA>0&&F.rE>5){ F.rE=0; F.rW=L.st==='away'&&F.rP>0.75; if(F.rW){ const q=F.lp; for(const h of [0.15,0.6]) FX.spark(_a.set(q.x,q.y+h,q.z),_b.set(0,1,0),F.rO===mine()?0x7fdcff:0xff8a66,(SET.qual|0)<=0?7:16,1.7,0.06,4.6); } }      // (what it does when it ends: sent back, it closes round the load and goes up with it)
+  if(!on&&F.rE<5){ F.rE+=dt; if(F.rE>(F.rW?0.6:0.22)){ F.rA=0; F.rE=9; } } const u=F.rE<5?F.rE/(F.rW?0.6:0.22):0; o.visible=F.rA>0||F.age<2&&F.rN<0; if(!o.visible) return;
+  U.uT.value=F.now%600; U.uC.value.setHex(tint(F.rO||'A')); U.uD.value.setHex(tint(other(F.rO||'A'))); U.uP.value=F.rE<5&&F.rW?1:F.rP||0; U.uB.value+=((on&&L.bs===2?1:0)-U.uB.value)*Math.min(1,dt*14); U.uS.value=F.rE<5&&F.rW?1.04*(1-u*u):F.rA<1?0.15+0.92*ez(F.rA):1.2; U.uG.value=F.rE<5&&F.rW?1-u*0.4:0; U.uK.value=F.rE<5&&!F.rW?1-u:Math.min(1,F.rA*2); }
 RC.fxTick=fxTick;
 const ez=k=>k*k*(3-2*k);
 /** it comes down on the ground: dust and splinters */
@@ -86245,13 +86359,13 @@ const isGm=v=>MD_K.includes(v);
 RC.gm=()=>{ const r=NET.rules; return RC.dev()&&NET.role==='host'&&!NET.mm&&r&&r.mode==='match'&&isGm(r.gm)?r.gm:undefined; };
 /** everybody for oneself in this room? (rules.gs, only beside 乱戦) */
 RC.gs=()=>RC.gm()==='ran'&&!!NET.rules.gs;
-const needOf=(k,s)=>k==='hako'?3:s?2:1, needs=()=>needOf(RC.gm(),RC.gs());
+const needOf=(k,s)=>k==='hako'?4:s?2:1, needs=()=>needOf(RC.gm(),RC.gs());
 RC.roomStage=r=>{ const s=RC.gs(), k=RC.gm(); RC.stage=-1; return RC.open(r.stage|0,s,k)?r.stage|0:rollStage(s,s?roomN(r):0,k); };
 /** a member whose game does not know the modes */
 RC.leaves=m=>!!RC.gm()&&m.u!=='h'&&(m.md|0)<needs();
 { const f=netCleanRules; netCleanRules=function(r){ const o=f.apply(this,arguments), g=r&&r.gm!==undefined?r.gm:NET.rules&&NET.rules.gm; o.gm=RC.dev()&&isGm(g)?g:''; const s=r&&r.gs!==undefined?r.gs:NET.rules&&NET.rules.gs; o.gs=o.gm==='ran'&&s?1:0; return o; }; }
 { const f=netCleanL; netCleanL=function(L){ const o=f.apply(this,arguments); o.r.gm=L&&L.r&&isGm(L.r.gm)?L.r.gm:''; o.r.gs=o.r.gm==='ran'&&L.r.gs?1:0; return o; }; }
-{ const f=netMyJoin; netMyJoin=function(){ const o=f.apply(this,arguments); if(RC.dev()) o.md=3; return o; }; }
+{ const f=netMyJoin; netMyJoin=function(){ const o=f.apply(this,arguments); if(RC.dev()) o.md=4; return o; }; }
 { const f=netHostLobby; netHostLobby=function(all){ const r=f.apply(this,arguments); try{ for(const p of all){ const j=!p.isMe&&p.presence&&p.presence.j; if(!j||typeof j!=='object') continue; const m=NET.mem.find(m=>m.p===p.peer), v=j.md|0; if(m&&(m.md|0)!==v){ m.md=v; renderOnline(); } } }catch(e){} return r; }; }
 { const f=netBegin; netBegin=function(cfg){ if(cfg&&!cfg.br&&isGm(cfg.gm)&&!cfg.ura) RC.arm(cfg.gm,cfg.gs); else drop(); const r=f.apply(this,arguments);
     if(!NET.match) drop(); else if(GAME.md){ el.tmode.textContent=RC.title(GAME.md.k,GAME.md.solo)+' · '+MAPS[GAME.stage].name;
@@ -86260,7 +86374,7 @@ RC.leaves=m=>!!RC.gm()&&m.u!=='h'&&(m.md|0)<needs();
 /** from the host: somebody is back on his feet / something has happened */
 function onRise(m){ const a=NET.byId[m.i]; if(!a||a.gone||!GAME.md||GAME.phase!=='live'||![m.x,m.y,m.z,m.w].every(v=>typeof v==='number'&&isFinite(v))) return; if(a.alive&&a.mdBorn&&GAME.time-a.mdBorn<1.5) return;
   rise(a,new V3(clamp(m.x,MAP.minx-4,MAP.maxx+4),clamp(m.y,-60,80),clamp(m.z,MAP.minz-4,MAP.maxz+4)),m.w); }
-const EVK=['ot','swap','near','last','lead','take','put','fell','ready','slow','back','home','otc','far'];
+const EVK=['ot','swap','near','last','lead','take','put','fell','ready','slow','back','sent','home','otc','far'];
 /* (the room's own script starts late and sets window.rmNet anew: this one goes on top of it once it is there) */
 const LATE=[];
 function hookNet(){ const f=window.rmNet; if(typeof f!=='function') return false; for(const g of LATE) try{ g(); }catch(e){ console.error('mode',e); } window.rmNet=function(m,fr){
@@ -86291,14 +86405,14 @@ body.shU #modesPane.mdx .solo .g{grid-template-rows:minmax(0,1.12fr) minmax(0,1f
 body.shU #modesPane.mdx .solo .g{gap:10px} body.shU #modesPane.mdx .shm .x{bottom:11px} body.shU.touch #modesPane.mdx .solo .g{gap:5px} body.shU.touch #modesPane.mdx .solo .shm .x{bottom:6px;left:10px;right:10px} body.shU.touch #modesPane.mdx .solo .shm small{margin-top:1px;font-size:10.5px}
 .shm .mdt{position:absolute;right:0;top:0;padding:4px 10px;background:rgba(9,12,14,.82);color:#ffd08a;font-size:11.5px;font-weight:800;letter-spacing:.06em} body.touch .shm .mdt{padding:2px 7px;font-size:9.5px}
 .mdPane.on{display:grid!important;grid-template-columns:minmax(290px,.78fr) minmax(0,1.4fr);gap:24px;height:100%;min-height:0} .mdPane .l,.mdPane .r{min-width:0;min-height:0;overflow-y:auto;scrollbar-width:none;padding:0 2px}
-.mdPane .shban{height:clamp(96px,22vh,190px)} body:not(.touch) .mdPane .l{display:flex;flex-direction:column} body:not(.touch) .mdPane .l>*{flex:none} body:not(.touch) .mdPane .l>.shban{flex:0 1 auto;min-height:92px} .mdPane ol{list-style:none;margin:14px 0 18px;padding:0} .mdPane li{display:flex;gap:11px;align-items:center;font-size:15px;font-weight:650;line-height:1.4;margin:8px 0;color:#e4eaec} .mdPane li svg{width:21px;height:21px;flex:0 0 auto;color:var(--signal2,#ffb066)}
+.mdPane .shban{height:clamp(96px,22vh,190px)} #hakoPane .shban{height:clamp(84px,calc(22vh - 29px),190px)} body:not(.touch) .mdPane .l{display:flex;flex-direction:column} body:not(.touch) .mdPane .l>*{flex:none} body:not(.touch) .mdPane .l>.shban{flex:0 1 auto;min-height:84px} .mdPane ol{list-style:none;margin:14px 0 18px;padding:0} .mdPane li{display:flex;gap:11px;align-items:center;font-size:15px;font-weight:650;line-height:1.4;margin:8px 0;color:#e4eaec} .mdPane li svg{width:21px;height:21px;flex:0 0 auto;color:var(--signal2,#ffb066)}
 .mdPane .sw{display:flex;margin:12px 0 0;border:1px solid rgba(255,255,255,.2)} .mdPane .sw button{flex:1;min-height:44px;padding:0 8px;background:rgba(9,12,14,.5);color:#c4ced2;border:0;font:inherit;font-size:16px;font-weight:800;cursor:pointer} .mdPane .sw button+button{border-left:1px solid rgba(255,255,255,.2)} .mdPane .sw button.on{background:var(--signal);color:#160b03} body.touch .mdPane .sw{margin:0 0 7px} body.touch .mdPane .sw button{font-size:13px;min-height:38px}
 
 .mdPane .rw{margin:0 0 15px} .mdPane .rw label{display:flex;justify-content:space-between;font-size:16px;font-weight:800;color:var(--bone);margin:0 0 7px} .mdPane .rw label b{color:var(--signal2,#ffb066)} .mdPane .rw input{width:100%}
 .mdPane h4{margin:0 0 9px;font-size:16px;font-weight:800;color:var(--bone)} .mdPane .pl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:11px} .mdPane .pc{position:relative;aspect-ratio:16/9;padding:0;overflow:hidden;border:2px solid rgba(255,255,255,.13);background:#12171a;color:var(--bone);font:inherit;text-align:left;cursor:pointer} .mdPane .pc img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover} .mdPane .pc i{position:absolute;inset:0;background:linear-gradient(180deg,transparent 35%,rgba(6,9,11,.92))} .mdPane .pc b{position:absolute;left:12px;right:10px;bottom:9px;font-size:16px;font-weight:900;text-shadow:0 1px 5px #000} .mdPane .pc.sel{border-color:var(--signal)} .mdPane .pc.sel:after{content:"✓";position:absolute;right:0;top:0;width:28px;height:28px;display:grid;place-items:center;background:var(--signal);color:#160b03;font-size:15px;font-weight:900} .mdPane .pc.any{grid-column:span 2;aspect-ratio:auto;height:58px} .mdPane .pc.any b{bottom:auto;top:50%;transform:translateY(-50%)}
 .mdPane .why{margin:11px 0 0;font-size:13px;line-height:1.5;color:#aab6bb}
 body.touch .mdPane.on{gap:14px;grid-template-columns:minmax(220px,.85fr) minmax(0,1.3fr)} body.touch .mdPane .l .shban{display:none} body.touch .mdPane ol{margin:0 0 9px} body.touch .mdPane li{font-size:12px;gap:8px;margin:4px 0} body.touch .mdPane li svg{width:16px;height:16px} body.touch .mdPane .rw{margin:0 0 8px} body.touch .mdPane .rw label,body.touch .mdPane h4{font-size:13px;margin-bottom:4px} body.touch .mdPane .pl{gap:7px} body.touch .mdPane .pc b{font-size:12.5px;left:8px;bottom:6px} body.touch .mdPane .pc.any{height:38px} body.touch .mdPane .why{font-size:11px;margin-top:7px}
-@media (max-height:480px){ body.touch .mdPane ol{margin:0 0 5px} body.touch .mdPane li{margin:3px 0;line-height:1.25} body.touch .mdPane .rw{margin:0 0 1px} body.touch .mdPane .rw label{margin-bottom:0} body.touch .mdPane .rw input{height:34px;padding:15px 0;margin:-3px 0} }
+@media (max-width:760px){ body.touch .mdPane li[data-t="md_hako_4"]{display:none} } @media (max-height:480px){ body.touch .mdPane ol{margin:0 0 5px} body.touch .mdPane li{margin:3px 0;line-height:1.25} body.touch .mdPane .rw{margin:0 0 1px} body.touch .mdPane .rw label{margin-bottom:0} body.touch .mdPane .rw input{height:34px;padding:15px 0;margin:-3px 0} }
 html body.shU #ox_teams .teams.one.mdone{grid-template-areas:"a v" "s v";grid-template-rows:minmax(0,1fr) auto} .teams.mdone .seat .mv,.teams.mdone .seat.cpu .grip,body.shU #ox_teams .teams.mdone #oxVs .v,body.shU #ox_teams .teams.mdone #onBalance,.teams.mdone #onBalance{display:none!important} html body.shU #ox_teams .teams.mdone #oxVs{justify-content:flex-start} html body.shU #ox_teams .teams.mdone #oxMatch{margin-top:0;max-height:240px}
 #onRules .rrow[data-k="gm"] .seg button{min-height:46px} #onRules .stc.mdno{opacity:.32;pointer-events:none} #onRules .mdw:empty{display:none} #onRules .mdw{font-size:13px;color:#aab6bb;margin:6px 0 0;grid-column:1/-1}`; document.head.appendChild(s); }
 addEventListener('i18n:change',I18NX);
@@ -86309,7 +86423,7 @@ const PN={}, HAKO_PIC=13;
 const soloOn=k=>k==='ran'&&!!RC.cfg.solo, stKey=k=>k==='hako'?'hs':soloOn(k)?'ss':'st', stOf=k=>RC.cfg[stKey(k)];
 function pane(k){
   const d=document.createElement('div'); d.id=k+'Pane'; d.className='mpane mdPane'; d.setAttribute('data-noi18n','');
-  const L=k==='hako'?HAKO_L:[['swords','md_ran_1'],['back','md_ran_2'],['one','md_ran_3']];
+  const L=k==='hako'?HAKO_L.concat([['send','md_hako_4']]):[['swords','md_ran_1'],['back','md_ran_2'],['one','md_ran_3']];
   d.innerHTML='<div class="l"><div class="shban"><img alt=""><i class="sh"></i><p></p></div>'+(k==='ran'?'<div class="sw" role="group"><button type="button" data-s="0"></button><button type="button" data-s="1"></button></div>':'')+'<ol>'+L.map(([i,t])=>'<li data-t="'+t+'">'+ICO[i]+'<span></span></li>').join('')+'</ol>'+['a','b','n','d'].map(q=>'<div class="rw setrow" data-q="'+q+'"><label><span></span><b></b></label><input type="range" min="'+(q==='n'?4:1)+'" max="'+(q==='d'||q==='n'?10:5)+'" step="1"></div>').join('')+'</div><div class="r"><h4></h4><div class="pl"><button type="button" class="pc any" data-v="-1"><i></i><b></b></button>'+[...new Set(k==='ran'?SOLO_ST.concat(MD_ST):HAKO_ST)].map(i=>'<button type="button" class="pc" data-v="'+i+'"><img alt="" loading="lazy"><i></i><b></b></button>').join('')+'</div><p class="why"></p></div>';
   d.addEventListener('input',e=>{ const q=e.target.closest('.rw'); if(!q) return; Audio3D.init(); { const k=q.dataset.q; RC.cfg[k]=clamp(parseInt(e.target.value,10)||1,k==='n'?4:1,k==='n'?SOLO_N:k==='d'?10:5); } Audio3D.ui(480+RC.cfg[q.dataset.q]*30); saveCfg(); paintPane(k); });
   d.addEventListener('click',e=>{ const w=e.target.closest('.sw button'); if(w){ Audio3D.init(); Audio3D.ui(600); RC.cfg.solo=+w.dataset.s; saveCfg(); I18NX(); paintPane(k); d.querySelector('.r').scrollTop=0; if(stOf(k)>=0&&GAME.phase==='menu') try{ requestMenuStage(stOf(k)); }catch(x){} return; }
@@ -86415,6 +86529,29 @@ md_h_get:['荷物を取りに行こう','Go get the crate','去拿货物','去�
 md_h_lost:['荷物が落ちた 拾おう','Crate dropped: pick it up','货物掉了 快捡起来','貨物掉了 快撿起來','짐이 떨어졌다 줍자','Caja en el suelo: recógela','Caixa no chão: pegue','Caisse au sol : prenez-la','Kiste liegt da: nimm sie','Груз упал: подбери'],
 md_h_home:['陣地へ運ぼう','Carry it to your base','搬回己方阵地','搬回己方陣地','우리 진영으로 나르자','Llévala a tu base','Leve à sua base','Portez-la à la base','Bring sie zur Basis','Неси на базу'],
 md_h_slow:['急いで運ぼう あと{n}秒で戻る','Hurry: it goes back in {n} s','快搬 {n}秒后返回中间','快搬 {n}秒後返回中間','서두르자 {n}초 뒤 돌아간다','Rápido: vuelve en {n} s','Rápido: volta em {n} s','Vite : retour dans {n} s','Schnell: zurück in {n} s','Быстрее! Вернётся: {n} с'],
+md_h_sendGo:['輪の中に立って送り返そう','Stand in the ring: send it back','站进圈内把它送回去','站進圈內把它送回去','원 안에 서서 돌려보내자','Ponte en el círculo y devuélvela','Fique no círculo e devolva','Dans le cercle : renvoyez-la','In den Kreis: schick sie zurück','Встань в круг: верни груз'],
+md_h_send:['送り返し中 あと{n}秒','Sending it back: {n} s','正在送回 {n}秒','正在送回 {n}秒','돌려보내는 중 {n}초','Devolviendo: {n} s','Devolvendo: {n} s','Renvoi : {n} s','Geht zurück: {n} s','Возврат: {n} с'],
+md_h_sendX:['敵が輪にいる 倒そう','Enemy in the ring: clear it','敌人在圈内 击倒他','敵人在圈內 擊倒他','적이 원 안에 있다 쓰러뜨리자','Enemigo en el círculo: abátelo','Inimigo no círculo: derrube-o','Ennemi dans le cercle : éliminez-le','Gegner im Kreis: ausschalten','Враг в круге: выбей его'],
+md_h_sendF:['戻される 急いで拾おう','Being sent back: grab it','要被送回了 快捡起来','要被送回了 快撿起來','돌아가 버린다 빨리 줍자','La devuelven: recógela ya','Vão devolver: pegue já','Ils la renvoient : prenez-la','Sie geht zurück: schnell nehmen','Груз возвращают: хватай'],
+md_b_send:['送り返し中','Sending it back','正在送回','正在送回','돌려보내는 중','Devolviendo','Devolvendo','Renvoi en cours','Geht zurück','Возвращаем'],
+md_b_jam:['止まっている','Blocked','被阻止','被阻止','막혔다','Bloqueada','Bloqueada','Bloqué','Blockiert','Враг мешает'],
+md_t_send:['光る輪の中に立とう','Stand in the glowing ring','站进发光的圈内','站進發光的圈內','빛나는 원 안에 서자','Ponte en el círculo de luz','Fique no círculo de luz','Tenez-vous dans le cercle lumineux','Stell dich in den Lichtkreis','Встань в светящийся круг'],
+md_t_send2:['数秒で荷物を真ん中に戻せる。2人なら早い','A few seconds send the crate back to the middle. Two are quicker','数秒即可把货物送回中间，两人更快','數秒即可把貨物送回中間，兩人更快','몇 초면 짐을 가운데로 돌려보낸다. 둘이면 더 빠르다','En unos segundos la caja vuelve al centro. Con dos, antes','Em segundos a caixa volta ao centro. Com dois, mais rápido','En quelques secondes, la caisse retourne au centre. À deux, plus vite','Nach ein paar Sekunden geht die Kiste zur Mitte zurück. Zu zweit schneller','Через несколько секунд груз вернётся в центр. Вдвоём быстрее'],
+md_t_own:['荷物を守って拾おう','Save the crate: pick it up','守住货物并捡起来','守住貨物並撿起來','짐을 지키고 줍자','Salva la caja: recógela','Salve a caixa: pegue-a','Sauvez la caisse : prenez-la','Rette die Kiste: nimm sie','Спаси груз: подбери его'],
+md_t_own2:['敵が輪の中に数秒立つと、真ん中に戻される','If an enemy stands in the ring for a few seconds, it goes back to the middle','敌人在圈内站数秒，货物就会回到中间','敵人在圈內站數秒，貨物就會回到中間','적이 원 안에 몇 초 서 있으면 가운데로 돌아간다','Si un enemigo aguanta unos segundos en el círculo, vuelve al centro','Se um inimigo ficar segundos no círculo, ela volta ao centro','Si un ennemi reste quelques secondes dans le cercle, elle retourne au centre','Steht ein Gegner ein paar Sekunden im Kreis, geht sie zur Mitte zurück','Если враг постоит в круге несколько секунд, груз вернётся в центр'],
+md_e_sentY:['荷物を送り返した！','You sent the crate back!','你把货物送回去了！','你把貨物送回去了！','짐을 돌려보냈다!','¡Has devuelto la caja!','Você devolveu a caixa!','Caisse renvoyée !','Kiste zurückgeschickt!','Ты вернул груз!'],
+md_e_sent:['味方が荷物を送り返した','Our side sent the crate back','己方把货物送回去了','己方把貨物送回去了','아군이 짐을 돌려보냈다','Tu equipo devolvió la caja','Seu time devolveu a caixa','Votre équipe a renvoyé la caisse','Dein Team hat sie zurückgeschickt','Наши вернули груз'],
+md_e_sentF:['荷物を送り返された','The enemy sent the crate back','货物被敌方送回了','貨物被敵方送回了','적이 짐을 돌려보냈다','El enemigo devolvió la caja','O inimigo devolveu a caixa','L’ennemi a renvoyé la caisse','Der Gegner hat sie zurückgeschickt','Враг вернул груз'],
+md_e_sent2:['また真ん中に出る','It comes out in the middle again','将再次出现在中间','將再次出現在中間','다시 가운데에 나온다','Saldrá otra vez en el centro','Vai sair de novo no centro','Elle réapparaît au centre','Sie kommt wieder in der Mitte','Он снова появится в центре'],
+md_e_sent3:['もう1つの置き場に出る','It comes out at the other stand','将出现在另一个放置点','將出現在另一個放置點','다른 쪽 자리에 나온다','Saldrá en el otro puesto','Vai sair no outro ponto','Elle réapparaît à l’autre emplacement','Sie kommt am anderen Platz heraus','Он появится на другом месте'],
+md_xp_sent:['送り返し','Sent back','送回','送回','돌려보내기','Devueltas','Devolvidas','Renvois','Zurückgeschickt','Возвраты'],
+md_hako_4:['敵の陣地側に落ちた荷物は、輪の中に数秒立つと真ん中に戻せる','Dropped on the enemy side? Stand in the ring a few seconds to send it back','货物掉在敌方一侧时，在圈内站数秒可把它送回中间','貨物掉在敵方一側時，在圈內站數秒可把它送回中間','적 진영 쪽에 떨어진 짐은 원 안에 몇 초 서면 가운데로 돌려보낸다','Si cae en el lado enemigo, aguanta en el círculo para devolverla al centro','Caiu do lado inimigo? Fique no círculo para devolvê-la ao centro','Tombée côté ennemi ? Tenez le cercle quelques secondes pour la renvoyer','Liegt sie auf der Gegnerseite, schick sie vom Kreis aus zur Mitte zurück','Упал на стороне врага? Постой в круге, и груз вернётся в центр'],
+md_v_ring1:['送り返してる、周りを頼む','Sending it back, watch around me','我在送回货物，帮我看着周围','我在送回貨物，幫我看著周圍','돌려보내는 중, 주변을 부탁해','La estoy devolviendo, vigilad','Estou devolvendo, vigiem em volta','Je la renvoie, surveillez autour','Ich schicke sie zurück, passt auf','Возвращаю груз, следите вокруг'],
+md_v_ring2:['もう少しで戻る、近づけるな','Nearly back, keep them off','马上送回去了，别让敌人靠近','馬上送回去了，別讓敵人靠近','곧 돌아간다, 접근 못 하게 해','Ya casi vuelve, que no se acerquen','Quase voltando, segurem eles','Elle repart bientôt, tenez-les à distance','Gleich ist sie weg, haltet sie fern','Почти вернул, не подпускайте'],
+md_v_ringY1:['そのまま立ってて、見張ってる','Stay there, I am watching','站着别动，我来警戒','站著別動，我來警戒','그대로 서 있어, 내가 지켜볼게','Quédate ahí, yo vigilo','Fica aí, eu vigio','Reste là, je surveille','Bleib da, ich passe auf','Стой там, я слежу'],
+md_v_ringF1:['戻されるぞ、荷物へ急げ','They are sending it back, hurry','货物要被送回了，快过去','貨物要被送回了，快過去','돌아가 버린다, 짐으로 서둘러','La están devolviendo, corred','Estão devolvendo, corram','Ils la renvoient, vite','Sie schicken sie zurück, schnell','Груз возвращают, быстрее туда'],
+md_v_sent1:['よし、戻した。真ん中へ','Good, it is back. To the middle','好，送回去了，去中间','好，送回去了，去中間','좋아, 돌려보냈다. 가운데로','Bien, devuelta. Al centro','Boa, voltou. Pro centro','Bien, renvoyée. Au centre','Gut, sie ist zurück. Zur Mitte','Отлично, вернули. В центр'],
+md_v_sentF1:['戻された、もう一度取ろう','They sent it back, we get it again','被送回了，再去拿一次','被送回了，再去拿一次','돌아갔다, 다시 따내자','La han devuelto, a por ella otra vez','Devolveram, vamos pegar de novo','Renvoyée, on la reprend','Sie ist weg, wir holen sie wieder','Вернули, берём снова'],
 md_h_ours:['味方が運んでいる 守ろう','Teammate has it: protect','队友正在搬运 保护他','隊友正在搬運 保護他','아군이 나르는 중 지키자','La lleva un aliado: protégelo','Aliado com a caixa: proteja','Un allié la porte : protégez-le','Mitspieler hat sie: schützen','Груз у своих: прикрой'],
 md_h_theirs:['敵が運んでいる 止めよう','Enemy has it: stop them','敌人正在搬运 拦住他','敵人正在搬運 攔住他','적이 나르는 중 막자','La lleva el enemigo: detenlo','Inimigo com a caixa: pare-o','L’ennemi la porte : arrêtez-le','Gegner trägt sie: aufhalten','Груз у врага: останови'],
 md_h_wait:['次の荷物まで {n}秒','Next crate in {n} s','下一件货物 {n}秒后','下一件貨物 {n}秒後','다음 짐까지 {n}초','Próxima caja en {n} s','Próxima caixa em {n} s','Prochaine caisse dans {n} s','Nächste Kiste in {n} s','Новый груз через {n} с'],
@@ -86427,7 +86564,7 @@ md_e_take:['{name} が荷物を持った','{name} has the crate','{name} 拿到�
 md_e_takeF:['敵が荷物を持った','The enemy has the crate','敌人拿到了货物','敵人拿到了貨物','적이 짐을 들었다','El enemigo tiene la caja','O inimigo pegou a caixa','L’ennemi a la caisse','Der Gegner hat die Kiste','Груз у врага'],
 md_e_stopY:['荷物を止めた！','You stopped the crate!','你拦下了货物！','你攔下了貨物！','짐을 막았다!','¡Has parado la caja!','Você parou a caixa!','Caisse stoppée !','Kiste gestoppt!','Ты остановил груз!'],
 md_col_box:['届けた荷物','Crates delivered','送达的货物','送達的貨物','배달한 짐','Cajas entregadas','Caixas entregues','Caisses livrées','Gelieferte Kisten','Доставлено грузов'],
-md_col_stop:['運ぶ敵を止めた','Carriers stopped','拦下搬运的敌人','攔下搬運的敵人','운반하는 적 저지','Portadores parados','Carregadores parados','Porteurs stoppés','Träger gestoppt','Остановлено носильщиков'],
+md_col_stop:['止めた・送り返した','Stopped or sent back','拦下或送回','攔下或送回','막거나 돌려보냄','Parados o devueltas','Parados ou devolvidas','Stoppés ou renvoyées','Gestoppt / zurückgeschickt','Остановил или вернул'],
 md_e_fell:['荷物が落ちた','The crate is down','货物掉了','貨物掉了','짐이 떨어졌다','La caja ha caído','A caixa caiu','La caisse est tombée','Die Kiste liegt am Boden','Груз упал'],
 md_e_back:['荷物が真ん中に戻る','The crate goes back to the middle','货物返回中间','貨物返回中間','짐이 가운데로 돌아간다','La caja vuelve al centro','A caixa volta ao centro','La caisse retourne au centre','Die Kiste kommt zurück in die Mitte','Груз возвращается в центр'],
 md_e_slow:['長く止まっていたため','It stood still too long','停留太久','停留太久','너무 오래 멈춰 있어서','Estuvo parada demasiado','Ficou parada tempo demais','Restée immobile trop longtemps','Zu lange nicht bewegt','Слишком долго стоял'],
