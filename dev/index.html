@@ -82917,7 +82917,7 @@ RC.xpMore=(X,x)=>{ const n=GAME.md.load?Math.min(5,player.mdSent|0):0; return n?
 { const f=tickIntel; tickIntel=function(dt){ const r=f.apply(this,arguments); if(GAME.md) try{ tick(dt); }catch(e){ if(!RC.err){ RC.err=1; console.error('mode',e); } } return r; }; }
 { const f=updateHud; updateHud=function(dt){ const r=f.apply(this,arguments); if(GAME.md) try{ hudTick(dt||0.016); }catch(e){ if(!RC.err2){ RC.err2=1; console.error('mode',e); } } return r; }; }
 function tick(dt){
-  const M=GAME.md; M.turn^=1; if(GAME.phase!=='live'){ fxTick(dt); return; }
+  const M=GAME.md; M.turn^=1; if(!M.load&&host()) gridTick(); if(GAME.phase!=='live'){ fxTick(dt); return; }
   GAME.endDelay=0; GAME.bothUp=false;
   if(M.end!=null){ if(host()){ M.end-=dt; if(M.end<=0){ M.end=null; endRound(M.fin); return; } } fxTick(dt); return; }
   M.t+=dt;
@@ -82928,7 +82928,7 @@ function tick(dt){
   } else netTake(dt);
   for(const a of actors) lateBody(a);
   for(const a of actors) if(!a.spectator&&!a.alive&&!a.gone) backTick(a,dt);
-  if(host()&&(M.load||farOf()>42)) openTick();
+  if(host()&&M.load) openTick();
   protEnd(); gateWatch(dt); brainTick(dt); soundTick(); fxTick(dt);
 }
 /** the clock runs out: who leads has won, unless it is level (the next point decides) or the side one behind is on its way with the load (until it is there or falls) */
@@ -82947,7 +82947,7 @@ function ev(k,x,y){ const M=GAME.md; M.ev++; deed(k,x,y); try{ show(k,x,y); }cat
 function backTick(a,dt){
   a.mdBack=(a.mdBack||0)-dt; if(a.mdBack>0||!host()) { if(a.mdBack<0) a.mdBack=0; if(host()&&GAME.md.load&&a.mdBack<RULE.hako.sp.pre&&a.mdBack>0){ const L=homes()[a.team]; if(L.length) baseLook(a,L,actors.filter(o=>o.alive&&!o.spectator&&o.team!==a.team),28); } return; }
   a.mdBack=0; const t0=RC.log?performance.now():0, s=GAME.md.load?baseSpot(a):GAME.md.solo?soloSpot(a):openSpot(a); if(RC.log) (RC.spT=RC.spT||[]).push(performance.now()-t0); if(!s){ a.mdWait=(a.mdWait||0)+dt; return; }
-  if(RC.log) RC.log.push({e:'rise',t:GAME.md.t,v:a.id,vt:a.team,x:s.p.x,z:s.p.z,q:s.q||0,w:a.mdWait||0});
+  if(RC.log) RC.log.push({e:'rise',t:GAME.md.t,v:a.id,vt:a.team,x:s.p.x,z:s.p.z,q:s.q||0,rv:s.g||0,w:a.mdWait||0});
   rise(a,s.p,s.yaw);
   if(NET.match&&NET.role==='host') nsend({t:'mdr',mid:NET.mid,i:a.netId,x:+s.p.x.toFixed(2),y:+s.p.y.toFixed(2),z:+s.p.z.toFixed(2),w:+s.yaw.toFixed(3)});
 }
@@ -82998,7 +82998,7 @@ function mainland(){
 }
 const eye=(a,o,dt)=>o.set(a.pos.x+(a.vel?a.vel.x*dt:0),a.pos.y+(a.crouch>0.5?1.1:1.6),a.pos.z+(a.vel?a.vel.z*dt:0));
 /** what is drawn counts (one looks through a railing or an iron fence), and what a body or a shot is stopped by too */
-const sees=(a,b)=>GAME.md.load&&VR.on&&eyeSees(a,b)||sightLine(a,b);      // (the first half for the load's mode alone so far)
+const sees=(a,b)=>VR.on&&eyeSees(a,b)||sightLine(a,b);
 /** can somebody of the other side see a body that stands at p, now or in a second's walk? */
 function seenAt(p,foes){ for(const f of foes){ if(f.pos.distanceToSquared(p)>9000) continue;
     for(const u of [0,0.15,0.4,0.9]){ eye(f,_a,u); for(const h of [1.55,0.6]){ _b.set(p.x,p.y+h,p.z); if(sees(_a,_b)) return true; } }
@@ -83006,28 +83006,38 @@ function seenAt(p,foes){ for(const f of foes){ if(f.pos.distanceToSquared(p)>900
 /** and to the very end of the stage, by somebody who has just stepped half a metre to either side, or past an edge by a hair */
 function seenEdge(p,foes){ for(const f of foes){ eye(f,_a,0.05); const x=_a.x, z=_a.z, dx=x-p.x, dz=z-p.z, l=Math.hypot(dx,dz)||1; for(const [e,g] of EDGE){ _a.x=x+dz/l*e; _a.z=z-dx/l*e; _b.set(p.x+dz/l*g,p.y+1.5,p.z-dx/l*g); if(sees(_a,_b)) return true; } } return false; }
 const EDGE=[[0,0],[0,-0.12],[0,0.12]]; for(let i=1;i<9;i++) for(const k of [-1,1]) EDGE.push([k*i*0.06,(i%3-1)*0.06]);
-/** the best of the places fill() lists ([worth, place]), looked at more closely by val: at most k of them. No more than a few milliseconds a frame: what is left over goes on in the next one (null: not done yet), and
-    at the end what has been found is looked at once more, for the others have moved meanwhile */
-function bestOf(a,foes,k,most,val,fill){ let Z=a.mdS; if(!Z||GAME.time-Z.t>0.5||GAME.time<Z.t){ const t1=performance.now(), C=[]; fill(C); C.sort((x,y)=>y[0]-x[0]); Z=a.mdS={t:GAME.time,C,i:0,k:0,bs:null,bq:-1e9}; if(performance.now()-t1>1.5) return null; }
-  const t0=performance.now(); while(Z.i<Z.C.length&&Z.i<=most&&Z.k<k){ const [sc,s]=Z.C[Z.i]; if(sc<Z.bq) break; Z.i++; if(!crowded(s.p)&&!seenAt(s.p,foes)){ Z.k++; const q=val(sc,s); if(q>Z.bq&&!seenEdge(s.p,foes)){ Z.bq=q; Z.bs=s; } } if(performance.now()-t0>1.2) return null; }
-  a.mdS=null; if(Z.bs&&(foes.some(f=>f.pos.distanceToSquared(Z.bs.p)<190)||GAME.time!==Z.t&&(crowded(Z.bs.p)||seenAt(Z.bs.p,foes)||seenEdge(Z.bs.p,foes)))) return null; return Z; }
+/* 乱戦: who will see whom. Points about five metres apart all over the stage, and from which of them one sees which others: asked once a stage, a little every frame from the opening on.
+   With that, what the first seconds from any place are worth costs next to nothing (single rays along the way would miss the narrow gaps between things) */
+let GRID=null; const ONE=[null], GT=[0.4,1.4,2.4,3.4,4.4,5.4], GN=GT.length, GW=[1.4,1.2,1,0.8,0.65,0.5];
+function gridTick(){ const S=spots(), t0=performance.now(), N=NAV.nodes; let G=GRID; if(!G||G.S!==S){ GRID={S,P:[],I:new Int16Array(N.length).fill(-1),n:0,m:0,i:0,j:0,k:0,ok:0}; return; } if(G.ok) return; const P=G.P;
+  if(!G.V){ const mn=mainland(); while(G.m<N.length){ const i=G.m++, p=N[i].p; if(mn[i]&&!P.some(q=>Math.abs(q.y-p.y)<2&&(q.x-p.x)**2+(q.z-p.z)**2<27)){ G.I[i]=P.length; P.push(p); } if(performance.now()-t0>0.8) return; } G.n=P.length; G.V=new Uint8Array(G.n*G.n); G.X=new Float32Array(G.n*GN); return; }
+  const n=G.n; while(G.i<n){ const p=P[G.i]; while(G.j<G.i){ const q=P[G.j++], d=p.distanceToSquared(q); if(d>6400) continue; _a.set(p.x,p.y+1.5,p.z); _b.set(q.x,q.y+1.5,q.z); if(d<9||sees(_a,_b)) G.V[G.i*n+G.j-1]=G.V[(G.j-1)*n+G.i]=1; if(performance.now()-t0>0.8) return; } G.V[G.i*n+G.i]=1; G.i++; G.j=0; }
+  while(G.k<S.length){ gridWay(S[G.k++],G); if(performance.now()-t0>0.8) return; }
+  { const R=new Float32Array(n); for(let i=0;i<n;i++){ let v=0; for(let j=0;j<n;j++) v+=G.V[i*n+j]; R[i]=v/n; } for(const s of S){ let e=0,l=0; for(let k=0;k<GN;k++){ const W=s.gw[k]; if(W.length){ l=0; for(const g of W) l+=R[g]; l/=W.length; } e+=l*GW[k]; } s.go=e; } } G.ok=1; }
+/** where one can be from a place after half a second, after one and a half, and so on: s.gw, points of the grid */
+function gridWay(s,G){ const N=NAV.nodes, W=GT.map(()=>[]), i=nearestNode(s.p); if(i>=0){ const seen=new Set([i]); let q=[i]; for(let k=0;k<24&&q.length;k++){ const nx=[]; for(const a of q){ const g=G.I[a]; if(g>=0){ const d=N[a].p.distanceTo(s.p); if(d<30) W[Math.min(GN-1,Math.floor(d/5))].push(g); } for(const j of N[a].nb) if(!seen.has(j)){ seen.add(j); nx.push(j); } } q=nx; } } s.gw=W; }
+/** which points the others have in view by then (G.X, 0..1 each): a CPU goes on along its way, a person as he runs now, give or take seven metres */
+function gridLook(foes){ const G=GRID, n=G.n, X=G.X, P=G.P, C=[]; X.fill(1); for(let k=0;k<GN;k++) for(const f of foes){ later(f,_a,GT[k]); C.length=0; let b=-1,bd=1e9; const y=_a.y-1.6; for(let i=0;i<n;i++){ const p=P[i], d=(p.x-_a.x)**2+(p.z-_a.z)**2+(p.y-y)**2*4; if(d<50) C.push(i); if(d<bd){ bd=d; b=i; } } if(!C.length) C.push(b);
+    for(let i=0;i<n;i++){ let v=0; for(const c of C) v+=G.V[c*n+i]; if(v) X[k*n+i]*=1-v/C.length; } } }
+/** how much of the first six seconds from there one is in somebody's view (0..5.5): by where they are, and by how open it is there at all (k: how many of them there are) */
+function gridCost(s,m){ const G=GRID, n=G.n; let e=s.go*m*0.6, l=0; for(let k=0;k<GN;k++){ const W=s.gw[k]; if(W.length){ l=0; for(const g of W) l+=1-G.X[k*n+g]; l/=W.length; } e+=l*GW[k]; } return e; }
+/** the best of the places fill() lists ([worth, place]) that is worth min and hidden from everybody (null: none yet, ask again in the next frame). A few of them are looked at each frame */
+function bestOf(a,foes,min,fill,now){ let Z=a.mdS; const t0=performance.now(); if(!Z||GAME.time-Z.t>0.25||GAME.time<Z.t){ const G=GRID&&GRID.ok&&GRID.S===spots(), C=[]; if(G) gridLook(foes); fill(C,G); C.sort((x,y)=>y[0]-x[0]); Z=a.mdS={t:GAME.time,C,i:0,f:0,g:G}; if(!now&&performance.now()-t0>0.8) return null; }
+  for(;Z.i<Z.C.length&&Z.i<60;Z.i++,Z.f=0){ const [q,s]=Z.C[Z.i]; if(q<min) break; if(!now&&performance.now()-t0>1.6) return null; if(crowded(s.p)||foes.some(f=>f.pos.distanceToSquared(s.p)<190)||seenAt(s.p,foes)) continue; if(Z.n!==foes.length){ Z.n=foes.length; Z.f=0; }
+    let b=0; while(Z.f<Z.n){ ONE[0]=foes[Z.f]; if(seenEdge(s.p,ONE)){ b=1; break; } if(++Z.f<Z.n&&!now&&performance.now()-t0>2.4) return null; } if(b||!Z.g&&Z.i<8&&openRing(s,foes)>1.5) continue; a.mdS=null; return {s,q}; }      // (what is left of one place goes on in the next frame)
+  if(GAME.time-Z.t>0.12) a.mdS=null; return null; }
 /** where a body will be in t seconds: a CPU goes on along its way (the host knows it), a person as he runs now */
 function later(a,o,t){ const P=a.path; if(!P||!P.length||a.visible||t<0.3) return eye(a,o,a.visible?0:Math.min(t,2)); let l=t*4.9, x=a.pos.x, y=a.pos.y, z=a.pos.z;
   for(let i=Math.min(a.pathI,P.length-1);i<P.length;i++){ const q=P[i], d=Math.hypot(q.x-x,q.z-z); if(d>=l){ const k=l/d; return o.set(x+(q.x-x)*k,y+(q.y-y)*k+1.6,z+(q.z-z)*k); } l-=d; x=q.x; y=q.y; z=q.z; } return o.set(x,y+1.6,z); }
 /** the same for the first four seconds, over a wider ring (a wide place has long lanes): from how many of the points is one seen, the near ones counting more */
 function openRing(s,foes){ if(!s.r){ const N=NAV.nodes, i=nearestNode(s.p), W=[]; if(i>=0){ const seen=new Set([i]); let q=[i]; for(let k=0;k<16&&q.length&&W.length<10;k++){ const nx=[]; for(const a of q) for(const j of N[a].nb){ if(seen.has(j)) continue; seen.add(j); nx.push(j); const p=N[j].p, d=Math.hypot(p.x-s.p.x,p.z-s.p.z); if(d>2.5&&d<18&&!W.some(o=>Math.hypot(o[0].x-p.x,o[0].z-p.z)<(d<8?4:6.5))) W.push([p,d<6?1.7:d<10?1.3:0.9,d/5]); } q=nx; } } s.r=W; }
   let n=0; for(const [p,w,t] of s.r) for(const f of foes){ if(f.pos.distanceToSquared(p)>4600) continue; _b.set(p.x,p.y+1.5,p.z); if(sees(eye(f,_a,0.1),_b)||sees(later(f,_a,t),_b)){ n+=w; break; } } return n; }      // (he as he is, and as he will be when one gets there)
-/** and the first steps from there: at how many of the points a few metres on would somebody of the other side have a clear line? */
-function openWalk(s,foes){ if(!s.w){ const N=NAV.nodes, i=nearestNode(s.p), W=[]; if(i>=0){ const seen=new Set([i]); let q=[i]; for(let k=0;k<9&&q.length&&W.length<5;k++){ const nx=[]; for(const a of q) for(const j of N[a].nb){ if(seen.has(j)) continue; seen.add(j); nx.push(j); const p=N[j].p, d=Math.hypot(p.x-s.p.x,p.z-s.p.z); if(d>4&&d<8&&!W.some(o=>Math.hypot(o.x-p.x,o.z-p.z)<4)) W.push(p); } q=nx; } } s.w=W; }
-  let n=0; for(const p of s.w) for(const f of foes){ if(f.pos.distanceToSquared(p)>5200) continue; eye(f,_a,0); _b.set(p.x,p.y+1.5,p.z); if(sees(_a,_b)){ n+=f.pos.distanceToSquared(p)<1200?1.5:1; break; } } return n; }
 function crowded(p){ for(const a of actors) if(a.alive&&!a.spectator&&Math.abs(a.pos.y-p.y)<2&&(a.pos.x-p.x)**2+(a.pos.z-p.z)**2<2.4) return true; const M=GAME.md; for(const u of M.used) if(GAME.time-u.t<1.5&&(u.x-p.x)**2+(u.z-p.z)**2<4) return true; return false; }
 /** how open every place is: from how many of the others (every third is asked), 12 to 70 m away, one is seen there and a few steps round it, in percent (s.fm). A little every
     frame, so that nobody feels it: done some seconds after the start */
 function openTick(){ const S=spots(), n=S.length; if(S.vd||!n) return; const t0=performance.now(); let i=S.vi|0, j=S.vj===undefined?i%3:S.vj;
   while(i<n){ const s=S[i]; for(;j<n;j+=3){ const p=S[j].p, d=p.distanceToSquared(s.p); if(d<144||d>4900) continue; _a.set(s.p.x,s.p.y+1.5,s.p.z); _b.set(p.x,p.y+1.5,p.z); if(sees(_a,_b)) s.fv=(s.fv|0)+1; if(performance.now()-t0>0.7){ S.vi=i; S.vj=j+3; return; } } i++; j=i%3; }
   S.vd=1; for(const s of S){ let k=0,v=0; for(const o of S){ const q=(o.p.x-s.p.x)**2+(o.p.z-s.p.z)**2; if(q<225&&Math.abs(o.p.y-s.p.y)<3){ k++; v+=o.fv|0; } } s.fm=v/k*300/n; } }
-/** and what that costs a place */
-const viewLoss=s=>s.fm>0.9?(s.fm-0.9)*10:0;
 /** how far from the others one best comes back: a wide place of the mode's own says so itself (WIDE[idx].far) */
 const farOf=()=>(RC.wide(GAME.stage)||{}).far||42;
 /** how few there are on a wide place: 0 with eight or more, 1 with two. The fewer, the nearer to each other they come back, and the more the CPUs look for the others round the middle */
@@ -83038,18 +83048,18 @@ const loneOf=b=>1+1.8*clamp((Math.min(b.seenT||0,GAME.time-(b.mdBorn||0))-9)/20,
 const outOf=(x,z)=>Math.hypot(x-(MAP.minx+MAP.maxx)/2,z-(MAP.minz+MAP.maxz)/2)/Math.max(20,Math.hypot(MAP.maxx-MAP.minx,MAP.maxz-MAP.minz)/2);
 /** 乱戦: away from the enemy and out of his sight, near one's own, not where one of them has just gone down. The side that is far behind gets the
     best of the places, the other one of the good ones: nothing else is changed for it */
-function openSpot(a){
+function openSpot(a,now){
   const M=GAME.md, S=spots(), foes=actors.filter(o=>o.alive&&!o.spectator&&o.team!==a.team), mates=actors.filter(o=>o.alive&&!o.spectator&&o.team===a.team&&o!==a), wait=a.mdWait||0;
-  const fw=fewOf(), big=farOf()>42, fr=farOf()*lerp(1,0.63,fw), near=wait<0.6?big?Math.min(46,fr*0.75):26:wait<1.2?big?Math.min(30,fr*0.6):20:big?16:14, behind=pts(other(a.team))-pts(a.team)>=Math.max(4,GAME.target*0.2), Z=bestOf(a,foes,big?12:7,big?90:30,(sc,s)=>sc-openWalk(s,foes)*(big?2.6:1.7),C=>{
+  const fw=fewOf(), fr=farOf()*lerp(1,0.63,fw), near=wait<0.6?Math.min(46,fr*0.75):wait<1.2?Math.min(30,fr*0.6):16, behind=pts(other(a.team))-pts(a.team)>=Math.max(4,GAME.target*0.2), Z=bestOf(a,foes,-1e9,(C,G)=>{
   for(const s of S){ const p=s.p; let d=1e9; for(const f of foes){ const q=Math.hypot(f.pos.x-p.x,f.pos.z-p.z)+Math.abs(f.pos.y-p.y)*0.7; if(q<d) d=q; } if(d<near) continue;
     let sc=d<fr?0:-(d-fr)*(0.5+fw*0.4)-fw*8*outOf(p.x,p.z); if(d<fr-8) sc-=(fr-8-d)*0.7;
-    let m=1e9; for(const o of mates){ const q=o.pos.distanceTo(p); if(q<m) m=q; } if(m<1e8) sc-=m<7?(7-m)*0.8:big?m>30?Math.min(14,(m-30)*0.3):0:m>20?Math.min(14,(m-20)*0.45):0;
+    let m=1e9; for(const o of mates){ const q=o.pos.distanceTo(p); if(q<m) m=q; } if(m<1e8) sc-=m<7?(7-m)*0.8:m>30?Math.min(14,(m-30)*0.3):0;
     for(const f of M.falls){ const age=GAME.time-f.t; if(age>12) continue; const q=Math.hypot(f.x-p.x,f.z-p.z); if(q<14) sc-=(f.team===a.team?16:7)*(1-q/14)*(1-age/12); }
     for(const u of M.used){ const age=GAME.time-u.t; if(age<7&&Math.hypot(u.x-p.x,u.z-p.z)<9) sc-=8*(1-age/7); }
-    if(big) sc-=viewLoss(s)*0.6;
-    C.push([sc+Math.random()*(behind?1.5:6),s]); } }); if(!Z) return null; const bs=Z.bs, bq=Z.bq;
-  if(bs) return {p:bs.p.clone(),yaw:lookOut(bs.p,foes,mates),q:bq};
-  if(wait<2) return null; const b=lastSpot(a,S,foes); return b?{p:b.p.clone(),yaw:lookOut(b.p,foes,mates),q:-99}:null;
+    if(G) sc-=gridCost(s,foes.length)*14*(1-0.75*fw);
+    C.push([sc+Math.random()*(behind?1.5:6),s]); } },now);
+  if(Z) return {p:Z.s.p.clone(),yaw:lookOut(Z.s.p,foes,mates),q:Z.q};
+  if(wait<2&&!now) return null; const b=lastSpot(a,S,foes); return b?{p:b.p.clone(),yaw:lookOut(b.p,foes,mates),q:-99}:null;
 }
 /** none of the good places is hidden: of all there are the farthest that nobody looks at, asked five times a second; only after a long while one that somebody may see */
 function lastSpot(a,S,foes){ if(GAME.time<(a.mdTry||0)&&a.mdTry<GAME.time+1) return null; a.mdTry=GAME.time+0.2; const wait=a.mdWait||0, L=[]; for(const s of S){ if(crowded(s.p)) continue; let d=1e9; for(const f of foes) d=Math.min(d,f.pos.distanceTo(s.p)); if(d>7) L.push([d,s]); } L.sort((a,b)=>b[0]-a[0]); for(const [,s] of L) if(!seenAt(s.p,foes)&&!seenEdge(s.p,foes)) return s; return wait>5&&L.length?L[0][1]:null; }
@@ -83922,6 +83932,8 @@ function w17_square(t){ const {F,s,W,c,Q,M,K0,N0,C,TY}=t, PI=Math.PI, E=PI/2, A=
   t.bulbs([-10.8,4.0,-23.8],[-15.2,3.7,-23.9],0.2,6); t.bulbs([-22,4.0,-15.4],[-20.2,3.7,-19.6],0.3,6);
   // the ring: hedges on its curve, the dance organ or the photo cabin, the bandstand with its shell
   t.arc(0,0,19.4,2.62,2.98); t.arc(0,0,19.4,3.3,3.75); t.H(-17.6,14.4,-13,15.4);
+  // a few more, across the long views over the square
+  for(const [x,z,r] of [[-25,20,-0.75],[-20,0,0],[-25,-4,-0.25],[-16,-15,-0.25],[-7,17,0],[-22,15,0],[-34,19,-0.25],[-27,-28,0]]) t.HR(x,z,4,1,r*PI,2.3);
   { const G=t.at(-23.4,-9.2,0.7), K=nx_K(G,0,0,0); q5_col(G,0,0,0,3.4,2.8,2.4); if(W){ // the dance organ: a painted front of pipes, two figures with bells, on its wagon
       K.b(c.a,0,0.34,0,3.4,2.2,2.4); K.b(c.o,0,0.3,0,3.5,0.1,2.5); K.b(c.o,0,2.5,0,3.5,0.12,2.5); for(const a of [-1.2,1.2]) for(const e of [-1,1]){ K.h(c.i,a,0.34,e*1.0,0.34,0.24,false,N0.drum12); K.h(c.o,a,0.34,e*1.14,0.14,0.06,false,N0.drum); }
       for(const e of [0,1]){ const H=nx_K(nx_at(G,0,0,e*PI),0,0,0); for(let i=0;i<11;i++){ const a=-1.25+i*0.25, hh=0.8+0.1*Math.abs(i-5); H.g(c.o,N0.half,a,1.0+hh/2,1.21,0.1,hh,0.09); H.b(M.nx_black,a,1.12,1.3,0.1,0.06,0.02,0,'b'); } H.b(c.w,0,0.52,1.21,3.0,0.36,0.05,0,'b'); q5_pic(H.G,Q.L2,'organ',0,0.56,1.24,0.86,0.29,0,0.012); for(const a of [-1.5,1.5]){ H.b(c.w,a,0.44,1.2,0.26,2.0,0.1,0,'b'); H.g(c.o,G_ICO,a,2.36,1.26,0.14,0.14,0.1); } for(let i=0;i<7;i++) H.g(i%2?c.w:c.m,N0.scal,-1.35+i*0.45,2.24,1.26,0.45,0.26,1); } K.b(c.m,0,2.62,0,3.0,0.16,2.0); K.g(c.o,N0.mound,0,2.78,0,1.1,0.55,0.8); }
@@ -85738,22 +85750,19 @@ function soloLook(p,cx,cz){ let b=0,bd=-1e9; const m=Math.atan2(cx-p.x,cz-p.z), 
 { const f=spawnSlot; spawnSlot=function(t,i){ const M=GAME.md; if(!solo()) return f.apply(this,arguments); const a=(TEAMS[t]||[])[i], q=M.start||soloStart(), s=a&&q.get(kn(a)); if(s) return {p:s.p.clone(),yaw:s.yaw};
     const S=spots(); if(!S.length) return f.call(this,'A',0); const o=S[Math.floor(Math.random()*S.length)].p; return {p:o.clone(),yaw:soloLook(o,0,0)}; }; }
 /** where one comes back: anywhere on the stage, never the same corner twice, out of everybody's sight and away from everybody; far from where one has just gone down */
-function soloSpot(a){
-  if(a.mdNext>GAME.time&&a.mdNext<GAME.time+1) return null; const M=GAME.md, S=spots(), foes=actors.filter(o=>o.alive&&!o.spectator&&o!==a), wait=a.mdWait||0, big=farOf()>42, fw=fewOf(), c=mapMid(), Z=bestOf(a,foes,big?20:14,90,(sc,s)=>sc-(big?openRing(s,foes)*4.5:openWalk(s,foes)*3.2)-(seenSoon(s.p,foes)?12:0),C=>{ const near=(wait<0.5?30:wait<1?25:wait<1.6?20:15)*(big?lerp(1.2,1,fw):1), F=a.mdFell;
+function soloSpot(a,now){
+  const M=GAME.md, S=spots(), foes=actors.filter(o=>o.alive&&!o.spectator&&o!==a), wait=a.mdWait||0, fw=fewOf(), c=mapMid(), F=a.mdFell, near=(wait<0.5?30:wait<1?25:wait<1.6?20:15)*lerp(1.2,1,fw), Z=bestOf(a,foes,fw>0.5||wait>1?-1e9:wait>0.5?-17:-9,(C,G)=>{
   for(const s of S){ const p=s.p; let d=1e9, n=0; for(const f of foes){ const q=Math.hypot(f.pos.x-p.x,f.pos.z-p.z)+Math.abs(f.pos.y-p.y)*0.7; if(q<d) d=q; if(q<44) n++; } if(d<near) continue;
-    let sc=Math.random()*11-Math.max(0,(big?lerp(52,36,fw):38)-d)*(big?0.8:0.55)-Math.max(0,n-1)*2.2-Math.max(0,d-(big?lerp(80,46,fw):60))*lerp(0.25,0.7,fw)-fw*8*outOf(p.x,p.z);
+    let sc=Math.random()*8-Math.max(0,lerp(52,36,fw)-d)*0.6-Math.max(0,n-1)*1.2-Math.max(0,d-lerp(80,46,fw))*lerp(0.25,0.7,fw)-fw*8*outOf(p.x,p.z);
     if(F){ const q=Math.hypot(F.x-p.x,F.z-p.z); if(q<34) sc-=(1-q/34)*18; }
     for(const f of M.falls){ const age=GAME.time-f.t; if(age>9) continue; const q=Math.hypot(f.x-p.x,f.z-p.z); if(q<18) sc-=8*(1-q/18)*(1-age/9); }
-    for(const u of M.used){ const age=GAME.time-u.t; if(age<12){ const q=Math.hypot(u.x-p.x,u.z-p.z); if(q<18) sc-=12*(1-q/18)*(1-age/12); } }
+    for(const u of M.used){ const age=GAME.time-u.t; if(age<14){ const q=Math.hypot(u.x-p.x,u.z-p.z); if(q<18) sc-=12*(1-q/18)*(1-age/14); } }
     if(a.mdUp){ const q=Math.hypot(a.mdUp.x-p.x,a.mdUp.z-p.z); if(q<16) sc-=9*(1-q/16); }
-    if(big) sc-=viewLoss(s);
-    C.push([sc,s]); } }); if(!Z) return null; let bs=Z.bs; const bq=Z.bq;
-  if(bs&&bq<(big&&fw<0.5?wait<0.7?0:wait<1.4?-4:wait<2.2?-8:-99:wait<1.3?-10:-99)){ a.mdNext=GAME.time+0.15; return null; }      // (a poor place: a moment later there is a better one)
-  let q=bq; if(!bs){ if(wait<2.2) return null; bs=lastSpot(a,S,foes); q=-99; if(!bs) return null; }
-  a.mdUp={x:bs.p.x,z:bs.p.z}; return {p:bs.p.clone(),yaw:soloLook(bs.p,c.x,c.z),q};
+    if(G) sc-=(s.gc=gridCost(s,foes.length))*22*(1-0.75*fw);
+    C.push([sc,s]); } },now);
+  let s=Z&&Z.s; if(!s){ if(wait<2.2&&!now) return null; s=lastSpot(a,S,foes); if(!s) return null; }
+  a.mdUp={x:s.p.x,z:s.p.z}; return {p:s.p.clone(),yaw:soloLook(s.p,c.x,c.z),q:Z?Z.q:-99,g:s.gc};
 }
-/** will somebody who runs on as he does now have it in sight when the light round the newcomer goes out? */
-function seenSoon(p,foes){ for(const f of foes){ if(f.pos.distanceToSquared(p)>3600) continue; later(f,_a,1.9); _b.set(p.x,p.y+1.5,p.z); if(sees(_a,_b)) return true; } return false; }
 const mapMid=()=>({x:(MAP.minx+MAP.maxx)/2,z:(MAP.minz+MAP.maxz)/2});
 
 /* ---- points ---- */
@@ -86408,7 +86417,7 @@ function hookNet(){ const f=window.rmNet; if(typeof f!=='function') return false
 /* who is on his feet, in one number: a word lost on the way is made good */
 const aliveBits=()=>{ let b=0; for(let i=0;i<Math.min(30,NET.byId.length);i++){ const a=NET.byId[i]; if(a&&a.alive&&!a.gone) b|=1<<i; } return b; };
 function heal(bits,dt){ for(let i=0;i<Math.min(30,NET.byId.length);i++){ const a=NET.byId[i]; if(!a||a.gone||a.spectator) continue; const up=!!(bits&(1<<i)); if(up===a.alive||a===player&&a.alive){ a.mdOff=0; continue; } a.mdOff=(a.mdOff||0)+dt; if(a.mdOff<2.6) continue; a.mdOff=0;
-    if(up){ const s=GAME.md.load?baseSpot(a,1):GAME.md.solo?soloSpot(a):openSpot(a), n=a.ns; if(a!==player&&n) rise(a,new V3(+n[0]||0,+n[1]||0,+n[2]||0),+n[3]||0); else if(s) rise(a,s.p,s.yaw); } else { a.alive=false; a.hp=0; a.vel.set(0,0,0); a.mdBack=ruleOf(GAME.md).back; } } }
+    if(up){ const s=GAME.md.load?baseSpot(a,1):GAME.md.solo?soloSpot(a,1):openSpot(a,1), n=a.ns; if(a!==player&&n) rise(a,new V3(+n[0]||0,+n[1]||0,+n[2]||0),+n[3]||0); else if(s) rise(a,s.p,s.yaw); } else { a.alive=false; a.hp=0; a.vel.set(0,0,0); a.mdBack=ruleOf(GAME.md).back; } } }
 /** a side of which nobody is left: the other one has won; a CPU that has taken a leaver's place comes in the way everybody does */
 function sideTick(dt){ const M=GAME.md; if(M.solo){ soloAlone(dt); return; } for(const t of ['A','B']) if(NET.match&&!(TEAMS[t]||[]).some(a=>!a.gone&&!a.spectator)){ M.empty=(M.empty||0)+dt; if(M.empty>1.2) decide(other(t)); return; } M.empty=0; }
 function lateBody(a){ if(a.mdLife!==undefined||a===player||a.spectator) return; born(a); a.alive=false; a.hp=0; a.deadT=0; a.mdBack=a.mdBack0=1; if(a.model&&a.model.root) a.model.root.visible=false; }
