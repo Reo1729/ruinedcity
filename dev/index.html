@@ -82789,7 +82789,7 @@ window.RCVideo={open,close,state:VX,way,make,make_:{mp4,webm,AAC}};
    needed, so the score, the result, the room's messages and the replay read them as they always did.
    One place for down -> back: fall() / backTick() / rise(). In a room the host alone decides points, the load and where one comes back. */
 const MD_K=['ran','hako'], MD_ST=[4,16,17,2];
-const RULE={ran:{time:360,back:4,pt:[0,8,20,28,35,40]}, hako:{time:300,ot:60,back:7,pt:3,touch:1.2,pad:2.2,lost:15,ret:16,idle:18,out:26,walk:0.75,run:0.51,deep:3,fore:1,wide:15,want:0.34,ch:2,hm:0.5,dp:[0.7,0.54,0.62,0.4],sb:{edge:0.3,r:3.5,t:4,t2:2.6,fade:6,left:5}}};
+const RULE={ran:{time:360,back:4,pt:[0,8,20,28,35,40]}, hako:{time:300,ot:60,back:7,pt:3,touch:1.2,pad:2.2,lost:15,ret:16,idle:18,out:26,walk:0.75,run:0.51,deep:3,fore:1,wide:15,want:0.34,ch:2,dp:[0.7,0.54,0.62,0.4],sb:{edge:0.3,r:3.5,t:4,t2:2.6,fade:6,left:5},sp:{w:2,wy:5,dw:0.45,hm:0.46,v:0.4,u:6,age:25,n:40,k:16,rnd:4,ms:0.9,pre:0.5,max:0.6}}};
 const PROT=2, OTMAX=120;
 const T=(k,v)=>{ try{ return I18N.t(k,v); }catch(e){ return k; } };
 const E=id=>document.getElementById(id);
@@ -82928,7 +82928,7 @@ function tick(dt){
   } else netTake(dt);
   for(const a of actors) lateBody(a);
   for(const a of actors) if(!a.spectator&&!a.alive&&!a.gone) backTick(a,dt);
-  if(host()&&!M.load&&farOf()>42) openTick();
+  if(host()&&(M.load||farOf()>42)) openTick();
   protEnd(); gateWatch(dt); brainTick(dt); soundTick(); fxTick(dt);
 }
 /** the clock runs out: who leads has won, unless it is level (the next point decides) or the side one behind is on its way with the load (until it is there or falls) */
@@ -82945,7 +82945,7 @@ function ev(k,x,y){ const M=GAME.md; M.ev++; deed(k,x,y); try{ show(k,x,y); }cat
 
 /* ---------- back ---------- */
 function backTick(a,dt){
-  a.mdBack=(a.mdBack||0)-dt; if(a.mdBack>0||!host()) { if(a.mdBack<0) a.mdBack=0; return; }
+  a.mdBack=(a.mdBack||0)-dt; if(a.mdBack>0||!host()) { if(a.mdBack<0) a.mdBack=0; if(host()&&GAME.md.load&&a.mdBack<RULE.hako.sp.pre&&a.mdBack>0){ const L=homes()[a.team]; if(L.length) baseLook(a,L,actors.filter(o=>o.alive&&!o.spectator&&o.team!==a.team),28); } return; }
   a.mdBack=0; const t0=RC.log?performance.now():0, s=GAME.md.load?baseSpot(a):GAME.md.solo?soloSpot(a):openSpot(a); if(RC.log) (RC.spT=RC.spT||[]).push(performance.now()-t0); if(!s){ a.mdWait=(a.mdWait||0)+dt; return; }
   if(RC.log) RC.log.push({e:'rise',t:GAME.md.t,v:a.id,vt:a.team,x:s.p.x,z:s.p.z,q:s.q||0,w:a.mdWait||0});
   rise(a,s.p,s.yaw);
@@ -82998,7 +82998,7 @@ function mainland(){
 }
 const eye=(a,o,dt)=>o.set(a.pos.x+(a.vel?a.vel.x*dt:0),a.pos.y+(a.crouch>0.5?1.1:1.6),a.pos.z+(a.vel?a.vel.z*dt:0));
 /** what is drawn counts (one looks through a railing or an iron fence), and what a body or a shot is stopped by too */
-const sees=(a,b)=>VR.on&&eyeSees(a,b)||sightLine(a,b);
+const sees=(a,b)=>GAME.md.load&&VR.on&&eyeSees(a,b)||sightLine(a,b);      // (the first half for the load's mode alone so far)
 /** can somebody of the other side see a body that stands at p, now or in a second's walk? */
 function seenAt(p,foes){ for(const f of foes){ if(f.pos.distanceToSquared(p)>9000) continue;
     for(const u of [0,0.15,0.4,0.9]){ eye(f,_a,u); for(const h of [1.55,0.6]){ _b.set(p.x,p.y+h,p.z); if(sees(_a,_b)) return true; } }
@@ -83067,11 +83067,29 @@ function lines(){ const H=homes(); if(H.line) return H.line; const W_=ways().T, 
   for(let pass=0;pass<2&&R.length<5;pass++) for(let i=0;i<5&&R.length<5;i++) for(let e=0;e<a.length;e++){ const s=a[(Math.floor(i*a.length/5)+e)%a.length]; if(!far(R,0,s)) continue; let q=null,bd=pass?6:1.6; if(same){ const o=H.B[H.A.indexOf(s)]; if(b.includes(o)&&far(R,1,o)&&Math.abs(o.m-s.m)<(pass?6:3)) q=o; } else for(const o of b){ if(!far(R,1,o)) continue; const g=Math.abs(o.m-s.m)+Math.abs(o.d-s.d)*0.1; if(g<bd){ bd=g; q=o; } } if(q){ R.push([s,q]); break; } }
   return H.line=R; }
 function lineSpot(t,i){ const H=homes(), R=lines(), L=H[t]; if(!L.length) return null; return R.length>=5?R[i%5][t==='A'?0:1]:L[Math.floor(i*L.length/5)%L.length]; }
-/** where: out of everybody's sight, nobody of the others near. The load on its way to the others' place: as near to that way as it is safe, so that one is not out of it; else about half-way */
-function baseSpot(a){ const M=GAME.md, L=homes()[a.team], ld=M.load, W=ways(), foes=actors.filter(o=>o.alive&&!o.spectator&&o.team!==a.team), wait=a.mdWait||0, run=ld.st==='held'&&ld.who&&ld.who.team!==a.team, own=ld.st==='down'&&ld.gr===a.team; if(!L.length){ const s=spawnSlot(a.team,Math.max(0,TEAMS[a.team].indexOf(a))); return {p:s.p,yaw:s.yaw}; }
-  const near=wait<0.7?28:wait<1.4?20:12; let b=null, bs=-1e9; const C=[]; for(const s of L){ let d=1e9; for(const f of foes) d=Math.min(d,f.pos.distanceTo(s.p)); if(d<near||crowded(s.p)) continue; let q=Math.random()*7-Math.max(0,34-d)*0.5-Math.abs(s.m-(run?16:W.T*RULE.hako.hm))*(run?0.6:0.35); for(const f of M.falls){ const age=GAME.time-f.t; if(age<9){ const e=Math.hypot(f.x-s.p.x,f.z-s.p.z); if(e<14) q-=7*(1-e/14); } } C.push([q,s]); }
-  C.sort((x,y)=>y[0]-x[0]); let n=0,k=0; for(const [v,s] of C){ if(n++>30||k>=7||v<=bs) break; if(seenAt(s.p,foes)) continue; k++; const q=v-openWalk(s,foes)*2.2; if(q>bs){ bs=q; b=s; } }                 // (and the first steps from there out of sight too, where that can be had)
-  return b?{p:b.p.clone(),yaw:b.yaw,q:bs}:wait>2.2&&(b=lastSpot(a,L,foes))?{p:b.p.clone(),yaw:b.yaw,q:-99}:null; }
+/** where: out of everybody's sight, nobody of the others near, and the first seconds from there out of sight too, as far as that can be had. The load on its way to the others' place:
+    as near to that way as it is safe, so that one is not out of it; else about half-way. The places are looked at while one still waits, no more than a millisecond a frame; the best of
+    them are looked at once more when it is time, for the others have moved meanwhile */
+function baseSpot(a,now){ const M=GAME.md, L=homes()[a.team], P=RULE.hako.sp, wait=a.mdWait||0, foes=actors.filter(o=>o.alive&&!o.spectator&&o.team!==a.team); if(!L.length){ const s=spawnSlot(a.team,Math.max(0,TEAMS[a.team].indexOf(a))); return {p:s.p,yaw:s.yaw}; }
+  const near=wait<0.7?28:wait<1.4?20:12, Z=baseLook(a,L,foes,near,now); if(!Z.done&&wait<P.max) return null;
+  Z.E.sort((x,y)=>y[0]-x[0]); const t0=performance.now(); while(Z.E.length){ const [q,s]=Z.E[0]; if(!crowded(s.p)&&!foes.some(f=>f.pos.distanceToSquared(s.p)<near*near*0.8)&&!seenAt(s.p,foes)&&!seenWide(s.p,foes)){ a.mdH=null; return {p:s.p.clone(),yaw:s.yaw,q}; } Z.E.shift(); if(!now&&Z.E.length&&performance.now()-t0>P.ms) return null; } a.mdH=null;
+  const b=wait>2.2&&lastSpot(a,L,foes); return b?{p:b.p.clone(),yaw:b.yaw,q:-99}:null; }
+/** nor in the next third of a second, by somebody who runs on or steps aside a metre: the narrow gaps between things far away open and close with every step */
+function seenWide(p,foes){ for(const f of foes) for(const u of [0.03,0.3]){ eye(f,_a,u); const x=_a.x, z=_a.z, dx=x-p.x, dz=z-p.z, l=Math.hypot(dx,dz)||1; if(l>90) continue; for(const [e,g] of u>0.1?WIDER1:WIDER){ _a.x=x+dz/l*e; _a.z=z-dx/l*e; _b.set(p.x+dz/l*g,p.y+1.5,p.z-dx/l*g); if(sees(_a,_b)) return true; } } return false; }
+const WIDER=[]; for(const e of [0,-0.35,0.35,-0.75,0.75]) for(const g of [0,-0.3,0.3]) WIDER.push([e,g]); const WIDER1=WIDER.slice(0,3);
+/** the first seconds of the way from a place to the load: points three metres apart (s.wy). How much of it is seen by the others as they are and as they will be by then */
+function wayFrom(s){ const N=NAV.nodes, F=ways().mid, W=[]; let i=nearestNode(s.p,true), l=0, x=s.p; for(let k=0;k<60&&i>=0&&l<19;k++){ const a=N[i]; let b=-1,bd=F[i]; for(let z=0;z<a.nb.length;z++){ const j=a.nb[z]; if(F[j]<bd){ bd=F[j]; b=j; } } if(b<0) break; l+=N[b].p.distanceTo(a.p); if(N[b].p.distanceTo(x)>=3){ W.push([N[b].p,l/5]); x=N[b].p; } i=b; } return s.wy=W; }
+function openWay(s,foes){ let n=0; for(const [p,t] of s.wy||wayFrom(s)){ const w=t<1.2?2:t<2.4?1.5:1; for(const f of foes){ if(f.pos.distanceToSquared(p)>8100) continue; _b.set(p.x,p.y+1.5,p.z); if(sees(later(f,_a,t),_b)||sees(eye(f,_a,0.1),_b)){ n+=w; break; } } } return n; }
+/** how open each of a side's places is, with what is five or six steps round it (the same for its counterpart) */
+function homeOpen(H,S){ H.fm=1; const f=p=>{ let k=0,v=0; for(const o of S) if(Math.abs(o.p.y-p.y)<3&&(o.p.x-p.x)**2+(o.p.z-p.z)**2<64){ k++; v+=o.fv|0; } return k?v/k*300/S.length:0; }; H.A.forEach((s,i)=>{ s.fm=H.B[i].fm=(f(s.p)+f(H.B[i].p))/2; }); }
+/** the list of them, looked at bit by bit: {E: [worth, place] so far, done} */
+function baseLook(a,L,foes,near,now){ const M=GAME.md, P=RULE.hako.sp, ld=M.load, W=ways(), t0=performance.now(); let Z=a.mdH; if(!homes().fm&&spots().vd) homeOpen(homes(),spots());
+  if(!Z||GAME.time-Z.t>0.9||GAME.time<Z.t||Z.near>near){ const run=ld.st==='held'&&ld.who&&ld.who.team!==a.team, C=[], dw=run?0.6:(HK[LAY.idx]||P).dw||P.dw; Z=a.mdH={t:GAME.time,near,C,E:[],i:0,done:0};
+    for(const s of L){ let d=1e9; for(const f of foes) d=Math.min(d,f.pos.distanceTo(s.p)); if(d<near||crowded(s.p)) continue; let q=Math.random()*P.rnd-Math.max(0,34-d)*0.5-Math.abs(s.m-(run?16:W.T*P.hm))*dw; for(const f of M.falls){ const age=GAME.time-f.t; if(age<9){ const e=Math.hypot(f.x-s.p.x,f.z-s.p.z); if(e<14) q-=7*(1-e/14); } } if(s.fm) q-=s.fm*P.v; for(const u of M.used){ const age=GAME.time-u.t; if(age<P.age){ const e=Math.hypot(u.x-s.p.x,u.z-s.p.z); if(e<11) q-=P.u*(1-age/P.age)*(1-e/16); } } C.push([q,s]); }
+    C.sort((x,y)=>y[0]-x[0]); }
+  let bq=-1e9; for(const e of Z.E) if(e[0]>bq) bq=e[0]; const N=Math.min(Z.C.length,P.n);
+  while(!Z.done){ if(Z.i>=N||Z.E.length>=P.k||Z.C[Z.i][0]<bq-1.5){ Z.done=1; break; } const [v,s]=Z.C[Z.i++]; if(!seenAt(s.p,foes)){ const q=v-openRing(s,foes)*P.w-openWay(s,foes)*P.wy; Z.E.push([q,s]); if(q>bq) bq=q; } if(!now&&performance.now()-t0>P.ms) break; }
+  return Z; }
 
 /* ---------- the place the load is brought to is watched ---------- */
 /** somebody of the other side who waits there shows on this side's map (and this side's CPU is told, no more than its player sees) */
@@ -83088,9 +83106,9 @@ function gateWatch(dt){
    荷物運び: the stage as it is, with the stand in the middle and the two places the load is brought to (HK). */
 let LAY=null;
 const TURN={0:1,6:1,7:1,10:1,11:1,12:1,13:1,14:1,16:1,18:1,19:1};              // the stages whose B half is A's turned round
-/* pad: side A's place [x,z,(the height to look for the floor from)]; mid: where the load stands; yaw: which way the place opens (side A's) */
+/* dw: how much it counts to come back half-way (the hidden stages can afford more of it). pad: side A's place [x,z,(the height to look for the floor from)]; mid: where the load stands; yaw: which way the place opens (side A's) */
 const HK={                                                                  // (the stages with 55 m and more from the middle to each side's place: on a smaller one a match is over at once)
-  3:{pad:[-51.6,0],mid:[0,14],deep:4}, 6:{pad:[-55.6,-1.6],mid:[0,14],deep:2,fore:1}, 9:{pad:[-53.6,-0.2],mid:[0,13]}, 13:{pad:[-49.6,0],mid:[0,6],deep:4,fore:2}, 14:{pad:[-44.8,-0.6],mid:[0,-11],deep:4,fore:2}, 15:{pad:[-31.4,0.2],mid:[0,17],fore:2}, 17:{pad:[-51.4,-0.2],mid:[0,-14],alt:[0,10],deep:4,fore:2}};
+  3:{pad:[-51.6,0],mid:[0,14],deep:4,dw:0.85}, 6:{pad:[-55.6,-1.6],mid:[0,14],deep:2,fore:1,dw:0.7}, 9:{pad:[-53.6,-0.2],mid:[0,13],dw:0.8}, 13:{pad:[-49.6,0],mid:[0,6],deep:4,fore:2}, 14:{pad:[-44.8,-0.6],mid:[0,-11],deep:4,fore:2}, 15:{pad:[-31.4,0.2],mid:[0,17],fore:2}, 17:{pad:[-51.4,-0.2],mid:[0,-14],alt:[0,10],deep:4,fore:2}};
 const HAKO_ST=Object.keys(HK).map(Number);
 RC.plan=HK; RC.pads=()=>LAY&&LAY.pad; RC.mid=()=>LAY&&LAY.mid;
 const firstOf=()=>(RC.turn===undefined?NET.match?(NET.mid>>3)&1:(performance.now()*8)&1:RC.turn)?1:0;
@@ -85254,7 +85272,7 @@ function pk_wagon(F,x,z,r,c){ const G=nx_at(F,x,z,r), M=MAT, K=nx_K(G,0,0,0), P=
   q5_col(G,0,0,0,4.2,2.42,1.9); K.b(P,0,0.86,0,4.2,0.24,1.9); K.b(P,0,0.24,0,3.9,0.64,1.5); K.b(M.q5_pWood,0,1.1,0,4.1,0.04,1.8); for(const e of [-1,1]){ K.b(M.q5_pGold,0,0.98,e*0.955,4.22,0.08,0.02); K.b(M.q5_pBulbs,0,0.88,e*0.955,4.2,0.05,0.02);
     const S=nx_K(G,0,e*0.76,e>0?0:Math.PI); for(let i=0;i<8;i++) S.g(i%2?M.q5_pCream:M.q5_pPink,S.N.scal,(i-3.5)*0.52,0.84,0.2,0.5,0.26,1); for(const a of [-1.35,1.35]){ K.g(M.q5_pRubber,NX_CYL,a,0.4,e*0.84,0.4,0.18,0.4,0,Math.PI/2); nx_spokes(K,M.q5_pCream,M.q5_pGold,a,0.4,e*0.94,0.3,0.06); } }
   q5_pGift(K,-1.28,1.12,-0.02,1.42,1.28,Q[0]); q5_pGift(K,0.16,1.12,0.06,1.3,1.1,Q[1]); q5_pGift(K,1.42,1.12,-0.04,1.2,1.3,Q[2]); q5_pGift(K,0.2,2.22,0.02,0.7,0.5,Q[0]); K.s(M.q5_pIron,[2.1,0.5,0],[2.95,0.16,0],0.06); }
-HSHAPE[17]=idx=>{ SET_BACK=[]; q5_mir(F=>{ const M=MAT, T=(x,z,w,d,h,r)=>pk_trough(F,x,z,w,d,h||2.2,r);
+HSHAPE[17]=idx=>{ SET_BACK=[]; q5_mir((F,s)=>{ const M=MAT, T=(x,z,w,d,h,r)=>pk_trough(F,x,z,w,d,h||2.2,r);
   // the car parks north and south of the forecourt, closed off, two ways in each
   for(const e of [-1,1]){ const g=e<0?-16.6:14.6; pk_gate(F,-46,g,Math.PI/2,2.5); pk_gate(F,-49.8,e*10.2,e>0?0:Math.PI,2.3); pk_fence(F,-55.7,e*10.6,-55.7,e*24,0,3.9); pk_fence(F,-55.6,e*24,-46.4,e*24,1,3.9); addCollider(F.X(-46,0),3.2,F.Z(0,e*29.2),1.1,9,21.8,0).body=1;       // (only bodies stop at it; nobody jumps off the station's deck over the park's wall)
     nx_decal(F,-46.4,g-1.2,-45.6,g+1.2,0,M.q5_pPaveR,0.04); nx_decal(F,-51.1,e*10.2-0.45,-48.5,e*10.2+0.45,0,M.q5_pPaveR,0.04); }
@@ -85265,6 +85283,8 @@ HSHAPE[17]=idx=>{ SET_BACK=[]; q5_mir(F=>{ const M=MAT, T=(x,z,w,d,h,r)=>pk_trou
   pk_wagon(F,-29.0,-3.4,1.45,2); T(-19.0,-7.9,0.9,2.4); T(-38.6,3.4,0.9,3.0); T(-28.6,3.6,0.9,2.6); T(-17.5,5.6,2.4,0.9);
   // north of the shop and behind the booths
   T(-33.4,-21.6,0.9,2.6); pk_wagon(F,-20.6,-24.6,0.9,0); T(-35.8,-17.6,2.6,0.9); T(-33.9,14.2,0.9,2.2);
+  // across the long lines from the one side's half to the other's: who comes back is not seen from there at once
+  T(-15.4,15.4,0.9,3.0,2.2,0.78); T(-12.7,-4.9,0.9,2.8); T(-8.6,-19.3,0.9,2.8); pk_wagon(F,-19.6,-17.7,-0.8,1); T(-11.2,-0.6,0.9,2.6); T(-14.7,-0.3,2.4,0.9); T(-4.7,15.3,0.9,2.2,2.2,0.78); T(-10.3,12.2,0.9,2.2,2.2,0.78); T(-25.6,22.2,0.9,2.6,2.2,0.78); T(-12.6,4.9,0.9,2.2,2.2,2.36); if(s<0) T(0,-9.3,0.9,3.2);
 }); };
 /* ---- the space station: a third door to each dock, pressure doors that stopped half way, freight nobody took along ---- */
 /** a sliding pressure door that stands w metres out of the wall it slides in. (x,z) is where it leaves the wall, r the way it slides */
@@ -85498,9 +85518,9 @@ function toLoad(p){ const L=GAME.md.load; if(L.st==='mid'||L.st==='away') return
 /** the way he who has it is on, as b can tell: one's own say where they go, the others are judged by where they are */
 function runsOn(c,b){ return c.md&&c.md.on&&b&&b.team===c.team?c.md.on:wayOn(c.team,c.pos); }
 const forth=(c,b,s)=>{ const w=runsOn(c,b); return w?onWay(w,c.pos,s):along(c.team,c.pos,s); };
-const VR=5.7, VC=()=>MOVE.sprint*RULE.hako.run*0.97;                                                       // how fast one goes with it, and without
+const VRUN=5.7, VC=()=>MOVE.sprint*RULE.hako.run*0.97;                                                       // how fast one goes with it, and without
 /** where he who carries it can still be met by b (metres ahead of him), or -1 */
-function meetAt(b,c){ const o=c.team, w=runsOn(c,b), rem=w?w.L.rem[w.k]+3:ways().D(o,c.pos); for(let s=0;s<=rem+0.1;s+=5){ const p=s?w?onWay(w,c.pos,s):along(o,c.pos,s):c.pos, d=Math.hypot(p.x-b.pos.x,p.z-b.pos.z)*1.22+Math.abs(p.y-b.pos.y); if(d/VR<s/VC()-0.3) return s; } return -1; }
+function meetAt(b,c){ const o=c.team, w=runsOn(c,b), rem=w?w.L.rem[w.k]+3:ways().D(o,c.pos); for(let s=0;s<=rem+0.1;s+=5){ const p=s?w?onWay(w,c.pos,s):along(o,c.pos,s):c.pos, d=Math.hypot(p.x-b.pos.x,p.z-b.pos.z)*1.22+Math.abs(p.y-b.pos.y); if(d/VRUN<s/VC()-0.3) return s; } return -1; }
 function rec(b,role,why,goal,look,mv){ const m=b.md; if(m&&m.role===role&&(mv||m.goal&&goal&&m.goal.distanceToSquared(goal)<1)){ m.why=why; if(goal){ if(!m.goal) m.goal=new V3(); m.goal.set(goal.x,goal.y,goal.z); } m.look=look||m.look; return m; } return {role,why,goal:goal?new V3(goal.x,goal.y,goal.z):null,via:null,look:look||null,at:0,T:GAME.time,mv:mv?1:0}; }
 /** a post round q nobody of one's own has, on the side of one's part. fore: 1 towards the others' ground, -1 one's own, 0 any */
 function postFor(b,role,why,q,k,fore){
@@ -85530,7 +85550,7 @@ function planHako(b){
     const s=meetAt(b,c), d=b.pos.distanceTo(c.pos), rem=W.D(o,c.pos); if(d<13&&sharp) return rec(b,'chase','near',c.pos,null,1);
     if(s>=0) return rec(b,'cut','ahead',s?forth(c,b,s+1):c.pos,null,1);
     // too far behind him to get there in time: the two nearest go after him all the same, the others are at the middle before the next one stands there
-    const must=pts(o)>=GAME.target-1||K.late, late=d*1.15/VR>rem/VC()+5, i=K.mine.filter(a=>a.alive&&a.pos.distanceTo(c.pos)<d).length; if(must||!late&&d<34||i<RULE.hako.ch) return rec(b,'chase',must?'must':'after',c.pos,null,1);
+    const must=pts(o)>=GAME.target-1||K.late, late=d*1.15/VRUN>rem/VC()+5, i=K.mine.filter(a=>a.alive&&a.pos.distanceTo(c.pos)<d).length; if(must||!late&&d<34||i<RULE.hako.ch) return rec(b,'chase',must?'must':'after',c.pos,null,1);
     return postFor(b,'ready','next',LAY.mid,'mid',1); }
   if(L.st==='away'){ if(b.hp<50&&!b.visible&&b.regenT<8&&sharp){ const q=b.coverSpot(_thr.set(LAY.mid.x,LAY.mid.y+1.4,LAY.mid.z),12,null); if(q) return rec(b,'gather','hurt',q); } const g=farPost(b,K,all.filter(cpu),LAY.fore,LAY.mid,'mid'); return g||postFor(b,'ready','next',LAY.mid,'mid',B.bold>0.5?1:0); }
   // it is there for whoever comes first
@@ -86388,7 +86408,7 @@ function hookNet(){ const f=window.rmNet; if(typeof f!=='function') return false
 /* who is on his feet, in one number: a word lost on the way is made good */
 const aliveBits=()=>{ let b=0; for(let i=0;i<Math.min(30,NET.byId.length);i++){ const a=NET.byId[i]; if(a&&a.alive&&!a.gone) b|=1<<i; } return b; };
 function heal(bits,dt){ for(let i=0;i<Math.min(30,NET.byId.length);i++){ const a=NET.byId[i]; if(!a||a.gone||a.spectator) continue; const up=!!(bits&(1<<i)); if(up===a.alive||a===player&&a.alive){ a.mdOff=0; continue; } a.mdOff=(a.mdOff||0)+dt; if(a.mdOff<2.6) continue; a.mdOff=0;
-    if(up){ const s=GAME.md.load?baseSpot(a):GAME.md.solo?soloSpot(a):openSpot(a), n=a.ns; if(a!==player&&n) rise(a,new V3(+n[0]||0,+n[1]||0,+n[2]||0),+n[3]||0); else if(s) rise(a,s.p,s.yaw); } else { a.alive=false; a.hp=0; a.vel.set(0,0,0); a.mdBack=ruleOf(GAME.md).back; } } }
+    if(up){ const s=GAME.md.load?baseSpot(a,1):GAME.md.solo?soloSpot(a):openSpot(a), n=a.ns; if(a!==player&&n) rise(a,new V3(+n[0]||0,+n[1]||0,+n[2]||0),+n[3]||0); else if(s) rise(a,s.p,s.yaw); } else { a.alive=false; a.hp=0; a.vel.set(0,0,0); a.mdBack=ruleOf(GAME.md).back; } } }
 /** a side of which nobody is left: the other one has won; a CPU that has taken a leaver's place comes in the way everybody does */
 function sideTick(dt){ const M=GAME.md; if(M.solo){ soloAlone(dt); return; } for(const t of ['A','B']) if(NET.match&&!(TEAMS[t]||[]).some(a=>!a.gone&&!a.spectator)){ M.empty=(M.empty||0)+dt; if(M.empty>1.2) decide(other(t)); return; } M.empty=0; }
 function lateBody(a){ if(a.mdLife!==undefined||a===player||a.spectator) return; born(a); a.alive=false; a.hp=0; a.deadT=0; a.mdBack=a.mdBack0=1; if(a.model&&a.model.root) a.model.root.visible=false; }
