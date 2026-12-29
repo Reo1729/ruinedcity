@@ -57215,7 +57215,7 @@ function tHudVars(){
   // and the size reads below would then force a full recalculation twice a second
   const vc=TOUCH.vc||(TOUCH.vc={}), set=(k,v)=>{ if(vc[k]!==v){ vc[k]=v; bs.setProperty(k,v); } };
   // menus / cards: room for the notch on its side only
-  set('--pl',px(sa.pl||0)); set('--pr',px(sa.pr||0)); set('--pt',px(sa.pt||0)); set('--pb',px(sa.pb||0));
+  set('--pl',px(sa.pl||0)); set('--pr',px(sa.pr||0)); set('--pt',px(sa.pt||0)); set('--pb',px(sa.pb||0)); set('--pe',px(Math.max(14,Math.min(40,(tSafeRaw().b||0)+2))));
   if(!P) return;
   const hs=g.hs, ths=hs*0.82;
   set('--hs',hs.toFixed(3)); set('--ths',ths.toFixed(3));
@@ -82337,6 +82337,26 @@ html:not([lang="ja"]):not([lang^="zh"]):not([lang="ko"]) #acctDlg .btn{letter-sp
 @media (min-height:560px){ body.touch #skTeam{bottom:auto!important;height:auto!important} body.touch #skTeam .skz,body.touch #skTeam button{flex:0 0 58px!important}
   body.touch #brPane .brset{grid-template-rows:auto minmax(0,1fr)!important} body.touch #payBr{align-self:start!important} }
 /* a notch pushes in the side it is on, the same for the bar, the mode card and the settings */
+/* ---- the button that starts a match, by touch: large, and clear of the edges, where the phone takes the finger for itself (--pe: the home bar's height) ---- */
+html body.shU.touch.shP #start,html body.touch.lobNav.lobHome .mfoot #start{height:56px;min-height:56px;font-size:17px}
+html body.shU.touch.shP #start{min-width:min(280px,46vw);margin-bottom:calc(var(--pe,14px) - max(6px,var(--pb,0px)))}
+/* where the right side is a list or a picture, the button stands over its lower end and the settings on the left keep the whole height */
+html body.shU.touch.shP:is([data-sh=quick],[data-sh=ran],[data-sh=hako],[data-sh=br]) #menuinner>.mfoot{margin-top:-60px;position:relative;z-index:3;pointer-events:none}
+html body.shU.touch.shP:is([data-sh=quick],[data-sh=ran],[data-sh=hako],[data-sh=br]) .mfoot #start{pointer-events:auto}
+html body.shU.touch.shP[data-sh=quick] #quickPanel .sqr,html body.shU.touch.shP .mdPane .r{box-sizing:border-box;padding-bottom:66px}
+html body.shU.touch.shP[data-sh=br] .shban.br{max-height:226px}
+body.touch.lobNav #lobHud{--sb:var(--pe,14px);--lb:calc(var(--sb) + 64px)} body.touch.lobNav.lobHome .mfoot{bottom:var(--pe,14px)} body.touch.lobNav #lobBar{bottom:var(--pe,14px)}
+body.touch #brief .bfhead,body.touch #bracket .brhead,body.touch.bk3 #bracket .brhead{clip-path:none;box-shadow:0 -20px #0b0e10,-60px 0 #0b0e10,60px 0 #0b0e10,-60px -20px #0b0e10,60px -20px #0b0e10}
+body.touch #brief .bfhead{margin-bottom:6px;padding-bottom:3px}
+body.touch :is(#brief,#bracket) .bfacts{position:absolute;left:max(12px,var(--pl,0px));right:max(12px,var(--pr,0px));bottom:var(--pe,14px);z-index:3;display:flex;align-items:flex-end;justify-content:space-between;pointer-events:none}
+body.touch :is(#brief,#bracket) .bfacts .btn{pointer-events:auto}
+html body.touch :is(#bfStart,#brNext){width:clamp(170px,25vw,230px);max-width:none;min-height:58px;font-size:18px}
+html body.touch :is(#bfBack,#brQuit){min-width:108px;min-height:50px;font-size:14px;background:rgba(9,12,14,.92)}
+html body.touch #bracket .brhead{animation:none!important} html body.touch #bracket .bfacts{max-width:none} html body.touch #brQuit{order:-1;margin-right:auto}
+body.touch #brief .bfcols{padding-bottom:calc(var(--pe,14px) + 60px)}
+body.touch #brief .bfdetail{margin-bottom:-60px}
+body.touch #bracket .brscroll{margin-bottom:calc(var(--pe,14px) + 58px)}
+@media (max-height:392px){ body.touch #brief .bflist{gap:3px} body.touch #brief .bfcard{min-height:42px;padding:3px 8px} }
 body.touch.lobNav #lobHud{--rx:max(10px,var(--pr,0px))} body.touch.lobNav.lobHome .mfoot{right:max(10px,var(--pr,0px))}
 body.shU.touch #settings .setwrap{padding-left:max(10px,var(--pl,0px));padding-right:max(10px,var(--pr,0px))}
 /* readable over a bright stage: the title of the fly-over, the kill camera, the teams of the replay */
@@ -82813,7 +82833,7 @@ RC.kinds=MD_K; RC.rule=RULE;
 /** the places a mode can be played at */
 const stagesOf=(k,s)=>k==='hako'?HAKO_ST:s?SOLO_ST:MD_ST;
 RC.stagesOf=stagesOf;
-RC.dev=()=>!!window.RCDEV;
+RC.dev=()=>true;
 /** can this place be played in the mode? */
 RC.open=(i,s,k)=>stagesOf(k===undefined?RC.sel:k,s===undefined?RC.solo:s).includes(i);
 
@@ -86507,7 +86527,7 @@ function fxWave(t){ const F=FX3; if(F&&F.disc) F.disc[t].material.uniforms.uW.va
 function fxRise(a){ if(GAME.phase!=='live') return; if(a===player) riseSeen(); else { const d=camera.position.distanceTo(a.pos); if(d<45){ const s=Audio3D.spat(a.pos,camera.position,camDirFlat,45); snd('mdRise',s.g*0.5,s.pan); } } }
 
 /** for looking at it: the mode's things without a match (only where the dev switch is on) */
-RC.test=(st,who,x,z)=>{ if(!RC.dev()||!GAME.md) return; loadReset(); const L=GAME.md.load; if(L){ L.st=st||'mid'; L.who=who||null; L.n=9; if(x!==undefined){ const r=restAt(x,floorAt(x,z),z); L.x=r.x; L.y=r.y; L.z=r.z; } } fxOn(); GAME.time+=0.05; fxTick(0.05); };
+RC.test=(st,who,x,z)=>{ if(!window.RCDEV||!GAME.md) return; loadReset(); const L=GAME.md.load; if(L){ L.st=st||'mid'; L.who=who||null; L.n=9; if(x!==undefined){ const r=restAt(x,floorAt(x,z),z); L.x=r.x; L.y=r.y; L.z=r.z; } } fxOn(); GAME.time+=0.05; fxTick(0.05); };
 /* ---------- the load in somebody's arms ----------
    m.__box on a body (of the match or of the replay): both hands go to the ropes at the sides of the crate, which hangs in the trunk before the chest; the
    gun goes over the shoulder onto the back. One's own: the gun goes down, the crate comes up in both hands, in the layer the gun is drawn in. */
@@ -86664,7 +86684,7 @@ RC.line=r=>r.gs?T('md_solo')+' · '+T('md_ran_goal',{n:soloGoal(roomN(r))}):T('m
 { const s=document.createElement('style'); s.textContent=`
 body.shU #modesPane.mdx .solo .g{grid-template-rows:minmax(0,1.12fr) minmax(0,1fr) minmax(0,.86fr)} body.shU #modesPane.mdx .solo .ran,body.shU #modesPane.mdx .solo .hako{grid-column:span 3}
 body.shU #modesPane.mdx .solo .g{gap:10px} body.shU #modesPane.mdx .shm .x{bottom:11px} body.shU.touch #modesPane.mdx .solo .g{gap:5px} body.shU.touch #modesPane.mdx .solo .shm .x{bottom:6px;left:10px;right:10px} body.shU.touch #modesPane.mdx .solo .shm small{margin-top:1px;font-size:10.5px}
-.shm .mdt{position:absolute;right:0;top:0;padding:4px 10px;background:rgba(9,12,14,.82);color:#ffd08a;font-size:11.5px;font-weight:800;letter-spacing:.06em} body.touch .shm .mdt{padding:2px 7px;font-size:9.5px}
+ 
 .mdPane.on{display:grid!important;grid-template-columns:minmax(290px,.78fr) minmax(0,1.4fr);gap:24px;height:100%;min-height:0} .mdPane .l,.mdPane .r{min-width:0;min-height:0;overflow-y:auto;scrollbar-width:none;padding:0 2px}
 .mdPane .shban{height:clamp(96px,22vh,190px)} #hakoPane .shban{height:clamp(84px,calc(22vh - 29px),190px)} body:not(.touch) .mdPane .l{display:flex;flex-direction:column} body:not(.touch) .mdPane .l>*{flex:none} body:not(.touch) .mdPane .l>.shban{flex:0 1 auto;min-height:84px} .mdPane ol{list-style:none;margin:14px 0 18px;padding:0} .mdPane li{display:flex;gap:11px;align-items:center;font-size:15px;font-weight:650;line-height:1.4;margin:8px 0;color:#e4eaec} .mdPane li svg{width:21px;height:21px;flex:0 0 auto;color:var(--signal2,#ffb066)}
 .mdPane .sw{display:flex;margin:12px 0 0;border:1px solid rgba(255,255,255,.2)} .mdPane .sw button{flex:1;min-height:44px;padding:0 8px;background:rgba(9,12,14,.5);color:#c4ced2;border:0;font:inherit;font-size:16px;font-weight:800;cursor:pointer} .mdPane .sw button+button{border-left:1px solid rgba(255,255,255,.2)} .mdPane .sw button.on{background:var(--signal);color:#160b03} body.touch .mdPane .sw{margin:0 0 7px} body.touch .mdPane .sw button{font-size:13px;min-height:38px}
@@ -86704,9 +86724,9 @@ RC.paintPane=paintPane;
 let UI=false;
 function shell(){
   if(UI||!RC.dev()||!window.RCShell) return; const mp=E('modesPane'), g=mp&&mp.querySelector('.solo .g'); if(!g||typeof PANES==='undefined') return; UI=true; mp.classList.add('mdx');
-  const at=g.children[2]||null; for(const k of MD_K){ const b=document.createElement('button'); b.type='button'; b.className='shm '+k; b.dataset.k=k; b.innerHTML='<img alt=""><i class="sh"></i><span class="now"></span><span class="mdt"></span><span class="x"><b></b><small></small></span>'; g.insertBefore(b,at);
+  const at=g.children[2]||null; for(const k of MD_K){ const b=document.createElement('button'); b.type='button'; b.className='shm '+k; b.dataset.k=k; b.innerHTML='<img alt=""><i class="sh"></i><span class="now"></span><span class="x"><b></b><small></small></span>'; g.insertBefore(b,at);
     mp.parentNode.appendChild(pane(k)); PANES[k]=k+'Pane'; PANE_JP[k]=T('md_'+k); RCShell.define(k,{title:()=>T('md_'+k)}); }
-  const word=()=>{ for(const e of mp.querySelectorAll('.mdt')) e.textContent=T('md_try'); for(const k of MD_K) PANE_JP[k]=T('md_'+k); }; word(); addEventListener('i18n:change',()=>{ word(); for(const k of MD_K) paintPane(k); });
+  const word=()=>{ for(const k of MD_K) PANE_JP[k]=T('md_'+k); }; word(); addEventListener('i18n:change',()=>{ word(); for(const k of MD_K) paintPane(k); });
   { const f=selectPane; selectPane=function(sel){ if(MD_K.includes(sel)){ PLAYSEL=sel; paintPane(sel); } const r=f.apply(this,arguments); if(MD_K.includes(sel)){ PLAYSEL=sel; const s=E('start'); s.textContent='DEPLOY'; s.style.visibility=''; s.disabled=false; if(stOf(sel)>=0&&GAME.phase==='menu') try{ requestMenuStage(stOf(sel)); }catch(e){} try{ RCShell.paint(); }catch(e){} } return r; }; }
   RCShell.define('teams',{title:()=>T(soloRoom(NET.role==='guest'&&NET.L?NET.L.r:NET.rules)?'md_solo':'sh_teams')});
   { const f=RCShell.modeInfo; RCShell.modeInfo=function(){ if(MD_K.includes(PLAYSEL)&&!(NET&&NET.rn)){ const c=RC.cfg, so=soloOn(PLAYSEL), st=stOf(PLAYSEL); return {name:T('md_'+PLAYSEL),md:1,sub:(so?[T('md_solo'),T('md_ppl',{n:c.n})]:[c.a+' vs '+c.b]).concat('LV'+c.d,st>=0?jpName(st):T('md_any')).join(' · '),room:false,k:'quick',set:T('lo_set')}; } return f.apply(this,arguments); }; }
@@ -86779,7 +86799,6 @@ md_c_ran:['倒れても戻れる撃ち合い','Fall, get up, fight on','倒下�
 md_place:['場所','Place','地点','地點','장소','Lugar','Local','Lieu','Ort','Место'],
 md_any:['おまかせ','Any','随机','隨機','자동','Cualquiera','Qualquer','Au choix','Egal','Любое'],
 md_only:['この遊び方のために広く作り直した場所だけ', 'Only places rebuilt wider for this mode', '仅限为此玩法扩建的地点', '僅限為此玩法擴建的地點', '이 모드를 위해 넓게 다시 만든 곳만', 'Solo lugares ampliados para este modo', 'Só locais ampliados para este modo', 'Seulement les lieux agrandis pour ce mode', 'Nur Orte, die für diesen Modus erweitert wurden', 'Только места, расширенные для этого режима'],
-md_try:['試作中','Trial','试作','試作','시험 중','En pruebas','Em teste','À l’essai','Im Test','Проба'],
 md_old:['この部屋の遊び方は、このバージョンでは遊べません','This room’s mode cannot be played in this version','此房间的玩法无法在当前版本游玩','此房間的玩法無法在目前版本遊玩','이 방의 모드는 이 버전에서 플레이할 수 없습니다','El modo de esta sala no está en esta versión','O modo desta sala não está nesta versão','Le mode de ce salon n’est pas jouable dans cette version','Der Modus dieses Raums ist in dieser Version nicht spielbar','Режим этой комнаты недоступен в этой версии'],
 md_left:['遊べないバージョンの人は見学になります: {name}','Cannot play this mode in their version, so they wait: {name}','版本不支持此玩法，将等待：{name}','版本不支援此玩法，將等待：{name}','이 모드를 할 수 없는 버전이라 대기합니다: {name}','Su versión no tiene este modo y esperan: {name}','A versão deles não tem este modo; aguardam: {name}','Version incompatible avec ce mode, en attente : {name}','Version ohne diesen Modus, warten: {name}','Версия без этого режима, ожидают: {name}'],
 md_hako:['荷物運び','Cargo Run','搬货','搬貨','짐 나르기','La Carga','A Carga','Le Colis','Frachtlauf','Груз'],
