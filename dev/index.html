@@ -4044,15 +4044,15 @@ function drawFrame(c,f){
 /** something behind the band (back:'…') */
 const FBACK={};
 /** {u: the frame, g: its light alone (tier 2 and up; it breathes behind the frame)} */
-function frameArt(id,px){
-  px=px||256; const f=frameDef(id), pic=f.art&&window.RCArt?RCArt.img(f.art):null, key=f.id+'|'+px+(pic?'|a':'');      // (pic: a frame that is a picture of its own, when it has been read)
+function frameArt(id,px,wide){      // wide: 260 units instead of 200, so that wings and light are not cut off at the edge (.rca-fr has the room)
+  px=px||256; const f=frameDef(id), pic=f.art&&window.RCArt?RCArt.img(f.art):null, U=wide?260:200, key=f.id+'|'+px+(pic?'|a':'')+(wide?'|w':'');      // (pic: a frame that is a picture of its own, when it has been read)
   if(_frCache.has(key)) return _frCache.get(key);
-  const cv=mkCanvas(px), c=cv.getContext('2d'); c.scale(px/200,px/200);
+  const cv=mkCanvas(px), c=cv.getContext('2d'); c.scale(px/U,px/U); if(wide) c.translate(30,30);
   try{ if(pic) c.drawImage(pic,-22.5,-22.5,245,245); else drawFrame(c,f); }catch(e){ console.error(e); }
   const r={u:'',_g:null}; try{ r.u=cv.toDataURL('image/png'); }catch(e){}
   // the light is made when it is first asked for (a mask does not need it)
   Object.defineProperty(r,'g',{get(){ if(r._g!==null) return r._g; r._g=''; if(f.tier<2) return ''; const g=mkCanvas(128), q=g.getContext('2d'), off=1000;       // the light: the frame's own shape as a blurred shadow, the shape itself left off the canvas
-    q.shadowColor=f.gl||'#fff'; q.shadowBlur=f.tier>=3?11:8; q.shadowOffsetX=off; try{ q.drawImage(im,-off,0,128,128); q.drawImage(im,-off,0,128,128); r._g=g.toDataURL('image/png'); }catch(e){} return r._g; }});
+    q.shadowColor=f.gl||'#fff'; q.shadowBlur=(f.tier>=3?11:8)*200/U; q.shadowOffsetX=off; try{ q.drawImage(im,-off,0,128,128); q.drawImage(im,-off,0,128,128); r._g=g.toDataURL('image/png'); }catch(e){} return r._g; }});
   const im=f.tier>=2?mkCanvas(128):null; if(im) im.getContext('2d').drawImage(cv,0,0,128,128);       // (a small copy, so that the large canvas can go)
   if(_frCache.size>400){ let n=0; for(const k of _frCache.keys()){ _frCache.delete(k); if(++n>=120) break; } }
   _frCache.set(key,r); return r;
@@ -4065,7 +4065,7 @@ function haloURL(col){ return pf_url('halo|'+col,96,c=>{ for(let i=0;i<72;i++){ 
 const _frMask={};
 function frMask(f){ if(_frMask[f.id]) return _frMask[f.id];
   let st=gid('pfMasks'); if(!st){ st=document.createElement('style'); st.id='pfMasks'; document.head.appendChild(st); }
-  const k='pf-mk-'+f.id, u=frameArt(f.id,128).u; st.appendChild(document.createTextNode('.'+k+'{-webkit-mask-image:url('+u+');mask-image:url('+u+')}\n')); return _frMask[f.id]=k; }
+  const k='pf-mk-'+f.id, u=frameArt(f.id,166,1).u; st.appendChild(document.createTextNode('.'+k+'{-webkit-mask-image:url('+u+');mask-image:url('+u+')}\n')); return _frMask[f.id]=k; }
 
 /* ---- the moving part of a frame: fx:'<name>' → class fx-<name>, n small elements (their number is --i) placed and moved by CSS; draw: a picture put into each one ---- */
 const FXD={spark:{n:6}, ember:{n:6}, shard:{n:6}, mote:{n:6}, fire:{n:7}, glitch:{n:6}};
@@ -4084,7 +4084,7 @@ function escH(s){ return String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;
 function avatarHTML(m,size,o){
   m=m||{}; o=o||{}; size=size||40;
   const guest=!!m.g, f=frameDef(guest?'guest':(FRAME_OK(m.frame)?m.frame:'steel')), t=f.tier, small=size<46, still=!!o.still||pf_still();
-  const w=size*pf_dpr()*1.667, fpx=w<=128?128:w<=256||o.lite?256:384, X=!!f.art&&!!window.RCArt, A=X?null:frameArt(f.id,fpx), mv=!still, big=mv&&!!(o.mv||!o.lite&&size>=40);      // X: the frame is a picture of its own (a file). big: pictures of that kind move here
+  const w=size*pf_dpr()*1.667, fpx=w<=128?128:w<=256||o.lite?256:384, X=!!f.art&&!!window.RCArt, A=X?null:frameArt(f.id,fpx===128?166:fpx===256?332:500,1), mv=!still, big=mv&&!!(o.mv||!o.lite&&size>=40);      // X: the frame is a picture of its own (a file). big: pictures of that kind move here
   let h='<span class="rca t'+(X?Math.min(3,t)+' rxf':t)+(f.fx&&!X?' fx-'+f.fx:'')+(small?' sm':'')+(guest?' guest':'')+(f.shape&&f.shape!=='oct'?' pf-sh-'+f.shape:'')+(still?' pf-still':'')+'" style="--s:'+size+'px;--gl:'+(f.gl||'#fff')+'"'+(o.title?' title="'+escH(o.title)+'"':'')+'>';
   if(X) return h+'<span class="rca-in">'+pf_face(ICON_OK(m.icon)?m.icon:'visor',BG_OK(m.iconBg)?m.iconBg:'steel',size,still||size<28,big)+'</span><span class="rxfr">'+RCArt.html(f.art,'f',{mv:big,fb:()=>frameArt(f.id,fpx).u})+'</span></span>';
   if(t>=3) h+='<img class="rca-halo" src="'+haloURL(f.gl||'#ffffff')+'" alt="" draggable="false">';
@@ -4247,6 +4247,7 @@ function badgeHTML(lv,h,o){
 }
 
 
+const HEART=[[50,17],[57,9],[66,4],[77,4],[89,9],[97,20],[99,34],[94,50],[83,66],[68,82],[50,97],[32,82],[17,66],[6,50],[1,34],[3,20],[11,9],[23,4],[34,4],[43,9]];      // a window like a heart (per cent)
 const ART_CSS=`
 .rca{position:relative;display:inline-block;width:var(--s);height:var(--s);flex:0 0 auto;vertical-align:middle;isolation:isolate;line-height:0}
 .rca-in{position:absolute;inset:0;clip-path:polygon(21.7% 0,78.3% 0,100% 21.7%,100% 78.3%,78.3% 100%,21.7% 100%,0 78.3%,0 21.7%);background:#1b2024;overflow:hidden}
@@ -4254,9 +4255,11 @@ const ART_CSS=`
 .pf-sh-sq .rca-in{clip-path:polygon(7.5% 0,92.5% 0,100% 7.5%,100% 92.5%,92.5% 100%,7.5% 100%,0 92.5%,0 7.5%)}
 .pf-sh-cut .rca-in{clip-path:polygon(30% 0,92.5% 0,100% 7.5%,100% 70%,70% 100%,7.5% 100%,0 92.5%,0 30%)}
 .pf-sh-shield .rca-in{clip-path:polygon(7.5% 0,92.5% 0,100% 7.5%,100% 63.3%,63.3% 100%,36.7% 100%,0 63.3%,0 7.5%)}
+.pf-sh-hex .rca-in{clip-path:polygon(50% -5%,102% 22%,102% 78%,50% 105%,-2% 78%,-2% 22%)}
+.rca.pf-sh-heart>.rca-in{inset:-12%;clip-path:polygon(${HEART.map(p=>p[0]+'% '+p[1]+'%').join()})}
 .rca-in img{width:100%;height:100%;display:block;max-width:none}
 .rca-in .pf-l{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none}
-.rca-fr,.rca-sh,.rca-gl{position:absolute;left:-33.333%;top:-33.333%;width:166.667%;height:166.667%;pointer-events:none;max-width:none}
+.rca-fr,.rca-sh,.rca-gl{position:absolute;left:-58.333%;top:-58.333%;width:216.667%;height:216.667%;pointer-events:none;max-width:none}
 .rca-gl{z-index:-1;opacity:.45;animation:rcaGl 2.6s ease-in-out infinite}
 .rca.t3 .rca-gl{animation-duration:1.9s}
 @keyframes rcaGl{0%,100%{opacity:.35}50%{opacity:1}}
@@ -4350,7 +4353,8 @@ const ART_CSS=`
 @keyframes pfFxRing{0%{transform:rotate(0) scaleY(.3)}100%{transform:rotate(360deg) scaleY(.3)}}
 @keyframes pfFxRing2{0%{transform:rotate(90deg) scaleY(.42)}100%{transform:rotate(-270deg) scaleY(.42)}}
 .rca.fx-meteor .rca-fx i{animation:pfFxOrb 4.2s linear infinite;animation-delay:calc(var(--i)*-1.4s)}
-.rca.fx-firefly .rca-fx i{width:calc(var(--s)*.12);height:calc(var(--s)*.12);bottom:auto;top:calc(8% + (var(--i)*37%) - (var(--i)*var(--i)*4%));left:calc(2% + var(--i)*14%);animation:pfFxFly calc(3.4s + var(--i)*.5s) ease-in-out infinite;animation-delay:calc(var(--i)*-1.3s)}
+.rca.fx-firefly .rca-fx i:nth-child(3n+1){top:10%}.rca.fx-firefly .rca-fx i:nth-child(3n+2){top:44%}.rca.fx-firefly .rca-fx i:nth-child(3n){top:78%}.rca.fx-firefly .rca-fx i:nth-child(odd){left:calc(2% + var(--i)*5%)}.rca.fx-firefly .rca-fx i:nth-child(even){left:calc(86% - var(--i)*5%)}
+.rca.fx-firefly .rca-fx i{width:calc(var(--s)*.12);height:calc(var(--s)*.12);bottom:auto;animation:pfFxFly calc(3.4s + var(--i)*.5s) ease-in-out infinite;animation-delay:calc(var(--i)*-1.3s)}
 @keyframes pfFxFly{0%,100%{transform:translate(0,0);opacity:0}25%{transform:translate(calc(var(--s)*.1),calc(var(--s)*-.08));opacity:1}50%{transform:translate(calc(var(--s)*.16),calc(var(--s)*.05));opacity:.25}75%{transform:translate(calc(var(--s)*.04),calc(var(--s)*.12));opacity:1}}
 .rca.fx-neon .rca-fx i{left:-5.55%;top:-5.55%;width:111.1%;height:111.1%;animation:pfFxNeon 3.1s linear infinite}
 .rca.fx-neon .rca-fx i:nth-child(2){animation-delay:-1.4s;animation-duration:4.3s}
@@ -4639,7 +4643,7 @@ function pf_prog(x){
 }
 /* the shop and the present boxes have these too: everything with a price (the grade of an icon / a background goes by its price) */
 const pf_grade=(k,x)=>{ if(k==='frame') return x.tier|0; const n=x.src&&x.src.coin||0; return n<=300?0:n<=500?1:n<=1500?2:3; };
-const pf_sold=()=>{ const out=[]; for(const k of ['icon','bg','frame']) for(const x of pf_list(k)) if(x.src&&x.src.coin) out.push({k,id:x.id,n:x.n,grade:pf_grade(k,x),price:x.src.coin,owned:pf_own(k,x)}); return out; };
+const pf_sold=()=>{ const out=[]; for(const k of ['icon','bg','frame']) for(const x of pf_list(k)) if(x.src&&x.src.coin) out.push({k,id:x.id,n:x.n,grade:pf_grade(k,x),price:x.src.coin,owned:pf_own(k,x),from:x.from|0}); return out; };
 /** in the shop just now (it changes every day and every week)? */
 const pf_onSale=(k,id)=>{ try{ return !!SkinShop.profInShop(k+':'+id); }catch(e){ return false; } };
 /** buy with coins: true when paid and given (Profile.spendCoins writes the ledger; coins come back if the item could not be given) */
@@ -5653,7 +5657,9 @@ function rcInit(){
   // a closed tab gives its waiting seat back at once
   window.addEventListener('pagehide',()=>{ try{ releaseSeat(); }catch(e){} });
 }
-window.RCProg={/** the pieces of the level's emblem, for whoever builds it solid */LV:{lvPoly,lvRad,lvD,LV_BACK,LV_FRONT,LV_FACE,LV_DIG},ART:{ICON_DRAW,ICON_LAY,ICON_CAT,BG_DRAW,BG_LAY,WING,CREST,RING,RINGX,FBACK,FXD,ACH_TEXT,emb,glo,ink,polyP,circP,ellP,ringP,starP,crescentP,metalG,shade,rgba,fpart,fmetal,gemAt,octPt,shpAt,shpOf,seeded,omegaP,FC,TAU,D2R},addIcons:pf_addIcons,srcText,passLate:pf_passLate,buy:pf_buy,bgPic:(id,px)=>{ const B=bgOf(id), u=pf_url('B|'+B.id+'|'+px,px,c=>{ drawBg(c,B); for(const l of (BG_LAY[B.id]||[])){ c.save(); l.d(c); c.restore(); } }); return B.art&&window.RCArt?RCArt.css(B.art,u):u; },sold:pf_sold,item:pf_item,onSale:pf_onSale,owns:(k,id)=>{ const x=pf_item(k,id); return !!x&&pf_own(k,x); },tryOn:(k,id)=>pf_try(k,id,myMeta()),slot:pf_slot,table:T, lvInfo, bandOf, BANDS, FRAMES, ICONS, BGS, iconURL, frameURL, avatarHTML, badgeHTML, myMeta, award, open:t=>{ if(typeof t==='string') PTAB=t; profOpen(); }, close:()=>profClose(), look:(k,id)=>{ if(!PFIL[k]||!pf_item(k,id)) return; PTAB=k; PSEL[k]=id; PSEL.buy=''; PFIL[k].own=PFIL[k].cat=''; profRender(); const c=document.querySelector('#pfG .pfit[data-id="'+id+'"]'); if(c) c.scrollIntoView({block:'center'}); }, card:()=>matchCard(),
+window.RCProg={/** the plate behind a frame, for whoever builds it solid: the corners of a window of the frame's shape (w: half its side) */
+plate:(id,w)=>{ const f=frameDef(id)||{}, s=f.art?f.shape:'oct', e=s==='sq'?w*.12:w*.567; return s==='heart'?HEART.map(p=>[(p[0]/50-1)*w*1.14,(1-p[1]/50)*w*1.14]).reverse():s==='hex'?[[0,-1.1],[1.02,-.56],[1.02,.56],[0,1.1],[-1.02,.56],[-1.02,-.56]].map(p=>[p[0]*w,p[1]*w]):[[w,w-e],[w-e,w],[-w+e,w],[-w,w-e],[-w,-w+e],[-w+e,-w],[w-e,-w],[w,-w+e]]; },
+/** the pieces of the level's emblem, for whoever builds it solid */LV:{lvPoly,lvRad,lvD,LV_BACK,LV_FRONT,LV_FACE,LV_DIG},ART:{ICON_DRAW,ICON_LAY,ICON_CAT,BG_DRAW,BG_LAY,WING,CREST,RING,RINGX,FBACK,FXD,ACH_TEXT,emb,glo,ink,polyP,circP,ellP,ringP,starP,crescentP,metalG,shade,rgba,fpart,fmetal,gemAt,octPt,shpAt,shpOf,seeded,omegaP,FC,TAU,D2R},addIcons:pf_addIcons,srcText,passLate:pf_passLate,buy:pf_buy,bgPic:(id,px)=>{ const B=bgOf(id), u=pf_url('B|'+B.id+'|'+px,px,c=>{ drawBg(c,B); for(const l of (BG_LAY[B.id]||[])){ c.save(); l.d(c); c.restore(); } }); return B.art&&window.RCArt?RCArt.css(B.art,u):u; },sold:pf_sold,item:pf_item,onSale:pf_onSale,owns:(k,id)=>{ const x=pf_item(k,id); return !!x&&pf_own(k,x); },tryOn:(k,id)=>pf_try(k,id,myMeta()),slot:pf_slot,table:T, lvInfo, bandOf, BANDS, FRAMES, ICONS, BGS, iconURL, frameURL, avatarHTML, badgeHTML, myMeta, award, open:t=>{ if(typeof t==='string') PTAB=t; profOpen(); }, close:()=>profClose(), look:(k,id)=>{ if(!PFIL[k]||!pf_item(k,id)) return; PTAB=k; PSEL[k]=id; PSEL.buy=''; PFIL[k].own=PFIL[k].cat=''; profRender(); const c=document.querySelector('#pfG .pfit[data-id="'+id+'"]'); if(c) c.scrollIntoView({block:'center'}); }, card:()=>matchCard(),
   mm:{state:MM, search:()=>mmSearch(), cancel:()=>mmCancel(), ver:()=>mmVer()}};
 if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',()=>{ try{ rcInit(); }catch(e){ console.warn('rc',e); } });
 else try{ rcInit(); }catch(e){ console.warn('rc',e); }
@@ -8310,8 +8316,8 @@ function pool(r){
   try{ const S=window.SkinShop; if(S&&typeof S.catalog==='function') for(const s of S.catalog()) if(s&&s.src==='shop'&&s.tier===r&&!s.owned) out.push({k:'skin',id:s.id}); }catch(e){}
   try{ const L=window.EMOTES, E=window.RCEmote;
     if(Array.isArray(L)&&E&&typeof E.owned==='function'&&typeof E.grant==='function')
-      for(const m of L) if(m&&typeof m.id==='string'&&/^[A-Za-z0-9_-]{1,32}$/.test(m.id)&&(m.src==='shop'||m.src==='box')&&(m.grade|0)===r&&!E.owned(m.id)) out.push({k:'emote',id:m.id}); }catch(e){}
-  try{ const R=window.RCProg; if(R&&R.sold) for(const x of R.sold()) if(x.grade===r&&!x.owned) out.push({k:x.k,id:x.id}); }catch(e){}
+      for(const m of L) if(m&&typeof m.id==='string'&&/^[A-Za-z0-9_-]{1,32}$/.test(m.id)&&(m.src==='shop'||m.src==='box')&&(m.grade|0)===r&&!E.owned(m.id)&&!(m.from>(window.SkinShop&&SkinShop.day?SkinShop.day():1e9))) out.push({k:'emote',id:m.id}); }catch(e){}
+  try{ const R=window.RCProg; if(R&&R.sold) { const day=window.SkinShop&&SkinShop.day?SkinShop.day():1e9; for(const x of R.sold()) if(x.grade===r&&!x.owned&&!(x.from>day)) out.push({k:x.k,id:x.id}); } }catch(e){}
   out.sort((a,b)=>a.k<b.k?-1:a.k>b.k?1:a.id<b.id?-1:a.id>b.id?1:0);
   return out;
 }
@@ -10206,11 +10212,11 @@ function buildPic(c,g){
   const R=window.RCProg; if(!R||typeof R.avatarHTML!=='function'||typeof R.iconURL!=='function'||typeof R.frameURL!=='function'||!Array.isArray(R.ICONS)||!Array.isArray(R.BGS)) return false;
   const m=picMeta(c), px=256, U=g.userData, ink=U.ink=[], pm=(tx,k,o)=>{ const q=basic(Object.assign({map:tx,side:THREE.DoubleSide,alphaTest:0.4},o)); q.toneMapped=false; q.color.setScalar(k); q.userData.k=k; ink.push(q); return q; };
   /* the medal: a thick plate with its corners cut, the icon standing up from it */
-  const med=U.med=new THREE.Group(), w=0.3, e=0.17, sh=new THREE.Shape(); [[w,w-e],[w-e,w],[-w+e,w],[-w,w-e],[-w,-w+e],[-w+e,-w],[w-e,-w],[w,-w+e]].forEach((p,i)=>i?sh.lineTo(p[0],p[1]):sh.moveTo(p[0],p[1])); sh.closePath();
+  const med=U.med=new THREE.Group(), sh=new THREE.Shape(); RCProg.plate(m.frame,0.3).forEach((p,i)=>i?sh.lineTo(p[0],p[1]):sh.moveTo(p[0],p[1])); sh.closePath();
   const G=new THREE.ExtrudeGeometry(sh,{depth:0.05,bevelEnabled:true,bevelSize:0.008,bevelThickness:0.008,bevelSegments:1}), uv=G.attributes.uv, po=G.attributes.position; for(let i=0;i<uv.count;i++) uv.setXY(i,po.getX(i)/0.6+0.5,po.getY(i)/0.6+0.5); G.translate(0,0,-0.05);
   const bt=picTex([bgAlone(m.iconBg||'steel',px)],px,picPlain), rim=std({color:BX.col,roughness:0.25,metalness:0.8,env:1.3}); rim.userData.c=rim.color.clone(); U.rim=rim;
   const pl=mesh(G,[pm(bt,1,{alphaTest:0}),rim]); med.add(pl);
-  const it=iconTex(m.icon||'visor',px), rel=U.rel=new THREE.Group(); rel.add(new THREE.Mesh(slices(-0.3,-0.3,0.3,0.3,[0.014,0.020,0.026],0.6),pm(it,0.42)), new THREE.Mesh(slices(-0.3,-0.3,0.3,0.3,[0.032],0.6),pm(it,1,{alphaTest:0.02,transparent:true}))); med.add(rel); g.add(med);
+  const it=iconTex(m.icon||'visor',px), rel=U.rel=new THREE.Group(); { const f=RCProg.item('frame',m.frame); if(f&&f.art&&f.shape==='heart'){ rel.scale.set(0.74,0.74,1); rel.position.y=0.045; } } rel.add(new THREE.Mesh(slices(-0.3,-0.3,0.3,0.3,[0.014,0.020,0.026],0.6),pm(it,0.42)), new THREE.Mesh(slices(-0.3,-0.3,0.3,0.3,[0.032],0.6),pm(it,1,{alphaTest:0.02,transparent:true}))); med.add(rel); g.add(med);
   /* the frame: whole, or in its four quarters */
   const ft=picTex([R.frameURL(m.frame,384)],384,picPlain), fb=pm(ft,0.34), ff=pm(ft,1,{alphaTest:0.02,transparent:true}), zs=[...Array(15).keys()].map(i=>-0.045+i*0.006); U.fr=[];
   const part=(x0,y0,x1,y1)=>{ const q=new THREE.Group(); q.add(new THREE.Mesh(slices(x0,y0,x1,y1,zs,1),fb),new THREE.Mesh(slices(x0,y0,x1,y1,[0.045],1),ff)); q.userData.h=[(x0+x1)/2,(y0+y1)/2]; g.add(q); U.fr.push(q); };
@@ -66073,9 +66079,11 @@ function skDailyEmo(d){
   return out;
 }
 /* for the profile: an icon, a background and a frame every week (the better ones) and every day */
-const SK_PROF_POOL=()=>{ try{ return RCProg.sold(); }catch(e){ return []; } }, skProfIds=f=>SK_PROF_POOL().filter(f).map(x=>x.k+':'+x.id);
-const skWeeklyProf=w=>['icon','bg','frame'].map((k,i)=>skDeal(skProfIds(x=>x.k===k&&x.grade>=2),w,51+i,[])).filter(Boolean);
-const skDailyProf=d=>{ const not=skWeeklyProf(skWeek(d)); return ['icon','bg','frame'].map((k,i)=>skDeal(skProfIds(x=>x.k===k),d,61+i,not)).filter(Boolean); };
+const SK_PROF_POOL=d=>{ try{ return RCProg.sold().filter(x=>!(x.from>d)); }catch(e){ return []; } }, skProfIds=(f,d)=>SK_PROF_POOL(d).filter(f).map(x=>x.k+':'+x.id);      // (from: the first day of a thing, as with the emotes)
+const SK_PROF2=20822;                                            // from this day on there are two of each kind a day
+const skWeeklyProf=w=>['icon','bg','frame'].map((k,i)=>skDeal(skProfIds(x=>x.k===k&&x.grade>=2,w*7+4),w,51+i,[])).filter(Boolean);
+const skDailyProf=d=>{ const not=skWeeklyProf(skWeek(d)), K=['icon','bg','frame'], one=K.map((k,i)=>skDeal(skProfIds(x=>x.k===k,d),d,61+i,not)).filter(Boolean);
+  return d<SK_PROF2?one:one.concat(K.map((k,i)=>skDeal(skProfIds(x=>x.k===k,d),d,66+i,not.concat(one))).filter(Boolean)); };
 let _skNow=null;
 let _skNowT=-1e9;
 function skShopNow(){ const t0=performance.now(); if(_skNow&&t0-_skNowT<400) return _skNow; _skNowT=t0; const d=skDay(), n=SK_SHOP_POOL().length+SK_EMO_POOL().length+SK_PROF_POOL().length; if(!_skNow||_skNow.day!==d||_skNow.n!==n) _skNow={day:d,n,daily:skDaily(d),weekly:Object.assign(skWeekly(skWeek(d)),{prof:skWeeklyProf(skWeek(d))}),emotes:skDailyEmo(d),prof:skDailyProf(d)}; return _skNow; }
@@ -66410,7 +66418,7 @@ function skRender(){
     const rows=(L,M)=>{ const A=L.filter(id=>SKINS[id].kind!=='weapon'), B=L.filter(id=>SKINS[id].kind==='weapon'); for(let i=0;i<Math.max(A.length,B.length,M.length);i++){ for(const id of [A[i],B[i]]) parts.push(id?[SKINS[id],catOf(SKINS[id]),'shop']:'<i></i>'); parts.push(M[i]?{emo:M[i]}:'<i></i>'); } };
     parts.push('<div class="sksec">今週の特集<small>毎週月曜に入れ替え</small></div>'+kinds+'<div class="skgrid big">');
     rows(S.weekly.items,S.weekly.emotes);
-    const kindsP='</div><div class="skkind"><span>アイコン</span><span>背景</span><span>フレーム</span></div><div class="skgrid day">', rowP=L=>{ for(const k of ['icon','bg','frame']){ const x=L.find(y=>y.startsWith(k+':')); parts.push(x?{pf:x}:'<i></i>'); } };
+    const kindsP='</div><div class="skkind"><span>アイコン</span><span>背景</span><span>フレーム</span></div><div class="skgrid day">', rowP=L=>{ const B=['icon','bg','frame'].map(k=>L.filter(y=>y.startsWith(k+':'))); for(let r=0;r<Math.max(...B.map(b=>b.length));r++) for(const b of B) parts.push(b[r]?{pf:b[r]}:'<i></i>'); };
     parts.push(kindsP); rowP(S.weekly.prof);
     parts.push('</div><div class="sksec">日替わり<small>入れ替えまで '+hh+'時間'+String(mm).padStart(2,'0')+'分</small></div>'+kinds+'<div class="skgrid day">');
     rows(S.daily,S.emotes.slice(0,3));
@@ -77630,10 +77638,10 @@ function slices(x0,y0,x1,y1,zs,size){ const P=[], U=[], I=[], mx=(x0+x1)/2, my=(
 /** the medal of a profile (icon, background, frame), solid. quarters: the frame in four pieces. ink: its pictures, which are as bright as the lamp makes them */
 function medal(m,col,ink,quarters){
   const px=V.q>1?320:224, g=new THREE.Group(), pm=(tx,k,o)=>{ const q=own(new THREE.MeshBasicMaterial(Object.assign({map:tx,side:THREE.DoubleSide,alphaTest:0.4},o))); q.toneMapped=false; q.userData.k=k; ink.push(q); return q; };
-  const w=0.3, e=0.17, sh=new THREE.Shape(); [[w,w-e],[w-e,w],[-w+e,w],[-w,w-e],[-w,-w+e],[-w+e,-w],[w-e,-w],[w,-w+e]].forEach((p,i)=>i?sh.lineTo(p[0],p[1]):sh.moveTo(p[0],p[1])); sh.closePath();
+  const sh=new THREE.Shape(); RCProg.plate(m.frame,0.3).forEach((p,i)=>i?sh.lineTo(p[0],p[1]):sh.moveTo(p[0],p[1])); sh.closePath();
   const G=new THREE.ExtrudeGeometry(sh,{depth:0.05,bevelEnabled:true,bevelSize:0.008,bevelThickness:0.008,bevelSegments:2}), uv=G.attributes.uv, po=G.attributes.position; for(let i=0;i<uv.count;i++) uv.setXY(i,po.getX(i)/0.6+0.5,po.getY(i)/0.6+0.5); G.translate(0,0,-0.05);
   const bt=bgTex(m.iconBg||'steel',px), pl=mesh(G,[pm(bt,1,{alphaTest:0}),std({color:col,roughness:0.28,metalness:0.8,env:1.2})]), med=new THREE.Group(); med.add(pl);
-  const it=iconTex(m.icon||'visor',px), rel=new THREE.Group(); rel.add(new THREE.Mesh(slices(-0.3,-0.3,0.3,0.3,[0.014,0.020,0.026],0.6),pm(it,0.42)),new THREE.Mesh(slices(-0.3,-0.3,0.3,0.3,[0.032],0.6),pm(it,1,{alphaTest:0.02,transparent:true}))); med.add(rel); g.add(med);
+  const it=iconTex(m.icon||'visor',px), rel=new THREE.Group(); { const f=RCProg.item('frame',m.frame); if(f&&f.art&&f.shape==='heart'){ rel.scale.set(0.74,0.74,1); rel.position.y=0.045; } } rel.add(new THREE.Mesh(slices(-0.3,-0.3,0.3,0.3,[0.014,0.020,0.026],0.6),pm(it,0.42)),new THREE.Mesh(slices(-0.3,-0.3,0.3,0.3,[0.032],0.6),pm(it,1,{alphaTest:0.02,transparent:true}))); med.add(rel); g.add(med);
   const fp=V.q>1?512:320, ft=frTex(m.frame,fp), fb=pm(ft,0.36), ff=pm(ft,1,{alphaTest:0.02,transparent:true}), n=V.q>1?15:9, zs=[...Array(n).keys()].map(i=>-0.045+i*0.084/(n-1)), fr=[];
   const part=(x0,y0,x1,y1)=>{ const q=new THREE.Group(), a=new THREE.Mesh(slices(x0,y0,x1,y1,zs,1),fb); a.castShadow=true; a.customDepthMaterial=dep(ft); q.add(a,new THREE.Mesh(slices(x0,y0,x1,y1,[0.045],1),ff)); q.userData.h=[(x0+x1)/2,(y0+y1)/2]; g.add(q); fr.push(q); };
   if(quarters) for(const [a,b] of [[0,0],[-0.5,0],[-0.5,-0.5],[0,-0.5]]) part(a,b,a+0.5,b+0.5); else part(-0.5,-0.5,0.5,0.5);
@@ -79117,10 +79125,10 @@ setTimeout(()=>{ readHave(); },3000);
 const ART_DIR='../art/';            // the one place that says where the pictures are (the public page: 'art/')
 const DIR=()=>typeof window.RC_ART_DIR==='string'?window.RC_ART_DIR:ART_DIR;
 const AGAIN=45000, WAIT=450;        // ms: a failed one is tried again after … / the stand-in shows when a picture takes longer than …
-const NG=new Set('b_a_avenue b_a_library b_a_metal b_a_nami b_s01 b_s03 b_s04 b_s06 b_s07 b_s09 b_s12 b_s14 b_s15 b_s16 b_s18 b_x_null b_x_pure b_x_storm f_a_rose f_ac_forge i_a_knot i_a_yukikabuto i_c_headset i_c_bear i_c_cup i_c_frog i_c_boat i_c_teru i_c_fedora i_c_panther i_c_knight i_c_watch i_c_goggles i_c_pigeon i_c_mask i_c_crane i_c_mirror i_c_cat i_c_dog i_c_moth i_c_fox i_c_angler i_c_octopus i_c_bottle i_c_rabbit i_c_pouch i_c_crow i_c_minehat i_c_firehood i_c_handbell i_c_stork i_c_hare i_c_jestercap i_c_twoface i_c_clappers i_c_bat i_c_tortoise f_c_scale f_c_mesh f_c_patch f_c_noir f_c_wrap f_c_rivet f_c_strap f_c_scrap f_c_pole f_c_lamps f_c_timber f_c_ward f_c_snowwood f_c_teal f_c_books f_c_pane f_c_film f_c_piano f_c_drift f_c_keys b_c_tower b_c_mast b_c_counter b_c_window b_c_cross b_c_market b_c_stairs b_c_stage b_c_clouds b_c_runway b_c_wall b_c_bench b_c_alley b_c_roofs b_c_green b_c_moss b_c_sunken b_c_porthole b_c_hall b_c_relit b_c_poles b_c_platform b_c_minegate b_c_watchtower b_c_clinic b_c_clock b_c_hut b_c_tent b_c_hives b_c_canal b_c_library b_c_harbor'.split(' '));      // pictures with next to no light of their own: only the gleam
-const FLICK=/^(x_(win|ember|lamp|iron)|s0[048]|s1[579]|a_(lamp|cat|ramen|avenue|phoenix|hanabi)|c_(kettle|lantern|signal|pipe|lamps|counter|bench|stage|oven|raillamp|timber|library|minegate)|ac_(tettsui|hakou|toudai|hagun))$/, BOLT=/^(x_(storm|rush|null)|ac_zero)$/;
+const NG=new Set('i_v_clover b_v_cumulus b_v_inkmount b_v_mosaic b_v_blackbrd f_v_wheel f_v_treehole f_v_snowhouse f_v_shoji b_a_avenue b_a_library b_a_metal b_a_nami b_s01 b_s03 b_s04 b_s06 b_s07 b_s09 b_s12 b_s14 b_s15 b_s16 b_s18 b_x_null b_x_pure b_x_storm f_a_rose f_ac_forge i_a_knot i_a_yukikabuto i_c_headset i_c_bear i_c_cup i_c_frog i_c_boat i_c_teru i_c_fedora i_c_panther i_c_knight i_c_watch i_c_goggles i_c_pigeon i_c_mask i_c_crane i_c_mirror i_c_cat i_c_dog i_c_moth i_c_fox i_c_angler i_c_octopus i_c_bottle i_c_rabbit i_c_pouch i_c_crow i_c_minehat i_c_firehood i_c_handbell i_c_stork i_c_hare i_c_jestercap i_c_twoface i_c_clappers i_c_bat i_c_tortoise f_c_scale f_c_mesh f_c_patch f_c_noir f_c_wrap f_c_rivet f_c_strap f_c_scrap f_c_pole f_c_lamps f_c_timber f_c_ward f_c_snowwood f_c_teal f_c_books f_c_pane f_c_film f_c_piano f_c_drift f_c_keys b_c_tower b_c_mast b_c_counter b_c_window b_c_cross b_c_market b_c_stairs b_c_stage b_c_clouds b_c_runway b_c_wall b_c_bench b_c_alley b_c_roofs b_c_green b_c_moss b_c_sunken b_c_porthole b_c_hall b_c_relit b_c_poles b_c_platform b_c_minegate b_c_watchtower b_c_clinic b_c_clock b_c_hut b_c_tent b_c_hives b_c_canal b_c_library b_c_harbor'.split(' '));      // pictures with next to no light of their own: only the gleam
+const FLICK=/^(v_(penguin|balloon|rocket|snowcar|book|tentdoor|snowhouse|gamebox|finder)|x_(win|ember|lamp|iron)|s0[048]|s1[579]|a_(lamp|cat|ramen|avenue|phoenix|hanabi)|c_(kettle|lantern|signal|pipe|lamps|counter|bench|stage|oven|raillamp|timber|library|minegate)|ac_(tettsui|hakou|toudai|hagun))$/, BOLT=/^(x_(storm|rush|null)|ac_zero)$/;
 /** the small lights over a background: colour, 'fall' = they come down (snow, petals), how many */
-const PT={x_win:['#ffd36a'],x_eye:['#cdf3ff','fall'],x_ember:['#ff8a3a'],x_shura:['#ff5a4a','fall'],x_storm:['#7ff6ff'],x_star:['#d8b0ff'],x_pure:['#fff6da','fall'],x_null:['#ff4a4a'],x_lamp:['#ffc46a'],x_earth:['#ffe9a0'],x_rush:['#ff6ad0'],x_iron:['#ff9a3a'],x_all:['#ffffff'],
+const PT={v_flowers:['#fff0c0','fall'],v_terrace:['#ffe9a0'],v_reef:['#d0f8ff'],v_ginkgo:['#ffd84a','fall'],v_icecave:['#e0f8ff','fall'],v_bamboo:['#e8ffb0'],v_falls:['#d8fff4'],v_inkmount:['#c83a30','fall'],v_papercut:['#fff4dc','fall'],v_balloons:['#ffe0b0'],v_whale:['#fff0e0'],v_goldtree:['#fff0b0','fall'],v_galaxy:['#ffffff'],v_skyroot:['#fff0a0'],v_glass:['#ffe8a0'],x_win:['#ffd36a'],x_eye:['#cdf3ff','fall'],x_ember:['#ff8a3a'],x_shura:['#ff5a4a','fall'],x_storm:['#7ff6ff'],x_star:['#d8b0ff'],x_pure:['#fff6da','fall'],x_null:['#ff4a4a'],x_lamp:['#ffc46a'],x_earth:['#ffe9a0'],x_rush:['#ff6ad0'],x_iron:['#ff9a3a'],x_all:['#ffffff'],
   s01:['#8ae8ff'],s02:['#ffd0e0','fall'],s03:['#c8ff9a'],s05:['#ffe0a8'],s06:['#d8ff9a'],s08:['#ffd0a0'],s12:['#e8f8ff','fall'],s13:['#e8b080'],s18:['#ffffff'],s19:['#ff7a2a'],a_higan:['#ff5a5a','fall'],a_crystal:['#c0e8ff'],a_library:['#ffe0a0'],a_koi:['#cfe0ff'],a_hanabi:['#ffd890'],a_avenue:['#ffc878'],a_nami:['#ffe0a0'],
   c_counter:['#ffd890'],c_market:['#a8c0d8','fall'],c_cross:['#a8c0d8','fall'],c_stage:['#ffd8a0'],c_clouds:['#ffd0a0'],c_wall:['#ffe0a0'],c_bench:['#ffd890'],c_alley:['#ffc0b0'],c_green:['#c8e0ff','fall'],c_moss:['#d8f0c0'],c_sunken:['#a8f0d8'],c_porthole:['#a8f0d8'],c_hall:['#ffffff','fall'],c_relit:['#ffd080'],c_tower:['#ffb870'],c_stairs:['#d8c8b0','fall'],c_platform:['#e8f0ff','fall'],c_hut:['#e8f0ff','fall'],c_clock:['#ffe8c0'],c_tent:['#d8e8ff','fall'],c_hives:['#ffe0a0'],c_canal:['#a8c8d8'],c_library:['#ffe0a8'],c_harbor:['#e0ecf8'],c_minegate:['#ffd090'],c_clinic:['#ffe0b0']};
 const ST={}, IM={};                  // name → 1 it is there / −(the time it failed)      name → the picture itself
@@ -79301,7 +79309,190 @@ const FREE=[
   push(ach,[X.filter(s=>s[0]!=='x_lamp').map(s=>[s[0],s[1],s[3],/shura|null|all/.test(s[0])?'emblem':'animal',s[8]]),X.filter(s=>s[0]!=='x_lamp').map(s=>[s[0],s[1]+'の額',4,s[4],s[6],s[5],s[7],{wing:LOOK[s[0]][0],crest:LOOK[s[0]][1]}]),X.filter(s=>s[0]!=='x_lamp').map(s=>[s[0],s[1]+'の景',s[2],s[6][1]])]);
   R.FRAMES.find(f=>f.id==='x_lamp').tier=4;
   const N=n=>String(n).padStart(2,'0'); push(ach,[STG.map((s,n)=>['s'+N(n),s[0],'stw'+n+'_15','stage',s[3]]),[],STG.map((s,n)=>['s'+N(n),s[1],'stw'+n+'_3',s[2]])]);
-  push(s=>s,FREE); push(s=>s,CITY); }
+  push(s=>s,FREE); push(s=>s,CITY);
+  { /* later ones: their pictures have openings of many shapes. On sale from a first day (from: a number of SkinShop.day, a Monday) */
+    const N0=[R.ICONS.length,R.FRAMES.length,R.BGS.length];
+    push(s=>s,[[["v_penguin", "灯りのペンギン", {"coin": 1200}, "animal", "hawk"],
+   ["v_balloon", "つぎはぎ気球", {"coin": 1200}, "emblem", "lantern"],
+   ["v_guitar", "弦の切れたギター", {"coin": 1200}, "emblem", "bell"],
+   ["v_taiko", "祭りの和太鼓", {"coin": 500}, "emblem", "bell"],
+   ["v_musicbox", "踊るオルゴール", {"coin": 3000}, "emblem", "bell"],
+   ["v_shaved", "山もりかき氷", {"coin": 500}, "emblem", "flame"],
+   ["v_taiyaki", "焼きたて鯛焼き", {"coin": 300}, "emblem", "flame"],
+   ["v_cake", "いちごのケーキ", {"coin": 500}, "emblem", "flame"],
+   ["v_melon", "すいかの一切れ", {"coin": 300}, "emblem", "flame"],
+   ["v_dango", "三色だんご", {"coin": 300}, "emblem", "flame"],
+   ["v_bicycle", "荷かごの自転車", {"coin": 1200}, "emblem", "gear"],
+   ["v_rocket", "手づくりロケット", {"coin": 3000}, "emblem", "flame"],
+   ["v_submarine", "小さな潜水艇", {"coin": 1200}, "emblem", "visor"],
+   ["v_snowcar", "赤い雪上車", {"coin": 1200}, "emblem", "gear"],
+   ["v_planet", "輪のある惑星", {"coin": 1200}, "nature", "moon"],
+   ["v_comet", "尾を引く彗星", {"coin": 3000}, "nature", "star"],
+   ["v_rainbow", "雲と虹", {"coin": 500}, "nature", "star"],
+   ["v_dino", "恐竜の化石", {"coin": 3000}, "animal", "skull"],
+   ["v_shell", "歌うほら貝", {"coin": 1200}, "nature", "bell"],
+   ["v_crab", "はさみの蟹", {"coin": 500}, "animal", "dagger"],
+   ["v_peacock", "灯りの孔雀", {"coin": 3000}, "animal", "hawk"],
+   ["v_elephant", "花かざりの象", {"coin": 1200}, "animal", "visor"],
+   ["v_chameleon", "色かわりカメレオン", {"coin": 1200}, "animal", "eye"],
+   ["v_hedgehog", "どんぐり針鼠", {"coin": 1200}, "animal", "star"],
+   ["v_flamingo", "片足のフラミンゴ", {"coin": 500}, "animal", "hawk"],
+   ["v_alpaca", "もこもこアルパカ", {"coin": 500}, "animal", "wolf"],
+   ["v_otter", "石を持つ川獺", {"coin": 1200}, "animal", "wolf"],
+   ["v_firefly", "夜明けのとんぼ", {"coin": 1200}, "animal", "wings"],
+   ["v_goldfish", "金魚の鉢", {"coin": 500}, "animal", "moon"],
+   ["v_sunflower", "大きなひまわり", {"coin": 500}, "nature", "sakura"],
+   ["v_clover", "四つ葉のしるし", {"coin": 300}, "nature", "sakura"],
+   ["v_cactus", "花咲くサボテン", {"coin": 500}, "nature", "sakura"],
+   ["v_book", "開いた魔法の本", {"coin": 3000}, "emblem", "star"],
+   ["v_gem", "空色の宝石", {"coin": 1200}, "emblem", "star"],
+   ["v_thread", "糸まきと針", {"coin": 300}, "emblem", "gear"],
+   ["v_pen", "真夜中の万年筆", {"coin": 500}, "emblem", "dagger"],
+   ["v_daruma", "片目のだるま", {"coin": 500}, "emblem", "visor"],
+   ["v_luckycat", "招き猫", {"coin": 1200}, "emblem", "crown"],
+   ["v_kendama", "けん玉", {"coin": 300}, "emblem", "gear"],
+   ["v_palette", "絵の具のパレット", {"coin": 500}, "emblem", "star"]],
+  [["v_stage", "小さな舞台", 2, {"coin": 3000}, ["#fff0c0", "#c8922a", "#5a1420"], "#fff0c0", "#fff0c0", {"shape": "sq", "crest": "gem"}],
+   ["v_scroll", "旅の巻物", 1, {"coin": 1200}, ["#f3e4c0", "#b88a5a", "#3a2414"], "#b88a5a", "#f3e4c0", {"shape": "sq", "crest": "gem"}],
+   ["v_openbook", "ひらいた絵本", 2, {"coin": 3000}, ["#f8ecd0", "#c89a5a", "#6a2030"], "#f8ecd0", "#f8ecd0", {"shape": "sq", "crest": "gem"}],
+   ["v_ticket", "思い出の切符", 1, {"coin": 1200}, ["#ffe8c0", "#e89a4a", "#5a2a10"], "#e89a4a", "#ffe8c0", {"shape": "sq", "crest": "gem"}],
+   ["v_finder", "写真機の窓", 2, {"coin": 3000}, ["#f0d8a0", "#8a5a30", "#2a1a0c"], "#f0d8a0", "#f0d8a0", {"shape": "round", "crest": "gem"}],
+   ["v_honey", "蜜の六角", 1, {"coin": 1200}, ["#ffe8a0", "#f0a020", "#6a3a08"], "#f0a020", "#ffe8a0", {"shape": "hex", "crest": "gem"}],
+   ["v_cloudring", "雲の輪", 1, {"coin": 1200}, ["#ffffff", "#b8cce8", "#4a6a9a"], "#b8cce8", "#ffffff", {"shape": "round", "crest": "gem"}],
+   ["v_sleepcat", "枠の上の猫", 2, {"coin": 3000}, ["#f0d8b0", "#a8703a", "#3a2010"], "#f0d8b0", "#f0d8b0", {"shape": "sq", "crest": "gem"}],
+   ["v_octohug", "蛸のだっこ", 2, {"coin": 3000}, ["#ffd0b0", "#e86a3a", "#6a1a10"], "#ffd0b0", "#ffd0b0", {"shape": "round", "crest": "gem"}],
+   ["v_sunwreath", "ひまわりの輪", 1, {"coin": 1200}, ["#ffe88a", "#f0b020", "#2a5a2a"], "#f0b020", "#ffe88a", {"shape": "round", "crest": "gem"}],
+   ["v_polaroid", "旅の写真", 1, {"coin": 1200}, ["#ffffff", "#d8d0c0", "#4a8a80"], "#d8d0c0", "#ffffff", {"shape": "sq", "crest": "gem"}],
+   ["v_wheel", "船の舵", 1, {"coin": 1200}, ["#f0c890", "#9a5a28", "#3a1c0a"], "#9a5a28", "#f0c890", {"shape": "round", "crest": "gem"}],
+   ["v_headset", "音のヘッドホン", 1, {"coin": 1200}, ["#fff0dc", "#f08030", "#2a2422"], "#f08030", "#fff0dc", {"shape": "round", "crest": "gem"}],
+   ["v_shellring", "真珠の貝", 2, {"coin": 3000}, ["#fff4ec", "#f0b8a8", "#8a5a5a"], "#fff4ec", "#fff4ec", {"shape": "round", "crest": "gem"}],
+   ["v_treehole", "木のうろ", 1, {"coin": 1200}, ["#c8d890", "#6a7a3a", "#2a1c0e"], "#6a7a3a", "#c8d890", {"shape": "round", "crest": "gem"}],
+   ["v_starring", "星の輪", 2, {"coin": 3000}, ["#fff4c0", "#f0b840", "#5a3a0a"], "#fff4c0", "#fff4c0", {"shape": "round", "crest": "gem"}],
+   ["v_tentdoor", "冒険のテント", 1, {"coin": 1200}, ["#ffe0a0", "#d83a2a", "#4a1410"], "#d83a2a", "#ffe0a0", {"shape": "round", "crest": "gem"}],
+   ["v_snowhouse", "雪のかまくら", 2, {"coin": 3000}, ["#ffffff", "#8ac0e8", "#2a4a7a"], "#ffffff", "#ffffff", {"shape": "round", "crest": "gem"}],
+   ["v_dragonbab", "竜の子の輪", 3, {"coin": 6000}, ["#f8e8a0", "#3a9a4a", "#0e3a1c"], "#f8e8a0", "#f8e8a0", {"shape": "round", "crest": "gem"}],
+   ["v_heartvine", "薔薇のハート", 2, {"coin": 3000}, ["#ffc8d0", "#c82a3a", "#1c4a24"], "#ffc8d0", "#ffc8d0", {"shape": "heart", "crest": "gem"}],
+   ["v_gamebox", "古いゲーム機", 3, {"coin": 6000}, ["#ffe070", "#3a8ac8", "#3a1a5a"], "#ffe070", "#ffe070", {"shape": "sq", "crest": "gem"}],
+   ["v_clockwin", "大時計の窓", 3, {"coin": 6000}, ["#ffe8b0", "#b8862a", "#3a2408"], "#ffe8b0", "#ffe8b0", {"shape": "round", "crest": "gem"}],
+   ["v_crystal", "水晶の群れ", 3, {"coin": 6000}, ["#e8f8ff", "#4ac8d8", "#4a2a8a"], "#e8f8ff", "#e8f8ff", {"shape": "round", "crest": "gem"}],
+   ["v_shoji", "障子の丸窓", 2, {"coin": 3000}, ["#fff4dc", "#7a4a2a", "#a82a1a"], "#fff4dc", "#fff4dc", {"shape": "round", "crest": "gem"}]],
+  [["v_cove", "昼の入り江", {"coin": 1200}, "#4aa8c8"],
+   ["v_dunes", "白い砂丘", {"coin": 500}, "#c8d8ec"],
+   ["v_flowers", "花の丘", {"coin": 500}, "#7aa850"],
+   ["v_terrace", "棚田の朝", {"coin": 1200}, "#8a8a50"],
+   ["v_cumulus", "入道雲", {"coin": 500}, "#4a88c8"],
+   ["v_reef", "珊瑚の浅瀬", {"coin": 1200}, "#1a88a8"],
+   ["v_ginkgo", "銀杏の並木", {"coin": 1200}, "#c89a30"],
+   ["v_icecave", "氷の洞窟", {"coin": 1200}, "#3a88b0"],
+   ["v_bamboo", "竹の小道", {"coin": 500}, "#5a8a40"],
+   ["v_falls", "南の滝", {"coin": 1200}, "#1a7a70"],
+   ["v_inkmount", "水墨の山", {"coin": 1200}, "#b8b0a0"],
+   ["v_papercut", "切り絵の森", {"coin": 1200}, "#3a8080"],
+   ["v_stitch", "刺繍の花野", {"coin": 1200}, "#22304a"],
+   ["v_glass", "日の出の色硝子", {"coin": 1200}, "#b87830"],
+   ["v_kaleido", "万華の模様", {"coin": 500}, "#5a3a8a"],
+   ["v_cranes", "千羽の折り鶴", {"coin": 500}, "#e0d4b8"],
+   ["v_mosaic", "海のモザイク", {"coin": 1200}, "#6a8aa0"],
+   ["v_carpet", "旅人の絨毯", {"coin": 500}, "#8a2a22"],
+   ["v_blackbrd", "黒板の落書き", {"coin": 500}, "#2f5a48"],
+   ["v_balloons", "気球の空", {"coin": 1200}, "#d89a70"],
+   ["v_whale", "空を泳ぐ鯨", {"coin": 3000}, "#d88a90"],
+   ["v_goldtree", "金屏風の松", {"coin": 3000}, "#c89a40"],
+   ["v_galaxy", "渦の銀河", {"coin": 3000}, "#2a2448"],
+   ["v_skyroot", "天空の大樹", {"coin": 3000}, "#8ab0d0"]]]);
+    [R.ICONS,R.FRAMES,R.BGS].forEach((L,i)=>{ for(const x of L.slice(N0[i])) x.from=20822; });
+    const W={"灯りのペンギン":["Lantern Penguin", "提灯企鹅", "提燈企鵝", "등불 펭귄", "Pingüino del farol", "Pinguim da Lanterna", "Manchot à la lanterne", "Laternenpinguin", "Пингвин с фонарём"],
+   "つぎはぎ気球":["Patchwork Balloon", "补丁热气球", "補丁熱氣球", "누더기 열기구", "Globo remendado", "Balão Remendado", "Ballon rapiécé", "Flickenballon", "Лоскутный шар"],
+   "弦の切れたギター":["Broken-String Guitar", "断弦吉他", "斷弦吉他", "줄 끊긴 기타", "Guitarra sin cuerda", "Violão sem Corda", "Guitare à corde cassée", "Gitarre mit Saitenriss", "Гитара без струны"],
+   "祭りの和太鼓":["Festival Drum", "祭典太鼓", "祭典太鼓", "축제 북", "Tambor de fiesta", "Tambor de Festa", "Tambour de fête", "Festtrommel", "Праздничный барабан"],
+   "踊るオルゴール":["Dancing Music Box", "起舞的八音盒", "起舞的音樂盒", "춤추는 오르골", "Caja de música", "Caixinha de Música", "Boîte à musique", "Tanzende Spieluhr", "Танцующая шкатулка"],
+   "山もりかき氷":["Heaped Shaved Ice", "满满刨冰", "滿滿刨冰", "수북한 빙수", "Hielo raspado", "Raspadinha Cheia", "Glace pilée", "Berg aus Schabeis", "Гора колотого льда"],
+   "焼きたて鯛焼き":["Fresh Fish Pastry", "现烤鲷鱼烧", "現烤鯛魚燒", "갓 구운 붕어빵", "Pastel de pez", "Bolinho de Peixe", "Gaufre poisson", "Frische Fischwaffel", "Свежая рыбка-вафля"],
+   "いちごのケーキ":["Strawberry Cake", "草莓蛋糕", "草莓蛋糕", "딸기 케이크", "Tarta de fresa", "Bolo de Morango", "Gâteau aux fraises", "Erdbeertorte", "Клубничный торт"],
+   "すいかの一切れ":["Watermelon Slice", "一块西瓜", "一塊西瓜", "수박 한 조각", "Tajada de sandía", "Fatia de Melancia", "Tranche de pastèque", "Melonenstück", "Ломтик арбуза"],
+   "三色だんご":["Three-Color Dango", "三色团子", "三色糰子", "삼색 경단", "Dango tricolor", "Dango Tricolor", "Dango tricolore", "Dreifarben-Dango", "Трёхцветные данго"],
+   "荷かごの自転車":["Basket Bicycle", "载篮自行车", "載籃腳踏車", "바구니 자전거", "Bici con cesta", "Bicicleta com Cesta", "Vélo au panier", "Rad mit Korb", "Велосипед с корзиной"],
+   "手づくりロケット":["Homemade Rocket", "手工火箭", "手工火箭", "손수 만든 로켓", "Cohete casero", "Foguete Caseiro", "Fusée artisanale", "Selbstbau-Rakete", "Самодельная ракета"],
+   "小さな潜水艇":["Little Submersible", "小小潜水艇", "小小潛水艇", "작은 잠수정", "Pequeño sumergible", "Pequeno Submersível", "Petit submersible", "Kleines Tauchboot", "Маленький батискаф"],
+   "赤い雪上車":["Red Snowcat", "红色雪地车", "紅色雪地車", "빨간 설상차", "Oruga roja", "Trator de Neve", "Chenillette rouge", "Rote Pistenraupe", "Красный снегоход"],
+   "輪のある惑星":["Ringed Planet", "带环行星", "帶環行星", "고리 행성", "Planeta con anillo", "Planeta com Anel", "Planète à anneau", "Ringplanet", "Планета с кольцом"],
+   "尾を引く彗星":["Trailing Comet", "拖尾彗星", "拖尾彗星", "꼬리 긴 혜성", "Cometa de larga cola", "Cometa de Cauda", "Comète filante", "Schweifkomet", "Хвостатая комета"],
+   "雲と虹":["Cloud and Rainbow", "云与彩虹", "雲與彩虹", "구름과 무지개", "Nube y arcoíris", "Nuvem e Arco-íris", "Nuage et arc-en-ciel", "Wolke und Regenbogen", "Облако и радуга"],
+   "恐竜の化石":["Dinosaur Fossil", "恐龙化石", "恐龍化石", "공룡 화석", "Fósil de dinosaurio", "Fóssil de Dinossauro", "Fossile de dinosaure", "Dinosaurierfossil", "Череп динозавра"],
+   "歌うほら貝":["Singing Conch", "歌唱的海螺", "歌唱的海螺", "노래하는 소라", "Caracola cantora", "Concha Cantora", "Conque chantante", "Singende Muschel", "Поющая раковина"],
+   "はさみの蟹":["Big-Claw Crab", "大钳蟹", "大螯蟹", "집게발 게", "Cangrejo de gran pinza", "Caranguejo de Garra", "Crabe à grosse pince", "Scherenkrabbe", "Краб с клешнёй"],
+   "灯りの孔雀":["Lamplight Peacock", "灯火孔雀", "燈火孔雀", "등불 공작", "Pavo real de luz", "Pavão da Luz", "Paon des lueurs", "Lichterpfau", "Павлин огней"],
+   "花かざりの象":["Garlanded Elephant", "花饰大象", "花飾大象", "꽃 장식 코끼리", "Elefante con flores", "Elefante Florido", "Éléphant fleuri", "Blumenelefant", "Слон в цветах"],
+   "色かわりカメレオン":["Shifting Chameleon", "变色龙", "變色龍", "색 바꾸는 카멜레온", "Camaleón cambiante", "Camaleão Mutante", "Caméléon changeant", "Farbwechsel-Chamäleon", "Хамелеон"],
+   "どんぐり針鼠":["Acorn Hedgehog", "橡果刺猬", "橡果刺蝟", "도토리 고슴도치", "Erizo con bellota", "Ouriço da Bolota", "Hérisson au gland", "Eichel-Igel", "Ёжик с жёлудем"],
+   "片足のフラミンゴ":["One-Legged Flamingo", "单脚火烈鸟", "單腳紅鶴", "외다리 플라밍고", "Flamenco a una pata", "Flamingo de Um Pé", "Flamant sur une patte", "Einbein-Flamingo", "Фламинго на одной ноге"],
+   "もこもこアルパカ":["Fluffy Alpaca", "毛茸茸羊驼", "毛茸茸羊駝", "복슬복슬 알파카", "Alpaca lanuda", "Alpaca Fofinha", "Alpaga tout doux", "Flauschiges Alpaka", "Пушистая альпака"],
+   "石を持つ川獺":["Otter with a Stone", "抱石水獭", "抱石水獺", "돌을 든 수달", "Nutria con piedra", "Lontra com Pedra", "Loutre au caillou", "Otter mit Stein", "Выдра с камушком"],
+   "夜明けのとんぼ":["Dawn Dragonfly", "黎明蜻蜓", "黎明蜻蜓", "새벽 잠자리", "Libélula del alba", "Libélula da Aurora", "Libellule de l’aube", "Morgenlibelle", "Стрекоза рассвета"],
+   "金魚の鉢":["Goldfish Bowl", "金鱼缸", "金魚缸", "금붕어 어항", "Pecera", "Aquário Redondo", "Bocal à poisson rouge", "Goldfischglas", "Аквариум с рыбкой"],
+   "大きなひまわり":["Big Sunflower", "大向日葵", "大向日葵", "커다란 해바라기", "Gran girasol", "Grande Girassol", "Grand tournesol", "Große Sonnenblume", "Большой подсолнух"],
+   "四つ葉のしるし":["Four-Leaf Clover", "四叶草", "四葉草", "네잎클로버", "Trébol de cuatro hojas", "Trevo de Quatro Folhas", "Trèfle à quatre feuilles", "Vierblättriges Kleeblatt", "Четырёхлистник"],
+   "花咲くサボテン":["Blooming Cactus", "开花仙人掌", "開花仙人掌", "꽃핀 선인장", "Cactus en flor", "Cacto Florido", "Cactus en fleur", "Blühender Kaktus", "Цветущий кактус"],
+   "開いた魔法の本":["Open Spellbook", "翻开的魔法书", "翻開的魔法書", "펼친 마법책", "Libro de hechizos", "Livro de Feitiços", "Grimoire ouvert", "Offenes Zauberbuch", "Книга заклинаний"],
+   "空色の宝石":["Sky-Blue Gem", "天蓝宝石", "天藍寶石", "하늘빛 보석", "Gema celeste", "Gema Celeste", "Gemme bleu ciel", "Himmelblaues Juwel", "Небесный самоцвет"],
+   "糸まきと針":["Thread and Needle", "线轴与针", "線軸與針", "실패와 바늘", "Hilo y aguja", "Linha e Agulha", "Fil et aiguille", "Garn und Nadel", "Нитки с иголкой"],
+   "真夜中の万年筆":["Midnight Pen", "午夜钢笔", "午夜鋼筆", "한밤의 만년필", "Pluma de medianoche", "Caneta da Meia-Noite", "Plume de minuit", "Mitternachtsfüller", "Полночное перо"],
+   "片目のだるま":["One-Eyed Daruma", "独眼不倒翁", "獨眼不倒翁", "외눈 오뚝이", "Daruma de un ojo", "Daruma de Um Olho", "Daruma borgne", "Einäugiger Daruma", "Одноглазый дарума"],
+   "招き猫":["Beckoning Cat", "招财猫", "招財貓", "손짓하는 고양이", "Gato de la suerte", "Gato da Sorte", "Chat porte-bonheur", "Winkekatze", "Манящий кот"],
+   "けん玉":["Cup-and-Ball Toy", "剑玉", "劍玉", "켄다마", "Balero", "Bilboquê", "Bilboquet", "Kugelfangspiel", "Кэндама"],
+   "絵の具のパレット":["Paint Palette", "调色板", "調色盤", "물감 팔레트", "Paleta de pintor", "Paleta de Tintas", "Palette de peintre", "Malpalette", "Палитра красок"],
+   "昼の入り江":["Midday Cove", "正午海湾", "正午海灣", "한낮의 만", "Cala de mediodía", "Enseada ao Meio-Dia", "Crique de midi", "Bucht am Mittag", "Полуденная бухта"],
+   "白い砂丘":["White Dunes", "白色沙丘", "白色沙丘", "하얀 모래언덕", "Dunas blancas", "Dunas Brancas", "Dunes blanches", "Weiße Dünen", "Белые дюны"],
+   "花の丘":["Flower Hills", "花之丘", "花之丘", "꽃 언덕", "Colinas en flor", "Colinas Floridas", "Collines fleuries", "Blumenhügel", "Цветочные холмы"],
+   "棚田の朝":["Rice Terrace Morning", "梯田之晨", "梯田之晨", "다랑논의 아침", "Terrazas al alba", "Terraços da Manhã", "Rizières au matin", "Reisterrassen am Morgen", "Утро на террасах"],
+   "入道雲":["Towering Cloud", "积雨云", "積雨雲", "뭉게구름", "Nube imponente", "Nuvem Imensa", "Grand cumulus", "Wolkenturm", "Кучевые облака"],
+   "珊瑚の浅瀬":["Coral Shallows", "珊瑚浅滩", "珊瑚淺灘", "산호 여울", "Arrecife de coral", "Recife de Coral", "Récif de corail", "Korallenriff", "Коралловая отмель"],
+   "銀杏の並木":["Ginkgo Avenue", "银杏大道", "銀杏大道", "은행나무 길", "Avenida de ginkgos", "Alameda de Ginkgos", "Allée de ginkgos", "Ginkgoallee", "Аллея гинкго"],
+   "氷の洞窟":["Ice Cave", "冰洞", "冰洞", "얼음 동굴", "Cueva de hielo", "Caverna de Gelo", "Grotte de glace", "Eishöhle", "Ледяная пещера"],
+   "竹の小道":["Bamboo Path", "竹林小径", "竹林小徑", "대나무 오솔길", "Senda de bambú", "Trilha de Bambu", "Sentier de bambous", "Bambuspfad", "Бамбуковая тропа"],
+   "南の滝":["Tropical Falls", "南国瀑布", "南國瀑布", "남국의 폭포", "Cascada tropical", "Cascata Tropical", "Cascade tropicale", "Tropenwasserfall", "Тропический водопад"],
+   "水墨の山":["Ink-Wash Mountains", "水墨山峦", "水墨山巒", "수묵화의 산", "Montañas de tinta", "Montanhas a Nanquim", "Monts à l’encre", "Tuscheberge", "Горы тушью"],
+   "切り絵の森":["Papercut Forest", "剪纸森林", "剪紙森林", "종이 숲", "Bosque de papel", "Floresta de Papel", "Forêt de papier", "Scherenschnittwald", "Бумажный лес"],
+   "刺繍の花野":["Embroidered Meadow", "刺绣花野", "刺繡花野", "자수 꽃밭", "Prado bordado", "Campo Bordado", "Pré brodé", "Gestickte Wiese", "Вышитый луг"],
+   "日の出の色硝子":["Stained Glass Sunrise", "彩色玻璃窗", "彩色玻璃窗", "색유리 창", "Vitral de colores", "Janela de Vitral", "Vitrail coloré", "Buntglasfenster", "Цветной витраж"],
+   "万華の模様":["Kaleidoscope", "万花筒", "萬花筒", "만화경", "Caleidoscopio", "Caleidoscópio", "Kaléidoscope", "Kaleidoskop", "Калейдоскоп"],
+   "千羽の折り鶴":["Thousand Paper Cranes", "千羽纸鹤", "千羽紙鶴", "천 마리 종이학", "Mil grullas de papel", "Mil Tsurus", "Mille grues en papier", "Tausend Papierkraniche", "Тысяча журавликов"],
+   "海のモザイク":["Sea Mosaic", "海之马赛克", "海之馬賽克", "바다 모자이크", "Mosaico marino", "Mosaico do Mar", "Mosaïque marine", "Meeresmosaik", "Морская мозаика"],
+   "旅人の絨毯":["Traveler’s Carpet", "旅人地毯", "旅人地毯", "나그네의 융단", "Alfombra del viajero", "Tapete do Viajante", "Tapis du voyageur", "Teppich des Reisenden", "Ковёр странника"],
+   "黒板の落書き":["Chalkboard Doodles", "黑板涂鸦", "黑板塗鴉", "칠판 낙서", "Garabatos de tiza", "Rabiscos de Giz", "Gribouillis à la craie", "Kreidekritzeleien", "Рисунки мелом"],
+   "気球の空":["Balloon Sky", "热气球天空", "熱氣球天空", "열기구 하늘", "Cielo de globos", "Céu de Balões", "Ciel de ballons", "Ballonhimmel", "Небо воздушных шаров"],
+   "空を泳ぐ鯨":["Sky Whale", "游天之鲸", "游天之鯨", "하늘을 나는 고래", "Ballena del cielo", "Baleia do Céu", "Baleine du ciel", "Himmelswal", "Небесный кит"],
+   "金屏風の松":["Gold Screen Pine", "金屏松", "金屏松", "금병풍 소나무", "Pino en biombo dorado", "Pinheiro Dourado", "Pin du paravent doré", "Kiefer auf Goldgrund", "Сосна на золоте"],
+   "渦の銀河":["Spiral Galaxy", "漩涡星系", "漩渦星系", "소용돌이 은하", "Galaxia espiral", "Galáxia Espiral", "Galaxie spirale", "Spiralgalaxie", "Спиральная галактика"],
+   "天空の大樹":["Great Sky Tree", "天空巨树", "天空巨樹", "하늘의 거목", "Gran árbol del cielo", "Grande Árvore do Céu", "Grand arbre du ciel", "Großer Himmelsbaum", "Великое небесное древо"],
+   "小さな舞台":["Little Stage", "小小舞台", "小小舞台", "작은 무대", "Pequeño teatro", "Pequeno Palco", "Petit théâtre", "Kleine Bühne", "Маленькая сцена"],
+   "旅の巻物":["Traveler’s Scroll", "旅行卷轴", "旅行卷軸", "여행 두루마리", "Pergamino de viaje", "Pergaminho de Viagem", "Rouleau de voyage", "Reiserolle", "Свиток странника"],
+   "ひらいた絵本":["Open Storybook", "翻开的绘本", "翻開的繪本", "펼친 그림책", "Cuento abierto", "Livro de Histórias", "Conte ouvert", "Offenes Bilderbuch", "Раскрытая сказка"],
+   "思い出の切符":["Keepsake Ticket", "回忆车票", "回憶車票", "추억의 승차권", "Boleto del recuerdo", "Bilhete de Lembrança", "Billet souvenir", "Erinnerungsticket", "Памятный билет"],
+   "写真機の窓":["Old Camera", "老相机之窗", "老相機之窗", "옛 사진기", "Cámara antigua", "Câmera Antiga", "Vieil appareil photo", "Alte Kamera", "Старая камера"],
+   "蜜の六角":["Honeycomb", "蜂蜜六角", "蜂蜜六角", "꿀 육각", "Panal de miel", "Favo de Mel", "Rayon de miel", "Honigwabe", "Медовые соты"],
+   "雲の輪":["Cloud Ring", "云之环", "雲之環", "구름 고리", "Aro de nubes", "Anel de Nuvens", "Anneau de nuages", "Wolkenring", "Кольцо облаков"],
+   "枠の上の猫":["Napping Cat", "框上的猫", "框上的貓", "액자 위 고양이", "Gato dormilón", "Gato Cochilando", "Chat assoupi", "Schlafende Katze", "Кот на раме"],
+   "蛸のだっこ":["Tentacle Hug", "章鱼抱抱", "章魚抱抱", "문어의 포옹", "Abrazo de pulpo", "Abraço de Polvo", "Câlin de poulpe", "Krakenumarmung", "Объятия осьминога"],
+   "ひまわりの輪":["Sunflower Wreath", "向日葵花环", "向日葵花環", "해바라기 화환", "Corona de girasoles", "Coroa de Girassóis", "Couronne de tournesols", "Sonnenblumenkranz", "Венок подсолнухов"],
+   "旅の写真":["Travel Photo", "旅途照片", "旅途照片", "여행 사진", "Foto de viaje", "Foto de Viagem", "Photo de voyage", "Reisefoto", "Фото из поездки"],
+   "船の舵":["Ship’s Wheel", "船舵", "船舵", "배의 키", "Timón del barco", "Timão do Navio", "Barre du navire", "Steuerrad", "Штурвал"],
+   "音のヘッドホン":["Big Headphones", "大耳机", "大耳機", "커다란 헤드폰", "Grandes auriculares", "Fones Grandes", "Gros casque audio", "Große Kopfhörer", "Большие наушники"],
+   "真珠の貝":["Pearl Shell", "珍珠贝", "珍珠貝", "진주조개", "Concha de perlas", "Concha de Pérolas", "Coquillage nacré", "Perlmuschel", "Жемчужная раковина"],
+   "木のうろ":["Tree Hollow", "树洞", "樹洞", "나무 구멍", "Hueco del árbol", "Oco da Árvore", "Creux d’arbre", "Baumhöhle", "Дупло"],
+   "星の輪":["Star Ring", "星之环", "星之環", "별의 고리", "Aro de estrellas", "Anel de Estrelas", "Anneau d’étoiles", "Sternenring", "Звёздное кольцо"],
+   "冒険のテント":["Adventure Tent", "冒险帐篷", "冒險帳篷", "모험의 텐트", "Tienda de aventura", "Tenda de Aventura", "Tente d’aventure", "Abenteuerzelt", "Палатка искателя"],
+   "雪のかまくら":["Snow Hut", "雪屋", "雪屋", "눈집", "Cabaña de nieve", "Cabana de Neve", "Hutte de neige", "Schneehütte", "Снежный домик"],
+   "竜の子の輪":["Baby Dragon Ring", "幼龙之环", "幼龍之環", "아기 용의 고리", "Aro del dragoncito", "Anel do Dragãozinho", "Anneau du dragonneau", "Drachenkindring", "Кольцо дракончика"],
+   "薔薇のハート":["Rose Heart", "玫瑰之心", "玫瑰之心", "장미 하트", "Corazón de rosas", "Coração de Rosas", "Cœur de roses", "Rosenherz", "Сердце из роз"],
+   "古いゲーム機":["Retro Arcade", "老式游戏机", "老式遊戲機", "오래된 오락기", "Máquina recreativa", "Fliperama Retrô", "Borne d’arcade rétro", "Alter Spielautomat", "Старый игровой автомат"],
+   "大時計の窓":["Great Clock", "大时钟之窗", "大時鐘之窗", "큰 시계의 창", "Gran reloj", "Grande Relógio", "Grande horloge", "Große Uhr", "Большие часы"],
+   "水晶の群れ":["Crystal Cluster", "水晶簇", "水晶簇", "수정 무리", "Racimo de cristales", "Cristais Agrupados", "Amas de cristaux", "Kristallgruppe", "Скопление кристаллов"],
+   "障子の丸窓":["Round Paper Window", "纸门圆窗", "紙門圓窗", "창호지 둥근 창", "Ventana redonda de papel", "Janela Redonda de Papel", "Fenêtre ronde en papier", "Rundes Papierfenster", "Круглое бумажное окно"],
+   "信号":["Signal", "信号", "信號", "신호", "Señal", "Sinal", "Signal", "Signal", "Сигнал"],
+   "墨":["Ink", "墨", "墨", "먹", "Tinta", "Nanquim", "Encre", "Tusche", "Тушь"],
+   "象牙":["Ivory", "象牙", "象牙", "상아", "Marfil", "Marfim", "Ivoire", "Elfenbein", "Слоновая кость"]};
+    ['en','zh-CN','zh-TW','ko','es','pt-BR','fr','de','ru'].forEach((l,i)=>{ const o={}; for(const k in W) o[k]=W[k][i]; I18N.add(l,o); }); } }
 /** the set a thing belongs to, or null */
 const setOf=id=>SETS.find(s=>s[0]===id)||null;
 const stageOf=id=>/^s\d\d$/.test(id)?+id.slice(1):-1;
@@ -80825,7 +81016,7 @@ function gun(x,z,it,i){
 function pic(u,px){ const c=document.createElement('canvas'); c.width=c.height=px; const t=own(new THREE.CanvasTexture(c)); t.encoding=THREE.sRGBEncoding; t.anisotropy=4; const im=new Image(); im.onload=()=>{ if(!H.own.includes(t)) return; c.getContext('2d').drawImage(im,0,0,px,px); t.needsUpdate=true; }; im.src=u; return t; }
 function badge(x,z,it,i){
   const R=window.RCProg; if(!R||!R.iconURL||!R.frameURL) return; let me={}; try{ me=R.myMeta()||{}; }catch(e){} const G=new THREE.Group(), fr=it.kind==='frame', fid=fr?it.id:'steel', ic=it.kind==='icon'?it.id:me.icon||'visor', bg=it.kind==='bg'?it.id:me.iconBg||'night';
-  const w=0.3, e=0.17, sh=new THREE.Shape(); [[w,w-e],[w-e,w],[-w+e,w],[-w,w-e],[-w,-w+e],[-w+e,-w],[w-e,-w],[w,-w+e]].forEach((p,j)=>j?sh.lineTo(p[0],p[1]):sh.moveTo(p[0],p[1])); sh.closePath();
+  const sh=new THREE.Shape(); RCProg.plate(fid,0.3).forEach((p,j)=>j?sh.lineTo(p[0],p[1]):sh.moveTo(p[0],p[1])); sh.closePath();
   const g=new THREE.ExtrudeGeometry(sh,{depth:0.05,bevelEnabled:true,bevelSize:0.008,bevelThickness:0.008,bevelSegments:2}), U=g.attributes.uv, P=g.attributes.position; for(let j=0;j<U.count;j++) U.setXY(j,P.getX(j)/0.6+0.5,P.getY(j)/0.6+0.5); g.translate(0,0,-0.05);
   const tx=pic(R.iconURL(ic,bg,384),384), rim=std({color:[0x9fb0ba,0x4fa8ff,0xc88bff,0xffc14a][Math.min(3,it.tier|0)],roughness:0.25,metalness:0.85,env:1.3}), face=std({map:tx,roughness:0.42,metalness:0.12,env:0.35}); { const m=mesh(g,rim); m.material=[face,rim]; G.add(m); }
   const ft=pic(R.frameURL(fid,384),384), fm=std({map:ft,roughness:0.36,metalness:0.4,env:0.8,alphaTest:0.4,side:THREE.DoubleSide}), dk=std({map:ft,color:0x5a5f66,roughness:0.5,metalness:0.4,env:0.4,alphaTest:0.4,side:THREE.DoubleSide}), sheet=own(new THREE.PlaneGeometry(1,1)), n=low()?7:13;
